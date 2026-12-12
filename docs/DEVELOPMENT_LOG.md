@@ -138,6 +138,35 @@ Nothing in this milestone constrains the later schema.
    - Re-verified at 768/1024/1280/1440: no clipping, no horizontal overflow,
      collapse affordances present at the correct breakpoints.
 
+9. Interaction verification against the production build through the Chrome
+   DevTools Protocol (`Runtime.evaluate`, headless Chrome, `next start -p 3103`):
+
+   | Check | Observed |
+   | --- | --- |
+   | Initial shell state | 5 nav links, active route `/playground`, inspector `open`, canvas label "Canvas · Full unified network" |
+   | Collapse sidebar | `data-collapsed="true"`, width 248 → **64 px**, 5 accessible labels retained in rail |
+   | Persistence | `localStorage["symposium.shell.v1"] = {"sidebarCollapsed":true,"inspectorOpen":true,"view":"canvas"}` |
+   | Expand sidebar | `data-collapsed="false"`, width **248 px** |
+   | Hide inspector | `data-state="closed"`, width **0 px**, content unmounted (no hidden focus targets) |
+   | Show inspector | `data-state="open"`, width **320 px**, Properties section present |
+   | Switch view to Focus | `aria-pressed` moves to Focus, canvas label becomes "Focus · One-hop neighbourhood", stored `"view":"focus"` |
+   | Client navigation | click Notes → `/notes`, `aria-current="/notes"`, toolbar "Notes", heading "Research notebook" |
+   | Search shortcut target | `input[aria-label="Search workspace"]` receives focus programmatically (the ⌘K handler calls the same element) |
+
+10. Narrow-viewport overlay verification (headless Chrome at a 500 px window,
+    production build, CDP):
+
+    | Check | Observed |
+    | --- | --- |
+    | Desktop sidebar hidden below `lg` | `display: none` |
+    | Mobile navigation sheet | opens as `role="dialog"`, title "Symposium", 5 nav links |
+    | Sheet navigation | click Notes → `/notes`, sheet unmounts, heading "Research notebook" |
+    | Mobile inspector sheet | opens, contains Properties, 320 px wide |
+    | Escape key | closes the inspector sheet (Radix focus management intact) |
+    | Horizontal overflow | `scrollWidth === clientWidth === 500` — none |
+
+
+
 ### Acceptance criteria checked
 
 | Requirement | Status |
@@ -152,6 +181,7 @@ Nothing in this milestone constrains the later schema.
 | Empty Playground canvas | Done — dot lattice, active view, 0 nodes / 0 edges chrome |
 | Collapsible right inspector (inline at `xl`, overlay below) | Done — persisted |
 | Responsive layouts | Done — sidebar `lg`, inspector `xl`, nav/inspector sheets below |
+| Interaction verified in a real browser (collapse, inspector, view, client routing, persistence) | Done — CDP run recorded above |
 | No AI APIs, backend, graph functionality or secondary features | Confirmed — unimplemented actions are disabled and labelled with their delivery phase |
 | Build, lint, type check | All green (exit 0) |
 
