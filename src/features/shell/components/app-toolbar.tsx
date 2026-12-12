@@ -39,7 +39,7 @@ export function AppToolbar() {
     <header className="flex h-12 shrink-0 items-center gap-2 border-b border-hairline bg-surface px-2 sm:px-3">
       <div className="flex min-w-0 items-center gap-2">
         <Button
-          variant="ghost"
+          variant="secondary"
           size="icon-sm"
           className="lg:hidden"
           onClick={() => setMobileNavOpen(true)}
@@ -117,7 +117,7 @@ export function AppToolbar() {
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              variant="ghost"
+              variant="secondary"
               size="icon-sm"
               className="hidden xl:inline-flex"
               onClick={toggleInspector}
@@ -145,7 +145,7 @@ export function AppToolbar() {
         </Tooltip>
 
         <Button
-          variant="ghost"
+          variant="secondary"
           size="icon-sm"
           className="xl:hidden"
           onClick={() => setMobileInspectorOpen(true)}

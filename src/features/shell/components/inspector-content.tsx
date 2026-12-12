@@ -37,7 +37,7 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
         </div>
         {onClose ? (
           <Button
-            variant="ghost"
+            variant="secondary"
             size="icon-sm"
             onClick={onClose}
             aria-label="Hide inspector"
@@ -48,7 +48,7 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
       </div>
 
       <div className="scrollbar-subtle flex-1 overflow-y-auto px-3 py-3">
-        <div className="flex flex-col items-center rounded-md border border-dashed border-hairline px-4 py-8 text-center">
+        <div className="glass-inset flex flex-col items-center rounded-xl px-4 py-8 text-center">
           <SquareDashed
             className="size-4 text-subtle-foreground"
             strokeWidth={1.5}
@@ -67,7 +67,7 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
           <h2 id="inspector-properties" className="label-mono text-subtle-foreground">
             Properties
           </h2>
-          <dl className="mt-2 divide-y divide-hairline overflow-hidden rounded-md border border-hairline bg-surface-raised/40">
+          <dl className="glass-inset mt-2 divide-y divide-hairline overflow-hidden rounded-xl">
             {propertyRows.map((row) => (
               <div
                 key={row.label}

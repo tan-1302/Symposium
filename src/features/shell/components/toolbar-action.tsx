@@ -43,7 +43,7 @@ export function ToolbarAction({
       <TooltipTrigger asChild>
         <span className={cn("inline-flex", className)}>
           <Button
-            variant="ghost"
+            variant="secondary"
             size="icon-sm"
             onClick={onClick}
             disabled={disabled}

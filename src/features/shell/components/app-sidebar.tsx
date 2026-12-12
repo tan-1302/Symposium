@@ -38,9 +38,10 @@ export function AppSidebar() {
       >
         <Link
           href="/playground"
+          data-glass=""
           className={cn(
-            "flex min-w-0 items-center gap-2.5 rounded-md outline-none",
-            "focus-visible:ring-2 focus-visible:ring-ring/50",
+            "flex min-w-0 items-center gap-2.5 rounded-full p-0.5 pr-1.5 outline-none",
+            "focus-ring",
           )}
           aria-label={`${siteConfig.name} — ${siteConfig.tagline}`}
         >
@@ -61,7 +62,7 @@ export function AppSidebar() {
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
-                variant="ghost"
+                variant="secondary"
                 size="icon-sm"
                 onClick={toggleSidebar}
                 aria-label="Collapse sidebar"
@@ -85,7 +86,7 @@ export function AppSidebar() {
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
-                variant="ghost"
+                variant="secondary"
                 size="icon-sm"
                 className="mx-auto flex"
                 onClick={toggleSidebar}
@@ -99,7 +100,10 @@ export function AppSidebar() {
             </TooltipContent>
           </Tooltip>
         ) : (
-          <div className="flex items-center justify-between gap-2 rounded-md px-1.5 py-1">
+          <div
+            data-glass=""
+            className="glass-inset flex items-center justify-between gap-2 rounded-xl px-2 py-1.5"
+          >
             <div className="min-w-0">
               <p className="truncate text-[12px] leading-tight text-muted-foreground">
                 {siteConfig.workspaceLabel}

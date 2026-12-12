@@ -1,5 +1,6 @@
 "use client";
 
+import { GlassPointer } from "@/components/ui/glass-pointer";
 import { AppSidebar } from "@/features/shell/components/app-sidebar";
 import { AppToolbar } from "@/features/shell/components/app-toolbar";
 import { InspectorPanel } from "@/features/shell/components/inspector-panel";
@@ -25,6 +26,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <AppSidebar />
       <MobileNavSheet />
+      <GlassPointer />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <AppToolbar />

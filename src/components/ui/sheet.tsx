@@ -60,10 +60,10 @@ function SheetContent({
         data-slot="sheet-content"
         data-side={side}
         className={cn(
-          "fixed inset-y-0 z-50 flex h-full w-[288px] max-w-[85vw] flex-col border-hairline bg-surface outline-none",
+          "glass-panel fixed inset-y-0 z-50 flex h-full w-[288px] max-w-[85vw] flex-col outline-none",
           side === "left"
-            ? "left-0 border-r data-[state=open]:animate-in data-[state=open]:slide-in-from-left data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left"
-            : "right-0 border-l data-[state=open]:animate-in data-[state=open]:slide-in-from-right data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right",
+            ? "left-0 data-[state=open]:animate-in data-[state=open]:slide-in-from-left data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left"
+            : "right-0 data-[state=open]:animate-in data-[state=open]:slide-in-from-right data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right",
           "duration-200",
           className,
         )}
@@ -72,7 +72,8 @@ function SheetContent({
         {children}
         {showCloseButton ? (
           <SheetPrimitive.Close
-            className="absolute top-3 right-3 rounded-sm p-1 text-subtle-foreground transition-colors outline-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+            data-glass=""
+            className="glass glass-interactive absolute top-2.5 right-2.5 flex size-7 items-center justify-center rounded-full text-subtle-foreground outline-none focus-ring"
             aria-label="Close panel"
           >
             <X className="size-3.5" />

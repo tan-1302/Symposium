@@ -36,7 +36,8 @@ export function EmptyState({
     >
       <span
         aria-hidden="true"
-        className="mb-4 flex size-9 items-center justify-center rounded-md border border-hairline bg-surface text-muted-foreground"
+        data-glass=""
+        className="glass mb-4 flex size-9 items-center justify-center rounded-full text-muted-foreground"
       >
         <Icon className="size-4" strokeWidth={1.5} />
       </span>

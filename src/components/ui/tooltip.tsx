@@ -40,7 +40,7 @@ function TooltipContent({
         data-slot="tooltip-content"
         sideOffset={sideOffset}
         className={cn(
-          "z-50 w-fit max-w-60 rounded-md border border-hairline bg-surface-raised px-2 py-1 text-[11px] leading-relaxed text-foreground shadow-md shadow-black/40",
+          "glass-panel z-50 w-fit max-w-60 rounded-xl px-2.5 py-1.5 text-[11px] leading-relaxed text-foreground",
           "animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
           className,
         )}

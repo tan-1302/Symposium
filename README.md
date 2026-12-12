@@ -63,8 +63,16 @@ AGENTS.md                        # repository instructions for coding agents
 ## Design system
 
 - **Strictly monochromatic.** Every colour token has OKLCH chroma `0`; there are
-  no accents, gradients or glow. Kind and state are communicated with labels,
-  icons and borders, never colour alone.
+  no hues, accents or glow. Kind and state are communicated with labels, icons
+  and borders, never colour alone.
+- **Achromatic glass.** Interactive controls use a glass material built only from
+  white/black alpha layers: translucent fill, cursor-tracked specular highlight,
+  lit top bevel and shaded bottom (see ADR 0002). Gradients are permitted solely
+  as these specular layers inside the `glass-*` utilities.
+- **Tactile interactions.** Glass controls lift on hover (`translateY(-1px)`,
+  subtle scale, brighter fill and rim) and squash on press; navigation rows turn
+  glass on hover, and the graph view switcher is a liquid segmented control with
+  a sliding thumb. All transforms are disabled under `prefers-reduced-motion`.
 - **Dark by default.** `<html class="dark">`; a light token set exists in
   `globals.css` for future appearance settings but is not exposed in the UI.
 - **Two-layer tokens.** A raw neutral ramp (`--neutral-*`, never referenced by

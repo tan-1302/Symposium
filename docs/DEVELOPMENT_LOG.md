@@ -7,8 +7,117 @@ or graph engine is implemented.
 ## Current milestone
 
 Frontend Phase 01 (visual foundation + application shell, dossier Phases 01–02)
-— **done and verified**. Next decision point: proceed to the data core (M01) or
-a Phase 03 playground spike (see "Next task").
+— **done and verified**, including the FE-01b glass-control iteration. No data
+core (M01), authentication, AI provider, graph engine or secondary feature has
+been started. Next decision point: proceed to the data core (M01) or a Phase 03
+playground spike (see "Next task").
+
+---
+
+## 2026-12-12 — FE-01b: achromatic glass controls and pointer interactions
+
+- **Task ID:** FE-01b (visual iteration on the Phase 01 shell; not a new
+  milestone)
+- **Objective:** restyle every interactive control with the glass material shown
+  in the reference ("liquid glass" pills, stack, tabs, split confirm), using the
+  existing greyscale sequence and adding no new colours; add hover, press,
+  focus and pointer-tracked light interactions.
+
+### Files changed
+
+```text
+src/app/globals.css                            glass tokens + 8 utilities + focus-ring
+src/components/ui/button.tsx                   glass pill variants, pill sizes, outline focus
+src/components/ui/glass-pointer.tsx            NEW: rAF pointer -> --glass-x/--glass-y
+src/components/ui/input.tsx                    recessed glass search field
+src/components/ui/badge.tsx                    glass pills
+src/components/ui/kbd.tsx                      recessed glass keycaps
+src/components/ui/tooltip.tsx                  floating glass panel
+src/components/ui/sheet.tsx                    floating glass overlay + glass close
+src/components/ui/empty-state.tsx              glass icon tile
+src/features/shell/components/app-shell.tsx    mounts <GlassPointer/>
+src/features/shell/components/app-sidebar.tsx  glass collapse/expand + glass footer well
+src/features/shell/components/brand-mark.tsx   glass mark tile
+src/features/shell/components/sidebar-nav.tsx  flat -> glass nav rows, glass active pill
+src/features/shell/components/view-switcher.tsx liquid segmented control (sliding thumb)
+src/features/shell/components/app-toolbar.tsx  glass icon controls
+src/features/shell/components/toolbar-action.tsx glass icon control
+src/features/shell/components/inspector-content.tsx glass wells + glass buttons
+src/features/playground/components/playground-canvas.tsx glass canvas marker
+next.config.ts                                 agentRules/agentUpgrade disabled (see below)
+docs/adr/0002-achromatic-glass-material.md     NEW: material decision
+README.md                                      design-system rules updated
+```
+
+### Material implementation
+
+- `--glass-*` tokens for dark and light: fill, hover fill, pressed fill, line,
+  strong line, sheen, soft sheen, three shadow stacks, primary (light) fills,
+  track fill, thumb fill and inset fill. Every stop is achromatic.
+- Utilities: `glass`, `glass-interactive`, `glass-primary`,
+  `glass-primary-interactive`, `glass-nav`, `glass-inset`, `glass-panel`,
+  `glass-track`, `glass-thumb`, plus `focus-ring`.
+- `GlassPointer` writes `--glass-x`/`--glass-y` into the hovered `[data-glass]`
+  element inside a single `requestAnimationFrame`, so the specular highlight
+  follows the cursor without React renders.
+- `backdrop-filter` is restricted to floating surfaces (tooltips, sheets);
+  buttons use gradients and inset shadows only.
+- Focus moved from `box-shadow` rings to a monochrome 2px `outline` so it never
+  collides with the glass shadow stack.
+
+### Commands run and actual results
+
+1. `npm run lint` → **exit 0**; `npm run typecheck` → **exit 0**;
+   `npm run build` → **exit 0** (routes `/`, `/_not-found`, `/checklist`,
+   `/icon.svg`, `/notes`, `/playground`, `/profile`, `/settings`; all static).
+2. Chrome DevTools Protocol, production build, 1440×900:
+
+   | Check | Observed |
+   | --- | --- |
+   | Glass button rest | radial + linear sheen, 1px rim, inset top/bottom shading |
+   | Hover (button) | `transform: matrix(1.012, 0, 0, 1.012, 0, -1)` (lift + scale), stronger shadow |
+   | Press (button) | `transform: matrix(0.97, 0, 0, 0.97, 0, 0)`, pressed fill `lab(17.64 0 0 / 0.7)` |
+   | Pointer specular | `--glass-x` / `--glass-y` written on hover (e.g. `50%`, `51.79%`) |
+   | Nav hover | `translateX(1px)`, glass-nav fill `lab(18.8 0 0 / 0.42)` |
+   | Tab hover | `translate: 0px -1px`, label brightened |
+   | Tab press | `scale: 0.95` |
+   | Tab click | thumb `translateX(60.5px)`, `aria-pressed` moves to Focus, canvas label "Focus · One-hop neighbourhood" |
+   | Reduced motion | hover transform resolves to `none` under `prefers-reduced-motion: reduce` |
+   | Keyboard focus | real Tab traversal yields `:focus-visible` with `outline: solid 2px` at 2px offset on nav links, search input and tabs |
+
+3. Layout regression re-checked with screenshots at 1024 and 1440 px. The first
+   pass squeezed the four view labels into each other; the track was widened to
+   `252px` and the labels now fit around the sliding thumb.
+
+### Decisions / ADR references
+
+- **ADR 0002 — achromatic glass material.** Gradients are now allowed *only* as
+  alpha-only specular shading inside the glass utilities; the palette rule from
+  ADR 0001 is unchanged. No hue was added; every glass stop is derived from
+  white/black alpha or an existing neutral token.
+- Focus rings use `outline` rather than `box-shadow` because glass owns
+  `box-shadow`; verified with real keyboard traversal.
+- `next.config.ts` now sets `agentRules: false` and
+  `experimental.agentUpgrade: false`. `next dev` was appending generated Next.js
+  sections to the repository's canonical `AGENTS.md`; generation is disabled and
+  the file was restored from the development kit.
+
+### Blockers / risks / known failures
+
+- Glass adds compositing work on hover. Only transform-type properties animate
+  and blur is limited to floating panels, but the cost should be profiled once
+  the graph renders many controls.
+- Disabled glass controls (Filter, Layout, Create, Open workspace) keep the
+  material at 60% opacity; they remain placeholders for later phases.
+- Light-mode glass tokens exist but are not exercised while the shell is
+  dark-only.
+- Programmatic focus does not trigger `:focus-visible` in Chromium; keyboard
+  checks must use real Tab key events.
+
+### Next task
+
+Unchanged from FE-01: an owner decision between M01 (identity/relational core)
+and a Phase 03 playground spike. No data, auth or AI work has begun.
 
 ---
 

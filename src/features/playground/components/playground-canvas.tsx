@@ -20,7 +20,10 @@ export function PlaygroundCanvas() {
         className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
       >
         <div className="w-full max-w-sm text-center">
-          <span className="mx-auto flex size-10 items-center justify-center rounded-md border border-hairline bg-surface">
+          <span
+            data-glass=""
+            className="glass mx-auto flex size-10 items-center justify-center rounded-full"
+          >
             <Waypoints
               className="size-4 text-muted-foreground"
               strokeWidth={1.5}

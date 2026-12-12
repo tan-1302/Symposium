@@ -24,10 +24,10 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
   return (
     <nav
       aria-label="Primary navigation"
-      className={cn("flex flex-col gap-0.5", collapsed ? "px-2" : "px-2")}
+      className={cn("flex flex-col gap-1", collapsed ? "px-2" : "px-2")}
     >
       {collapsed ? null : (
-        <p className="label-mono px-2.5 pt-1 pb-2 text-subtle-foreground">
+        <p className="label-mono px-3 pt-1 pb-1.5 text-subtle-foreground">
           Workspace
         </p>
       )}
@@ -40,20 +40,22 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
           <Link
             href={item.href}
             onClick={onNavigate}
+            data-glass=""
             aria-current={active ? "page" : undefined}
             className={cn(
-              "group relative flex h-8 items-center gap-2.5 rounded-md text-[13px] outline-none transition-colors duration-150",
-              "focus-visible:ring-2 focus-visible:ring-ring/50",
-              collapsed ? "justify-center px-0" : "px-2.5",
+              "group relative flex h-8 items-center gap-2.5 rounded-full text-[13px] outline-none",
+              "transition-colors duration-150",
+              "focus-ring",
+              collapsed ? "w-8 justify-center px-0" : "px-3",
               active
-                ? "bg-surface-raised text-foreground"
-                : "text-muted-foreground hover:bg-surface-hover/60 hover:text-foreground",
+                ? "glass text-foreground"
+                : "text-muted-foreground glass-nav",
             )}
           >
-            {active ? (
+            {active && !collapsed ? (
               <span
                 aria-hidden="true"
-                className="absolute inset-y-1.5 left-0 w-px rounded-full bg-foreground/70"
+                className="absolute inset-y-2.5 left-1 w-[2px] rounded-full bg-foreground/70"
               />
             ) : null}
             <item.icon

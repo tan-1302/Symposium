@@ -8,8 +8,9 @@ export function BrandMark({ className }: { className?: string }) {
   return (
     <span
       aria-hidden="true"
+      data-glass=""
       className={cn(
-        "flex size-7 items-center justify-center rounded-md border border-hairline-strong bg-surface-raised text-foreground",
+        "glass flex size-7 items-center justify-center rounded-[9px] text-foreground",
         className,
       )}
     >
