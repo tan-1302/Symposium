@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Symposium — Project Dossier · Version 1.1</title>
+<style>
+  :root {
+    --bg: #09090f;
+    --surface: #11111a;
+    --surface-elevated: #171724;
+    --border: #242438;
+    --text: #e6e6f0;
+    --text-muted: #9494b8;
+    --accent-purple: #8b5cf6;
+    --accent-blue: #3b82f6;
+    --accent-teal: #14b8a6;
+    --gradient: linear-gradient(135deg, #8b5cf6, #3b82f6);
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    line-height: 1.65;
+    padding: 2rem 1.5rem 5rem;
+  }
+  .container {
+    max-width: 920px;
+    margin: 0 auto;
+  }
+  header.hero {
+    border: 1px solid var(--border);
+    background: radial-gradient(circle at top right, rgba(139, 92, 246, 0.14), transparent 50%),
+                radial-gradient(circle at bottom left, rgba(59, 130, 246, 0.1), transparent 50%),
+                var(--surface);
+    border-radius: 16px;
+    padding: 3rem 2.5rem;
+    margin-bottom: 2.5rem;
+  }
+  .badge {
+    display: inline-block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #c4b5fd;
+    background: rgba(139, 92, 246, 0.15);
+    border: 1px solid rgba(139, 92, 246, 0.35);
+    padding: 0.3rem 0.75rem;
+    border-radius: 999px;
+    margin-bottom: 1rem;
+  }
+  h1.title {
+    font-size: 2.75rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    background: var(--gradient);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 0.35rem;
+  }
+  .tagline {
+    font-size: 1.25rem;
+    color: var(--text);
+    font-weight: 500;
+    margin-bottom: 1rem;
+  }
+  .hero-desc {
+    color: var(--text-muted);
+    max-width: 720px;
+    margin-bottom: 1.5rem;
+  }
+  .meta-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    border-top: 1px solid var(--border);
+    padding-top: 1.25rem;
+  }
+  .toc {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem 2rem;
+    margin-bottom: 3rem;
+  }
+  .toc h2 {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-muted);
+    margin-bottom: 1rem;
+  }
+  .toc-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 0.5rem 1.25rem;
+    font-size: 0.88rem;
+  }
+  .toc-grid a {
+    color: var(--text);
+    text-decoration: none;
+    transition: color 0.15s;
+  }
+  .toc-grid a:hover {
+    color: var(--accent-purple);
+  }
+  .toc-num {
+    color: var(--accent-blue);
+    font-family: monospace;
+    margin-right: 0.4rem;
+  }
+  section.dossier-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 2.25rem;
+    margin-bottom: 2rem;
+  }
+  .section-header {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 0.85rem;
+    margin-bottom: 1.5rem;
+  }
+  .section-num {
+    font-family: monospace;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--accent-purple);
+  }
+  h2.section-title {
+    font-size: 1.35rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+  }
+  h3 {
+    font-size: 1.05rem;
+    color: #c4b5fd;
+    margin: 1.5rem 0 0.65rem;
+  }
+  p {
+    margin-bottom: 1rem;
+    color: var(--text);
+  }
+  ul, ol {
+    margin: 0.5rem 0 1.25rem 1.5rem;
+    color: var(--text);
+  }
+  li {
+    margin-bottom: 0.35rem;
+  }
+  .callout {
+    background: var(--surface-elevated);
+    border-left: 3px solid var(--accent-purple);
+    padding: 1rem 1.25rem;
+    border-radius: 0 8px 8px 0;
+    margin: 1.25rem 0;
+  }
+  .callout.personal {
+    border-left-color: var(--accent-teal);
+    background: rgba(20, 184, 166, 0.06);
+  }
+  .callout-title {
+    font-weight: 700;
+    font-size: 0.9rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--accent-teal);
+    margin-bottom: 0.4rem;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1.25rem;
+    margin: 1rem 0;
+  }
+  .card {
+    background: var(--surface-elevated);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem;
+  }
+  .card h4 {
+    color: #93c5fd;
+    margin-bottom: 0.65rem;
+    font-size: 0.98rem;
+  }
+  .card.self-card {
+    border-color: rgba(20, 184, 166, 0.35);
+  }
+  .card.self-card h4 {
+    color: #5eead4;
+  }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    background: rgba(255, 255, 255, 0.07);
+    padding: 0.15rem 0.4rem;
+    border-radius: 4px;
+    font-size: 0.88em;
+    color: #93c5fd;
+  }
+  footer {
+    text-align: center;
+    margin-top: 3.5rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 0.88rem;
+  }
+  footer a {
+    color: var(--accent-purple);
+    text-decoration: none;
+  }
+</style>
+</head>
+<body id="top">
+<div class="container">
+
+  <header class="hero">
+    <div class="badge">Product &amp; Technical Specification · Version 1.1</div>
+    <h1 class="title">SYMPOSIUM</h1>
+    <div class="tagline">Learning Across Dimensions.</div>
+    <p class="hero-desc">
+      A complete project dossier describing the product vision, knowledge model, user experience, heuristic learning system, personal thinking sphere (Self-Observations &amp; Self-Strings), technical architecture, AI research pipeline, security requirements, development roadmap and future direction.
+    </p>
+    <div class="meta-bar">
+      <span><strong>Project Type:</strong> Cross-Dimensional Heuristic Learning Workstation</span>
+      <span><strong>Version:</strong> 1.1</span>
+    </div>
+  </header>
+
+  <nav class="toc">
+    <h2>In this dossier</h2>
+    <div class="toc-grid">
+      <a href="#s01"><span class="toc-num">01</span> PROJECT OVERVIEW</a>
+      <a href="#s02"><span class="toc-num">02</span> PRODUCT IDENTITY</a>
+      <a href="#s03"><span class="toc-num">03</span> MAIN APPLICATION SECTIONS</a>
+      <a href="#s04"><span class="toc-num">04</span> CORE KNOWLEDGE ENTITIES</a>
+      <a href="#s05"><span class="toc-num">05</span> TWO-STAGE HEURISTIC LEARNING SYSTEM</a>
+      <a href="#s06"><span class="toc-num">06</span> PLAYGROUND ARCHITECTURE</a>
+      <a href="#s07"><span class="toc-num">07</span> OBSERVATION WORKSPACE</a>
+      <a href="#s08"><span class="toc-num">08</span> CONNECTION WORKSPACE</a>
+      <a href="#s09"><span class="toc-num">09</span> FRONTEND TECHNOLOGY</a>
+      <a href="#s10"><span class="toc-num">10</span> BACKEND TECHNOLOGY</a>
+      <a href="#s11"><span class="toc-num">11</span> DATABASE ARCHITECTURE</a>
+      <a href="#s12"><span class="toc-num">12</span> AI RESEARCH PIPELINE</a>
+      <a href="#s13"><span class="toc-num">13</span> API PROVIDER ARCHITECTURE</a>
+      <a href="#s14"><span class="toc-num">14</span> ADMINISTRATION</a>
+      <a href="#s15"><span class="toc-num">15</span> SECURITY</a>
+      <a href="#s16"><span class="toc-num">16</span> DEVELOPMENT ROADMAP</a>
+      <a href="#s17"><span class="toc-num">17</span> DEVELOPMENT STRATEGY</a>
+      <a href="#s18"><span class="toc-num">18</span> FUTURE EXPANSION</a>
+      <a href="#s19"><span class="toc-num">19</span> SUCCESS CRITERIA</a>
+      <a href="#s20"><span class="toc-num">20</span> MASTER PRODUCT STATEMENT</a>
+    </div>
+  </nav>
+  <!-- 01 -->
+  <section id="s01" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">01</span>
+      <h2 class="section-title">PROJECT OVERVIEW</h2>
+    </div>
+    <p>
+      Symposium is a cross-dimensional heuristic learning and research workstation designed to help users investigate ideas, theories, phenomena, discoveries and concepts across any field—as well as capture their own raw real-world perceptions and personal thoughts.
+    </p>
+    <p>
+      It is not restricted to academic subjects, predefined categories, or AI-generated topics. Its central concept is an interconnected knowledge graph where:
+    </p>
+    <ul>
+      <li>Every node represents an <strong>Observation</strong> (either structured/AI-generated or a user-created <strong>Self-Observation</strong>).</li>
+      <li>Every connection represents a meaningful relationship (either structured analytical <strong>Connections</strong> or freeform user-drawn <strong>Self-Strings</strong>).</li>
+      <li>Every Observation has its own research workspace.</li>
+      <li>Every Connection and Self-String has its own independent research workspace.</li>
+      <li>AI assists with research, explanation and relationship discovery.</li>
+      <li>Users build a personal globe/sphere of their own thinking alongside formal knowledge through heuristic investigation.</li>
+    </ul>
+    <div class="callout personal">
+      <div class="callout-title">Personal Thinking Sphere</div>
+      Symposium is not limited to generated observations. Users can maintain a small globe/sphere of their own thinking—recording whatever they see, sense, or experience in the world around them (or whatever raw, messy thoughts they want to capture)—and connect those Self-Observations to anything else across the network using Self-Strings as per their own wish.
+    </div>
+  </section>
+
+  <!-- 02 -->
+  <section id="s02" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">02</span>
+      <h2 class="section-title">PRODUCT IDENTITY</h2>
+    </div>
+    <ul>
+      <li><strong>Name:</strong> Symposium</li>
+      <li><strong>Tagline:</strong> Learning Across Dimensions.</li>
+      <li><strong>Product Category:</strong> Cross-Dimensional Heuristic Learning Workstation.</li>
+    </ul>
+    <h3>Visual Identity</h3>
+    <ul>
+      <li>Dark scientific laboratory.</li>
+      <li>Premium and minimal.</li>
+      <li>Futuristic but functional.</li>
+      <li>Balanced information density.</li>
+      <li>Subtle purple and blue accents, paired with distinct teal/organic highlights for user-originated Self-Observations and Self-Strings.</li>
+    </ul>
+    <h3>Core Philosophy</h3>
+    <p>
+      Knowledge should not be experienced as isolated subjects. Ideas—whether established scientific theories or everyday observations from the world around you—should be investigated individually and understood through the relationships they share with other ideas.
+    </p>
+  </section>
+
+  <!-- 03 -->
+  <section id="s03" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">03</span>
+      <h2 class="section-title">MAIN APPLICATION SECTIONS</h2>
+    </div>
+    <p>The application contains five primary destinations:</p>
+
+    <h3>3.1 Playground</h3>
+    <p>The central knowledge exploration environment and Personal Thinking Sphere.</p>
+    <ul>
+      <li>Interactive infinite canvas &amp; Personal Sphere lens</li>
+      <li>Observation &amp; Self-Observation nodes</li>
+      <li>Connection edges &amp; Self-Strings</li>
+      <li>Pan and zoom, drag and reposition nodes</li>
+      <li>Node, Connection, and Self-String selection</li>
+      <li>Search, filters, clusters, focus mode, minimap, and graph layout persistence</li>
+    </ul>
+
+    <h3>3.2 Notes</h3>
+    <p>Personal research notebook.</p>
+    <ul>
+      <li>Rich-text editor (headings, lists, equations, code blocks, images and attachments)</li>
+      <li>Autosave, search, and tags</li>
+      <li>Observation &amp; Self-Observation references</li>
+      <li>Connection &amp; Self-String references</li>
+    </ul>
+
+    <h3>3.3 Checklist</h3>
+    <p>Research and investigation management.</p>
+    <ul>
+      <li>Create/edit tasks, completion tracking, priorities, and due dates</li>
+      <li>Research task lists</li>
+      <li>Observation and Connection/Self-String linking</li>
+    </ul>
+
+    <h3>3.4 Profile</h3>
+    <p>Personal research identity.</p>
+    <ul>
+      <li>Username, profile image, and biography</li>
+      <li>Research statistics (Observation, Self-Observation, Connection, and Self-String counts)</li>
+      <li>Activity history and collections</li>
+    </ul>
+
+    <h3>3.5 Settings</h3>
+    <p>Account and application configuration.</p>
+    <ul>
+      <li>Appearance, account settings, and API credentials</li>
+      <li>Generation preferences, privacy, notifications, and usage information</li>
+    </ul>
+  </section>
+
+  <!-- 04 -->
+  <section id="s04" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">04</span>
+      <h2 class="section-title">CORE KNOWLEDGE ENTITIES</h2>
+    </div>
+    <p>Symposium has two fundamental knowledge entity families, each supporting both structured analytical entries and freeform personal entries.</p>
+
+    <h3>4.1 Observations &amp; Self-Observations</h3>
+    <p>
+      An <strong>Observation</strong> is any independently investigable unit of knowledge (e.g., Public Key Cryptography, Light, Music, Evolution, Game Theory, Quantum Computing, Double-Entry Bookkeeping, philosophical theories, engineering principles, or personal hypotheses).
+    </p>
+    <p>
+      A <strong>Self-Observation</strong> is a user-originated node created freely from whatever the user sees, senses, or notices in the world around them—without requiring formal academic framing or rigid structure ("or whatever mess" a user wants to capture).
+    </p>
+    <div class="grid-2">
+      <div class="card">
+        <h4>Standard Observation Fields</h4>
+        <ul>
+          <li>Unique ID, Title &amp; Description</li>
+          <li>Dimension &amp; Tags</li>
+          <li>Creation source (<code>ai_generated</code> | <code>manual</code>)</li>
+          <li>Stage 1 (Heuristic Hook) &amp; Stage 2 (Roadmap)</li>
+          <li>Research sources &amp; Related connections</li>
+          <li>Creation date &amp; Update date</li>
+        </ul>
+      </div>
+      <div class="card self-card">
+        <h4>Self-Observation Fields</h4>
+        <ul>
+          <li>Unique ID &amp; Custom Title</li>
+          <li>Unstructured raw notes, sensory context, or messy thoughts</li>
+          <li>Optional media/sketches, context tags, or custom dimension</li>
+          <li>Creation source (<code>self_observation</code>)</li>
+          <li>Optional self-hypotheses (Stage 1/2 remain optional)</li>
+          <li>Attached Self-Strings &amp; formal Connections</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>4.2 Connections &amp; Self-Strings</h3>
+    <p>
+      A <strong>Connection</strong> represents a structured, analytical relationship between observations. For example, connecting <em>Light</em> and <em>Music</em> through <em>Wave Phenomena</em> highlights shared principles (frequency, amplitude, wavelength, oscillation, superposition, Fourier analysis) while distinguishing electromagnetic radiation from mechanical sound waves.
+    </p>
+    <p>
+      A <strong>Self-String</strong> is a user-defined, freeform link created entirely at the user's wish to tie Self-Observations to other Self-Observations, or to connect their personal thoughts directly to any formal or AI-generated Observation in the network.
+    </p>
+    <div class="grid-2">
+      <div class="card">
+        <h4>Structured Connection Fields</h4>
+        <ul>
+          <li>Unique ID &amp; Title</li>
+          <li>Connected observations (2 or more)</li>
+          <li>Shared principles &amp; Explanation (similarities/differences)</li>
+          <li>Evidence, Confidence &amp; Verification status</li>
+          <li>Stage 1 &amp; Stage 2</li>
+          <li>Sources</li>
+        </ul>
+      </div>
+      <div class="card self-card">
+        <h4>Self-String Fields</h4>
+        <ul>
+          <li>Unique ID &amp; Optional Label / Intuition Note</li>
+          <li>Linked nodes (Self-Observation ↔ Self-Observation or Self-Observation ↔ Observation)</li>
+          <li>Personal rationale ("why this connects in my head")</li>
+          <li>Custom string style, weight, or color coding</li>
+          <li>Optional AI bridge suggestion (on demand only)</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+  <!-- 05 -->
+  <section id="s05" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">05</span>
+      <h2 class="section-title">TWO-STAGE HEURISTIC LEARNING SYSTEM</h2>
+    </div>
+    <p>
+      For structured Observations and Connections, both stages are generated and saved together, while Stage 2 remains hidden until the user explicitly reveals it. For <strong>Self-Observations</strong> and <strong>Self-Strings</strong>, users can bypass rigid stages completely or optionally promote a personal thought into a two-stage heuristic investigation later.
+    </p>
+    <div class="grid-2">
+      <div class="card">
+        <h4>Stage 1 — Heuristic Hook (Spoiler-Free)</h4>
+        <ul>
+          <li>Originator or originators</li>
+          <li>Historical period &amp; Original context</li>
+          <li>Why the idea mattered</li>
+          <li>The limitation or bottleneck</li>
+          <li>Core problem statement</li>
+          <li>Questions for investigation</li>
+          <li>Space for user hypotheses and research</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4>Stage 2 — Solution &amp; Evolution Roadmap</h4>
+        <ul>
+          <li>Unlocked through an explicit reveal action</li>
+          <li>Core solution &amp; Underlying mechanism</li>
+          <li>Chronological development &amp; Original breakthrough</li>
+          <li>Intermediate workarounds &amp; Modern developments</li>
+          <li>Limitations &amp; Cross-dimensional framing</li>
+          <li>Sources (independent reveal states per entity)</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 06 -->
+  <section id="s06" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">06</span>
+      <h2 class="section-title">PLAYGROUND ARCHITECTURE</h2>
+    </div>
+    <p>The Playground is the primary interface of Symposium, uniting formal knowledge graphs with the user's personal globe/sphere of thinking.</p>
+    <ul>
+      <li><strong>Observation &amp; Self-Observation Nodes:</strong> Display title, dimension/origin badge (distinguishing formal Observations from personal Self-Observations), tags, description preview, and link count.</li>
+      <li><strong>Connection Edges &amp; Self-Strings:</strong> Independently selectable edges. Structured Connections render as analytical edges; Self-Strings render as distinct, customizable personal threads connecting user thoughts across the canvas.</li>
+      <li><strong>Graph Interactions:</strong> Infinite canvas, pan and zoom, node dragging, quick-draw Self-String tool (drag from any node to string it to another), connection highlighting, node/edge selection, focus mode, search, filtering, minimap, fit-to-screen, and zoom controls.</li>
+      <li><strong>Graph Views:</strong>
+        <ol>
+          <li><em>Infinite Canvas</em> — full unified network.</li>
+          <li><em>Cluster View</em> — grouped thematic domains.</li>
+          <li><em>Focus Mode</em> — isolated neighborhood around a selected node.</li>
+          <li><em>Personal Thinking Sphere</em> — dedicated lens highlighting the user's Self-Observations, Self-Strings, and their bridges into external knowledge.</li>
+        </ol>
+      </li>
+      <li><strong>Clustering &amp; Filtering:</strong> Automatic cluster suggestions, manual clusters, rename/reorganize groups, expand/collapse, and filters by title, description, tags, dimensions, entity origin (AI vs. Manual vs. Self-Observation), creation dates, connection counts, and verification status.</li>
+    </ul>
+  </section>
+
+  <!-- 07 -->
+  <section id="s07" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">07</span>
+      <h2 class="section-title">OBSERVATION WORKSPACE</h2>
+    </div>
+    <p>Each Observation opens into an independent workspace. Standard Observations include all seven sections, while Self-Observations default to a streamlined personal canvas with optional expansion into Stage 1 and Stage 2:</p>
+    <ol>
+      <li><strong>Overview</strong> (core summary; sensory or real-world context for Self-Observations).</li>
+      <li><strong>Stage 1</strong> (Heuristic Hook — optional for Self-Observations).</li>
+      <li><strong>Personal Research &amp; Raw Thoughts</strong> (primary freeform space for Self-Observations).</li>
+      <li><strong>Stage 2</strong> (Solution and Evolution Roadmap — optional for Self-Observations).</li>
+      <li><strong>Connections &amp; Self-Strings</strong> (all formal links and personal strings attached to this node).</li>
+      <li><strong>Sources</strong> (web references, personal photos, sensory logs, or external links).</li>
+      <li><strong>Notes and Activity</strong>.</li>
+    </ol>
+  </section>
+
+  <!-- 08 -->
+  <section id="s08" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">08</span>
+      <h2 class="section-title">CONNECTION &amp; SELF-STRING WORKSPACE</h2>
+    </div>
+    <p>Each Connection or Self-String opens into its own dedicated workspace.</p>
+    <ul>
+      <li><strong>Structured Connection Sections:</strong> 1. Connection Overview · 2. Connected Observations · 3. Shared Underlying Principle · 4. Stage 1 · 5. Personal Research · 6. Stage 2 · 7. Similarities and Differences · 8. Evidence · 9. Sources · 10. Further Connections (eventually supporting relationships involving more than two observations).</li>
+      <li><strong>Self-String Workspace:</strong> Streamlined view capturing the linked nodes, the user's personal intuition or reason for tying them together, freeform notes, custom visual string styling, and an optional "Ask AI to analyze this link" action if the user ever wants formal framing.</li>
+    </ul>
+  </section>
+
+  <!-- 09 -->
+  <section id="s09" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">09</span>
+      <h2 class="section-title">FRONTEND TECHNOLOGY</h2>
+    </div>
+    <ul>
+      <li>React &amp; TypeScript</li>
+      <li>Tailwind CSS &amp; shadcn/ui</li>
+      <li>Lucide Icons</li>
+      <li>React Flow (custom node types for Observations vs. Self-Observations; custom edge types for Connections vs. Self-Strings)</li>
+      <li>Framer Motion &amp; Zustand</li>
+      <li>TipTap &amp; KaTeX</li>
+    </ul>
+    <p>The frontend should use modular components and reusable design tokens.</p>
+  </section>
+
+  <!-- 10 -->
+  <section id="s10" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">10</span>
+      <h2 class="section-title">BACKEND TECHNOLOGY</h2>
+    </div>
+    <ul>
+      <li>Node.js &amp; Next.js server routes (or equivalent)</li>
+      <li>Supabase PostgreSQL, Supabase Authentication &amp; Supabase Row Level Security</li>
+      <li>Groq API &amp; Exa API</li>
+    </ul>
+  </section>
+  <!-- 11 -->
+  <section id="s11" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">11</span>
+      <h2 class="section-title">DATABASE ARCHITECTURE</h2>
+    </div>
+    <p>Primary tables supporting formal knowledge, personal Self-Observations, and Self-Strings:</p>
+    <ul>
+      <li><code>profiles</code></li>
+      <li><code>observations</code> (supports <code>kind</code>: <code>standard</code> | <code>self_observation</code>, nullable Stage 1/2, raw sensory/freeform fields)</li>
+      <li><code>connections</code> (supports <code>kind</code>: <code>structured</code> | <code>self_string</code>, custom string styling &amp; personal rationale)</li>
+      <li><code>connection_members</code></li>
+      <li><code>clusters</code> &amp; <code>cluster_members</code></li>
+      <li><code>graph_layouts</code> (persists node positions across Infinite Canvas and Personal Sphere views)</li>
+      <li><code>notes</code></li>
+      <li><code>checklists</code> &amp; <code>checklist_items</code></li>
+      <li><code>sources</code>, <code>observation_sources</code> &amp; <code>connection_sources</code></li>
+      <li><code>generation_jobs</code>, <code>usage_logs</code>, <code>user_credentials</code>, <code>admin_settings</code> &amp; <code>audit_logs</code></li>
+    </ul>
+    <h3>Database Requirements</h3>
+    <ul>
+      <li>Persistent observations &amp; Self-Observations, persistent connections &amp; Self-Strings</li>
+      <li>Permanent generation caching &amp; source storage</li>
+      <li>Independent reveal states &amp; graph layout persistence</li>
+      <li>Strict user data isolation &amp; version history where appropriate</li>
+    </ul>
+  </section>
+
+  <!-- 12 -->
+  <section id="s12" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">12</span>
+      <h2 class="section-title">AI RESEARCH PIPELINE</h2>
+    </div>
+    <h3>Standard Observation Workflow</h3>
+    <ol>
+      <li>User requests an Observation.</li>
+      <li>Normalize the topic and check the database cache.</li>
+      <li>If cached, return the existing result; otherwise retrieve research through Exa.</li>
+      <li>Pass retrieved information to Groq, generate Stage 1 and Stage 2, and validate structured output.</li>
+      <li>Save both stages and source metadata, return the Observation, and suggest potential Connections (including optional bridges to existing Self-Observations).</li>
+    </ol>
+    <h3>Self-Observation &amp; Self-String Workflow</h3>
+    <p>
+      Created instantaneously with zero AI latency or mandatory structure. Connection generation is a separate workflow that examines relevant Observations and explains why a relationship exists—users can optionally invoke AI later to suggest bridges from their Self-Observations to the wider knowledge graph.
+    </p>
+  </section>
+
+  <!-- 13 -->
+  <section id="s13" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">13</span>
+      <h2 class="section-title">API PROVIDER ARCHITECTURE</h2>
+    </div>
+    <ul>
+      <li><strong>Groq (Primary LLM Provider):</strong> Heuristic generation, structured output, connection explanations, and research formatting.</li>
+      <li><strong>Exa (Research Retrieval Provider):</strong> Web search, relevant source retrieval, extracted highlights, and source metadata.</li>
+      <li><strong>Personal API Keys:</strong> Users may optionally provide their own encrypted Groq and Exa API keys.</li>
+      <li><strong>Admin-Sponsored API Keys:</strong> Shared provider credentials restricted to explicitly authorized users with server-side authorization, usage limits, usage tracking, admin controls, and audit logs. Never expose API keys in frontend code or commit secrets to GitHub.</li>
+    </ul>
+  </section>
+
+  <!-- 14 -->
+  <section id="s14" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">14</span>
+      <h2 class="section-title">ADMINISTRATION</h2>
+    </div>
+    <p>A protected admin dashboard enforcing server-side role verification to support:</p>
+    <ul>
+      <li>User management &amp; sponsored user authorization</li>
+      <li>API usage monitoring, provider configuration &amp; generation monitoring</li>
+      <li>Usage quotas, error logs, audit logs &amp; system health</li>
+    </ul>
+  </section>
+
+  <!-- 15 -->
+  <section id="s15" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">15</span>
+      <h2 class="section-title">SECURITY</h2>
+    </div>
+    <p>Hiding content in the frontend is not sufficient security. Required safeguards include:</p>
+    <ul>
+      <li>Secure authentication &amp; protected API routes</li>
+      <li>Encrypted personal API credentials &amp; server-side API calls</li>
+      <li>Supabase Row Level Security &amp; user-specific data access (ensuring private Self-Observations and Self-Strings remain strictly isolated to their creator)</li>
+      <li>Rate limiting, input validation &amp; output validation</li>
+      <li>Admin role verification, audit logging, account deletion &amp; backup/recovery</li>
+    </ul>
+  </section>
+
+  <!-- 16 -->
+  <section id="s16" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">16</span>
+      <h2 class="section-title">DEVELOPMENT ROADMAP</h2>
+    </div>
+    <ul>
+      <li><strong>PHASE 01 — Visual Foundation:</strong> Brand identity, color system, typography, design tokens, reusable components.</li>
+      <li><strong>PHASE 02 — Application Shell:</strong> Navigation, sidebar, top toolbar, routing, responsive layouts.</li>
+      <li><strong>PHASE 03 — Playground Foundation:</strong> Canvas, Observation &amp; Self-Observation nodes, Connection edges &amp; Self-Strings, pan and zoom, selection.</li>
+      <li><strong>PHASE 04 — Observation &amp; Self-Observation Creation:</strong> AI creation interface, manual creation interface, frictionless quick-capture Self-Observation interface, metadata, editing.</li>
+      <li><strong>PHASE 05 — Observation Workspace:</strong> Overview, Stage 1, freeform Personal Research area, Stage 2, Sources.</li>
+      <li><strong>PHASE 06 — Heuristic Engine:</strong> Structured generation, reveal logic, research recording, independent reveal states.</li>
+      <li><strong>PHASE 07 — Connection &amp; Self-String System:</strong> Structured connection creation, drag-to-connect Self-String creation, Connection &amp; Self-String workspaces, shared principles, evidence.</li>
+      <li><strong>PHASE 08 — Graph Intelligence &amp; Personal Sphere:</strong> Clustering, focus mode, Personal Thinking Sphere view, relationship suggestions, graph persistence.</li>
+      <li><strong>PHASE 09 — Notes:</strong> Rich-text editor, autosave, search, references.</li>
+      <li><strong>PHASE 10 — Checklist:</strong> Tasks, priorities, due dates, research tracking.</li>
+      <li><strong>PHASE 11 — Profile:</strong> Profile editing, activity, statistics, collections.</li>
+      <li><strong>PHASE 12 — Settings:</strong> Appearance, API credentials, preferences, privacy.</li>
+      <li><strong>PHASE 13 — Authentication:</strong> Registration, login, sessions, authorization.</li>
+      <li><strong>PHASE 14 — Database:</strong> PostgreSQL schema, persistence, caching, indexing.</li>
+      <li><strong>PHASE 15 — AI Integration:</strong> Exa, Groq, structured output, error handling, generation jobs.</li>
+      <li><strong>PHASE 16 — Admin Dashboard:</strong> Sponsored users, provider usage, quotas, monitoring.</li>
+      <li><strong>PHASE 17 — Testing and Security:</strong> Frontend testing, backend testing, security review, performance, accessibility.</li>
+      <li><strong>PHASE 18 — Deployment:</strong> Production configuration, domain, database migrations, monitoring, final launch.</li>
+    </ul>
+  </section>
+  <!-- 17 -->
+  <section id="s17" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">17</span>
+      <h2 class="section-title">DEVELOPMENT STRATEGY</h2>
+    </div>
+    <p>Development must be incremental. Do not request the entire product in one prompt. Use five prompt categories:</p>
+    <ol>
+      <li>Foundation prompts</li>
+      <li>Extension prompts</li>
+      <li>Correction prompts</li>
+      <li>Integration prompts</li>
+      <li>Testing and optimization prompts</li>
+    </ol>
+    <p>Every implementation prompt should specify its objective, explain relevant existing architecture, identify files or components to preserve, specify expected interactions and acceptance criteria, avoid unrelated modifications, and request a summary of changes. Maintain a persistent project specification and development log, and use GitHub to preserve working milestones.</p>
+  </section>
+
+  <!-- 18 -->
+  <section id="s18" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">18</span>
+      <h2 class="section-title">FUTURE EXPANSION</h2>
+    </div>
+    <ul>
+      <li>Collaborative workspaces</li>
+      <li>Shared observations &amp; optional shared Self-Observations</li>
+      <li>Shared connections &amp; Self-Strings</li>
+      <li>Exploration trails &amp; Hypothesis board</li>
+      <li>Advanced graph intelligence &amp; Knowledge gap discovery</li>
+      <li>Advanced search &amp; Research collections</li>
+      <li>Graph export, Observation export &amp; Workspace backups</li>
+    </ul>
+  </section>
+
+  <!-- 19 -->
+  <section id="s19" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">19</span>
+      <h2 class="section-title">SUCCESS CRITERIA</h2>
+    </div>
+    <p>Symposium is successful when users can:</p>
+    <ol>
+      <li>Create formal observations manually or through AI.</li>
+      <li>Capture personal <strong>Self-Observations</strong> freely from real-world perceptions, senses, or raw thoughts.</li>
+      <li>Investigate structured observations through Stage 1 and record their own hypotheses.</li>
+      <li>Reveal Stage 2 when ready and explore supporting research sources.</li>
+      <li>Discover meaningful analytical connections and draw personal <strong>Self-Strings</strong> at will between any nodes.</li>
+      <li>Investigate connections and Self-Strings independently.</li>
+      <li>Navigate both the full knowledge graph and their own <strong>Personal Thinking Sphere</strong>.</li>
+      <li>Organize ideas into clusters, maintain notes and research tasks, and return later with all knowledge preserved.</li>
+    </ol>
+  </section>
+
+  <!-- 20 -->
+  <section id="s20" class="dossier-section">
+    <div class="section-header">
+      <span class="section-num">20</span>
+      <h2 class="section-title">MASTER PRODUCT STATEMENT</h2>
+    </div>
+    <p>
+      Symposium is a cross-dimensional heuristic learning workstation that transforms both formal discoveries and raw personal observations into an interconnected network of knowledge.
+    </p>
+    <p>
+      Through AI-assisted research, spoiler-free investigation, structured solution roadmaps, personal Self-Observations, freeform Self-Strings, and relationship discovery, users can cultivate a small globe/sphere of their own thinking and connect it to everything else—without being restricted to generated topics, single subjects, or predefined learning paths.
+    </p>
+    <p>
+      Every observation—whether established science or a personal perception of the world—represents an opportunity to investigate. Every connection and Self-String represents an opportunity to understand. Every investigation expands the network.
+    </p>
+    <p style="margin-top: 1.5rem; font-size: 1.1rem;">
+      <strong>SYMPOSIUM.</strong><br>
+      Learning Across Dimensions.
+    </p>
+  </section>
+
+  <footer>
+    SYMPOSIUM · PROJECT DOSSIER · VERSION 1.1 &nbsp;·&nbsp; <a href="#top">Back to top ↑</a>
+  </footer>
+
+</div>
+</body>
+</html>

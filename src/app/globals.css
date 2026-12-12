@@ -1,1 +1,256 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ============================================================================
+   SYMPOSIUM DESIGN TOKENS
+   Strictly monochromatic (OKLCH chroma = 0). Dark by default.
+   Layer 1 — raw neutral ramp. Never reference these from components.
+   Layer 2 — semantic tokens. Components reference only this layer.
+   ========================================================================== */
+
+:root {
+  --radius: 0.5rem;
+
+  /* Layer 1 — achromatic neutral ramp ------------------------------------- */
+  --neutral-050: oklch(0.982 0 0);
+  --neutral-100: oklch(0.952 0 0);
+  --neutral-200: oklch(0.892 0 0);
+  --neutral-300: oklch(0.802 0 0);
+  --neutral-400: oklch(0.7 0 0);
+  --neutral-500: oklch(0.62 0 0);
+  --neutral-600: oklch(0.52 0 0);
+  --neutral-700: oklch(0.4 0 0);
+  --neutral-800: oklch(0.305 0 0);
+  --neutral-850: oklch(0.252 0 0);
+  --neutral-900: oklch(0.212 0 0);
+  --neutral-950: oklch(0.172 0 0);
+  --neutral-975: oklch(0.148 0 0);
+  --neutral-1000: oklch(0.118 0 0);
+
+  /* Layer 2 — semantic surfaces ------------------------------------------- */
+  --canvas: var(--neutral-1000);
+  --surface: var(--neutral-975);
+  --surface-raised: var(--neutral-950);
+  --surface-hover: var(--neutral-900);
+  --surface-active: var(--neutral-850);
+  --overlay: oklch(0.08 0 0 / 70%);
+
+  /* Layer 2 — semantic lines ---------------------------------------------- */
+  --hairline: oklch(0.258 0 0);
+  --hairline-strong: oklch(0.34 0 0);
+
+  /* Layer 2 — semantic text ----------------------------------------------- */
+  --foreground: var(--neutral-050);
+  --muted-foreground: var(--neutral-300);
+  --subtle-foreground: var(--neutral-500);
+  --inverse-foreground: var(--neutral-1000);
+
+  /* Layer 2 — canvas instrumentation -------------------------------------- */
+  --canvas-grid: oklch(0.3 0 0 / 45%);
+  --canvas-grid-size: 24px;
+  --focus-ring: var(--neutral-300);
+
+  /* shadcn/ui bridge — every primitive consumes these names ---------------- */
+  --background: var(--canvas);
+  --card: var(--surface-raised);
+  --card-foreground: var(--foreground);
+  --popover: var(--surface-raised);
+  --popover-foreground: var(--foreground);
+  --primary: var(--neutral-050);
+  --primary-foreground: var(--inverse-foreground);
+  --secondary: var(--surface-raised);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--surface-raised);
+  --accent: var(--surface-hover);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--neutral-300);
+  --border: var(--hairline);
+  --input: var(--hairline-strong);
+  --ring: var(--focus-ring);
+}
+
+/* Light variant (documented for completeness; the shell renders dark). */
+.light {
+  --canvas: oklch(0.985 0 0);
+  --surface: oklch(0.962 0 0);
+  --surface-raised: oklch(1 0 0);
+  --surface-hover: oklch(0.938 0 0);
+  --surface-active: oklch(0.912 0 0);
+  --overlay: oklch(0.9 0 0 / 60%);
+
+  --hairline: oklch(0.885 0 0);
+  --hairline-strong: oklch(0.79 0 0);
+
+  --foreground: oklch(0.205 0 0);
+  --muted-foreground: oklch(0.44 0 0);
+  --subtle-foreground: oklch(0.53 0 0);
+  --inverse-foreground: oklch(0.985 0 0);
+
+  --canvas-grid: oklch(0.82 0 0 / 70%);
+  --focus-ring: oklch(0.35 0 0);
+
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.6 0 0);
+}
+
+/* ============================================================================
+   Tailwind theme bindings
+   ========================================================================== */
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, "SF Mono",
+    Menlo, monospace;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-active: var(--surface-active);
+  --color-overlay: var(--overlay);
+
+  --color-hairline: var(--hairline);
+  --color-hairline-strong: var(--hairline-strong);
+
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-inverse-foreground: var(--inverse-foreground);
+
+  --color-background: var(--background);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-xs: calc(var(--radius) - 6px);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* ============================================================================
+   Base
+   ========================================================================== */
+
+@layer base {
+  * {
+    border-color: var(--color-hairline);
+  }
+
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    font-synthesis-weight: none;
+  }
+
+  html.light {
+    color-scheme: light;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "calt" 1, "ss01" 1;
+    overscroll-behavior: none;
+  }
+
+  ::selection {
+    background-color: oklch(0.72 0 0 / 28%);
+    color: var(--color-foreground);
+  }
+
+  /* Colour is never the only focus signal; the ring is monochrome. */
+  :focus-visible {
+    outline: none;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* ============================================================================
+   Utilities
+   ========================================================================== */
+
+/* Micro-label used for instrumentation, view tabs and metadata. */
+@utility label-mono {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.4;
+  font-weight: 500;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Identifiers and values that must not shift as digits change. */
+@utility numeric {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Empty-canvas dot lattice. Structural rather than decorative: it marks the
+   drawable plane without gradients, blur or glow. */
+@utility canvas-grid {
+  background-color: var(--color-canvas);
+  background-image: radial-gradient(var(--canvas-grid) 1px, transparent 1px);
+  background-size: var(--canvas-grid-size) var(--canvas-grid-size);
+  background-position: center center;
+}
+
+/* Thin, low-contrast scrollbars for the inspector and long panels. */
+@utility scrollbar-subtle {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-hairline-strong) transparent;
+
+  &::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: var(--color-hairline-strong);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+}
+

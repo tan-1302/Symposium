@@ -1,0 +1,159 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import {
+  LayoutGrid,
+  Menu,
+  PanelRight,
+  PanelRightClose,
+  PanelRightOpen,
+  Plus,
+  SlidersHorizontal,
+} from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
+import { Separator } from "@/components/ui/separator";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { findNavItem } from "@/config/navigation";
+import { CommandSearch } from "@/features/shell/components/command-search";
+import { ToolbarAction } from "@/features/shell/components/toolbar-action";
+import { ViewSwitcher } from "@/features/shell/components/view-switcher";
+import { useShell } from "@/features/shell/shell-provider";
+
+export function AppToolbar() {
+  const pathname = usePathname();
+  const activeItem = findNavItem(pathname);
+  const {
+    inspectorOpen,
+    toggleInspector,
+    setMobileNavOpen,
+    setMobileInspectorOpen,
+  } = useShell();
+
+  return (
+    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-hairline bg-surface px-2 sm:px-3">
+      <div className="flex min-w-0 items-center gap-2">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="lg:hidden"
+          onClick={() => setMobileNavOpen(true)}
+          aria-label="Open navigation"
+        >
+          <Menu className="size-4" strokeWidth={1.75} aria-hidden="true" />
+        </Button>
+
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span className="label-mono hidden text-subtle-foreground lg:inline">
+            Workspace
+          </span>
+          <span
+            aria-hidden="true"
+            className="hidden text-xs text-hairline-strong lg:inline"
+          >
+            /
+          </span>
+          <span className="truncate text-[13px] font-medium tracking-[-0.01em] text-foreground">
+            {activeItem?.label ?? "Playground"}
+          </span>
+        </div>
+      </div>
+
+      <div className="ml-1 hidden min-w-0 flex-1 items-center sm:ml-3 sm:flex">
+        <CommandSearch />
+      </div>
+
+      <div className="ml-auto flex items-center gap-1">
+        <ViewSwitcher />
+
+        <Separator
+          orientation="vertical"
+          className="mx-1 hidden h-4 lg:block"
+        />
+
+        <ToolbarAction
+          label="Filter"
+          icon={SlidersHorizontal}
+          disabled
+          hint="Phase 03"
+          className="hidden xl:inline-flex"
+        />
+        <ToolbarAction
+          label="Layout"
+          icon={LayoutGrid}
+          disabled
+          hint="Phase 03"
+          className="hidden xl:inline-flex"
+        />
+
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="hidden xl:inline-flex">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled
+                className="gap-1.5"
+                aria-label="Create observation"
+              >
+                <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
+                Create
+              </Button>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" className="flex items-center gap-1.5">
+            <span>Create observation or relationship</span>
+            <span className="text-subtle-foreground">· Phase 04</span>
+          </TooltipContent>
+        </Tooltip>
+
+        <Separator orientation="vertical" className="mx-1 h-4" />
+
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="hidden xl:inline-flex"
+              onClick={toggleInspector}
+              aria-label={inspectorOpen ? "Hide inspector" : "Show inspector"}
+              aria-pressed={inspectorOpen}
+            >
+              {inspectorOpen ? (
+                <PanelRightClose
+                  className="size-4"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              ) : (
+                <PanelRightOpen
+                  className="size-4"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              )}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" className="flex items-center gap-1.5">
+            {inspectorOpen ? "Hide inspector" : "Show inspector"} <Kbd>]</Kbd>
+          </TooltipContent>
+        </Tooltip>
+
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="xl:hidden"
+          onClick={() => setMobileInspectorOpen(true)}
+          aria-label="Open inspector"
+        >
+          <PanelRight className="size-4" strokeWidth={1.75} aria-hidden="true" />
+        </Button>
+      </div>
+    </header>
+  );
+}
