@@ -3,7 +3,7 @@
 import * as React from "react";
 import type { NodeProps } from "@xyflow/react";
 
-import { getDimensionLabel, getObservationKindLabel } from "@/domain/graph";
+import { getObservationKindLabel } from "@/domain/graph";
 
 import type { KnowledgeFlowNode } from "@/features/playground/adapters/flow-adapter";
 import { EntityNodeFrame } from "@/features/playground/components/entity-node-frame";
@@ -16,17 +16,17 @@ function SelfObservationNodeComponent({
   data,
   selected,
 }: NodeProps<KnowledgeFlowNode>) {
-  const { entity, relationshipCount } = data;
+  const { node } = data;
 
   return (
     <EntityNodeFrame
       variant="self-observation"
-      kindLabel={getObservationKindLabel(entity.kind)}
-      entityOrigin={entity.origin}
-      title={entity.title}
-      dimensionLabel={getDimensionLabel(entity.dimension)}
-      relationshipCount={relationshipCount}
-      selected={selected}
+      kindLabel={getObservationKindLabel(node.entityKind)}
+      entityOrigin={node.origin}
+      title={node.title}
+      dimensionLabel={node.dimensionLabel}
+      relationshipCount={node.relationshipCount}
+      selected={Boolean(selected)}
     />
   );
 }

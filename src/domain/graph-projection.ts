@@ -1,27 +1,28 @@
 /**
- * Pure projections and selectors over a `GraphDataset`.
+ * Pure projections and selectors over safe graph DTOs.
  *
- * Everything here is renderer-neutral: no React, no React Flow, no I/O. The
- * Playground adapter consumes `GraphProjection`; the inspector consumes
- * `resolveSelection`. Both are covered by unit tests.
+ * No React, React Flow, storage or fixture imports. This module is the only
+ * place that turns the safe snapshot into renderer-neutral nodes/edges and
+ * resolves an inspector selection.
  */
 import {
   getDimensionLabel,
-  type GraphDataset,
+  relationshipFallbackLabel,
   type GraphEdge,
+  type GraphLinkDTO,
   type GraphNode,
+  type GraphNodeDTO,
   type GraphPosition,
   type GraphProjection,
-  type GraphRelationship,
   type GraphSelection,
-  type KnowledgeEntity,
+  type GraphSnapshot,
 } from "@/domain/graph";
 
 const FALLBACK_COLUMNS = 4;
 const FALLBACK_COLUMN_WIDTH = 300;
 const FALLBACK_ROW_HEIGHT = 160;
 
-/** Deterministic grid position for synthetic nodes without saved layout. */
+/** Deterministic grid position for nodes without a saved layout position. */
 export function getFallbackPosition(index: number): GraphPosition {
   return {
     x: (index % FALLBACK_COLUMNS) * FALLBACK_COLUMN_WIDTH,
@@ -29,87 +30,43 @@ export function getFallbackPosition(index: number): GraphPosition {
   };
 }
 
-export function listKnowledgeEntities(
-  dataset: GraphDataset,
-): readonly KnowledgeEntity[] {
-  return [...dataset.observations, ...dataset.selfObservations];
-}
-
-export function listRelationships(
-  dataset: GraphDataset,
-): readonly GraphRelationship[] {
-  return [...dataset.connections, ...dataset.selfStrings];
-}
-
-export function findKnowledgeEntity(
-  dataset: GraphDataset,
-  entityId: string,
-): KnowledgeEntity | undefined {
-  return listKnowledgeEntities(dataset).find((entity) => entity.id === entityId);
-}
-
-export function findRelationship(
-  dataset: GraphDataset,
-  relationshipId: string,
-): GraphRelationship | undefined {
-  return listRelationships(dataset).find(
-    (relationship) => relationship.id === relationshipId,
-  );
-}
-
-export function relationshipsForEntity(
-  dataset: GraphDataset,
-  entityId: string,
-): readonly GraphRelationship[] {
-  return listRelationships(dataset).filter((relationship) =>
-    relationship.memberIds.includes(entityId),
-  );
-}
-
-export function entitiesForRelationship(
-  dataset: GraphDataset,
-  relationship: GraphRelationship,
-): readonly KnowledgeEntity[] {
-  return relationship.memberIds
-    .map((memberId) => findKnowledgeEntity(dataset, memberId))
-    .filter((entity): entity is KnowledgeEntity => entity !== undefined);
+export interface GraphProjectionOptions {
+  /** Presentation-only demo aliases (e.g. CN-01); never keys. */
+  readonly relationshipAliases?: Readonly<Record<string, string>>;
 }
 
 /**
- * Builds the renderer-neutral projection.
- *
- * - Nodes keep their domain id and take positions from the saved layout with a
- *   deterministic fallback.
- * - Each relationship becomes pairwise edges from its first member to every
- *   other member. Multi-member support survives at the domain level while the
- *   first Playground renders pairs.
+ * Pairwise projection of authorized relationships. A multi-member relationship
+ * becomes one edge per additional member, all sharing the relationship ID.
  */
-export function buildGraphProjection(dataset: GraphDataset): GraphProjection {
-  const entities = listKnowledgeEntities(dataset);
-  const relationships = listRelationships(dataset);
+export function buildGraphProjection(
+  snapshot: GraphSnapshot,
+  options: GraphProjectionOptions = {},
+): GraphProjection {
+  const aliases = options.relationshipAliases ?? {};
 
-  const nodes: GraphNode[] = entities.map((entity, index) => ({
-    id: entity.id,
-    entityId: entity.id,
-    entityKind: entity.kind,
-    title: entity.title,
-    dimension: entity.dimension,
-    dimensionLabel: getDimensionLabel(entity.dimension),
-    origin: entity.origin,
-    summary: entity.description,
-    relationshipCount: relationships.filter((relationship) =>
-      relationship.memberIds.includes(entity.id),
-    ).length,
-    position: dataset.layout.positions[entity.id] ?? getFallbackPosition(index),
+  const nodes: GraphNode[] = snapshot.nodes.map((node, index) => ({
+    id: node.id,
+    entityKind: node.kind,
+    title: node.title,
+    dimensionLabel: getDimensionLabel(node.dimension),
+    origin: node.origin,
+    summary: node.safeSummary,
+    relationshipCount: node.linkCount,
+    status: node.status,
+    position: snapshot.layout.positions[node.id] ?? getFallbackPosition(index),
   }));
 
   const edges: GraphEdge[] = [];
 
-  for (const relationship of relationships) {
+  for (const relationship of snapshot.relationships) {
     const [anchorId, ...otherMemberIds] = relationship.memberIds;
     if (!anchorId) continue;
 
     const seen = new Set<string>([anchorId]);
+    const alias = aliases[relationship.id] ?? null;
+    const label =
+      relationship.title ?? alias ?? relationshipFallbackLabel(relationship.kind);
 
     for (const targetId of otherMemberIds) {
       if (seen.has(targetId)) continue;
@@ -121,8 +78,10 @@ export function buildGraphProjection(dataset: GraphDataset): GraphProjection {
         relationshipKind: relationship.kind,
         source: anchorId,
         target: targetId,
-        label: relationship.title,
+        label,
+        displayAlias: alias,
         curved: relationship.kind === "self-string",
+        style: relationship.style ?? null,
       });
     }
   }
@@ -130,12 +89,10 @@ export function buildGraphProjection(dataset: GraphDataset): GraphProjection {
   return { nodes, edges };
 }
 
-export interface GraphCounts {
-  readonly nodeCount: number;
-  readonly edgeCount: number;
-}
-
-export function getGraphCounts(projection: GraphProjection): GraphCounts {
+export function getGraphCounts(projection: GraphProjection): {
+  nodeCount: number;
+  edgeCount: number;
+} {
   return {
     nodeCount: projection.nodes.length,
     edgeCount: projection.edges.length,
@@ -143,50 +100,62 @@ export function getGraphCounts(projection: GraphProjection): GraphCounts {
 }
 
 /* ---------------------------------------------------------------------------
-   Selection resolution for the inspector
+   Selection resolution (safe DTOs only)
    ------------------------------------------------------------------------- */
 
 export interface NodeSelectionDetails {
   readonly type: "node";
-  readonly entity: KnowledgeEntity;
-  readonly relationships: readonly GraphRelationship[];
-  readonly relationshipCount: number;
+  readonly node: GraphNodeDTO;
 }
 
 export interface EdgeSelectionDetails {
   readonly type: "edge";
-  readonly relationship: GraphRelationship;
-  readonly entities: readonly KnowledgeEntity[];
+  readonly link: GraphLinkDTO;
+  readonly entities: readonly GraphNodeDTO[];
 }
 
 export type SelectionDetails = NodeSelectionDetails | EdgeSelectionDetails;
 
+export function findGraphNode(
+  snapshot: GraphSnapshot,
+  id: string,
+): GraphNodeDTO | undefined {
+  return snapshot.nodes.find((node) => node.id === id);
+}
+
+export function findGraphRelationship(
+  snapshot: GraphSnapshot,
+  id: string,
+): GraphLinkDTO | undefined {
+  return snapshot.relationships.find((link) => link.id === id);
+}
+
 export function resolveSelection(
-  dataset: GraphDataset,
+  snapshot: GraphSnapshot,
   selection: GraphSelection | null,
 ): SelectionDetails | null {
   if (selection === null) return null;
 
   if (selection.type === "node") {
-    const entity = findKnowledgeEntity(dataset, selection.entityId);
-    if (!entity) return null;
-
-    const relationships = relationshipsForEntity(dataset, entity.id);
-
-    return {
-      type: "node",
-      entity,
-      relationships,
-      relationshipCount: relationships.length,
-    };
+    const node = findGraphNode(snapshot, selection.entityId);
+    return node ? { type: "node", node } : null;
   }
 
-  const relationship = findRelationship(dataset, selection.relationshipId);
-  if (!relationship) return null;
+  const link = findGraphRelationship(snapshot, selection.relationshipId);
+  if (!link) return null;
 
-  return {
-    type: "edge",
-    relationship,
-    entities: entitiesForRelationship(dataset, relationship),
-  };
+  const entities = link.memberIds
+    .map((memberId) => findGraphNode(snapshot, memberId))
+    .filter((node): node is GraphNodeDTO => node !== undefined);
+
+  return { type: "edge", link, entities };
+}
+
+export function relationshipsForNode(
+  snapshot: GraphSnapshot,
+  nodeId: string,
+): readonly GraphLinkDTO[] {
+  return snapshot.relationships.filter((link) =>
+    link.memberIds.includes(nodeId),
+  );
 }

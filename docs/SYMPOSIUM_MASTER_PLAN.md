@@ -3,6 +3,9 @@
 **Version:** 2.0 proposed implementation specification | **Date:** 2026-12-12  
 **Source:** `Symposium Project Plan B.html`, dossier v1.1, all 20 sections.  
 **Status:** architecture proposal, not an implemented or tested system.  
+**Sequencing note (2026-12-13):** the owner-approved full frontend-first
+sequence in ADR 0004 supersedes the milestone order implied below; product,
+data and security requirements in this document remain authoritative.
 **Tagline:** Learning Across Dimensions.
 
 ## 0. How to use this document

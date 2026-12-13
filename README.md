@@ -3,10 +3,11 @@
 **Learning Across Dimensions.** A private, cross-dimensional learning workstation
 for observations, relationships and research.
 
-> **Milestone status:** Frontend Phase 02 — interactive Playground foundation.
-> The Playground renders a synthetic knowledge graph with custom React Flow
-> entities, selection-driven inspector metadata and monochrome graph chrome.
-> No backend, authentication, AI provider or persistence is wired up yet. See
+> **Milestone status:** Frontend Phase 03A — shared data and content
+> architecture. The Playground now loads safe DTOs asynchronously through
+> application ports backed by a versioned IndexedDB demo, with canonical Zod
+> contracts, UUID fixtures, content/LaTeX schemas and locked Stage 2 projection.
+> No production backend, authentication or AI provider is wired up. See
 > [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md).
 
 ## Requirements
@@ -55,12 +56,16 @@ src/
     ui/                          # shadcn/ui primitives (monochrome)
     layout/page-placeholder.tsx  # shared scaffold for unbuilt destinations
   config/                        # site identity, navigation, graph views
-  domain/                        # renderer-neutral graph contracts + projection
+  domain/                        # canonical Zod contracts + projection
+  application/                   # ports and application services
+  adapters/mock/                 # IndexedDB demo database, fixtures, runtime
+  components/content/            # shared rich-block and KaTeX renderers
   features/
+    demo/                        # demo providers and controls
     shell/                       # sidebar, toolbar, inspector, shell provider
-    playground/                  # canvas, entities, adapter, store, synthetic repo
+    playground/                  # canvas, entities, adapter, queries, store
   lib/utils.ts                   # cn()
-docs/                            # dossier, master plan, log, ADRs
+docs/                            # dossier, master plan, guides, log, ADRs
 AGENTS.md                        # repository instructions for coding agents
 ```
 
@@ -114,10 +119,12 @@ are keyboard-focusable; `Enter` selects a focused entity.
 
 ## Out of scope for this milestone
 
-AI providers, backend/persistence, authentication, Supabase, entity workspace
-routes, graph persistence, notes editor, task management and secondary features.
-Toolbar actions and the inspector's “Open workspace” control that belong to
-later phases stay disabled and labelled with the milestone that delivers them.
+AI providers, production persistence, authentication, hosted Supabase, entity
+workspace routes, graph mutation UI, notes editor, task management and secondary
+features. IndexedDB is development-only demo persistence, not a security
+boundary or a production shadow database. Toolbar actions and the inspector's
+“Open workspace” control that belong to later phases stay disabled and labelled
+with the milestone that delivers them.
 
 ## Documentation
 

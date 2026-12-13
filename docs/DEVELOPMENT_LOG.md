@@ -1,20 +1,103 @@
 # Symposium development log
 
-Status: Frontend Phase 02 complete — interactive Playground foundation with
-synthetic data. No backend, database, authentication, AI provider or workspace
-routes are implemented.
+Status: Frontend Phase 03A complete — shared data/content architecture and
+versioned IndexedDB demo persistence. No production backend, authentication, AI
+provider or hosted database is implemented.
 
 ## Current milestone
 
-Frontend Phase 02 (interactive Playground foundation, dossier Phase 03) — **done
-and verified** on synthetic fixtures. The shell, navigation and inspector from
-FE-01/FE-01b are preserved. Next decision point: M01 (identity, workspace and
-relational core) before a Supabase-backed repository replaces the synthetic one
-(see "Next task").
+FE-03A (shared contracts, asynchronous ports, IndexedDB mock, content/LaTeX and
+locked Stage 2 foundation) — **done and verified** on the FE-02 baseline. The
+full frontend-first sequence and contract baseline are recorded in ADR 0004.
+Next approved slice: FE-03B (entity management). Local PostgreSQL compatibility
+remains blocked on this machine and must be scheduled before FE-12.
 
 ---
 
+## 2026-12-13 — FE-03A: shared data and content architecture
+
+- **Task ID:** FE-03A. **Branch:** `frontend-dev` from verified `main`
+  (`d3db28d`). Not pushed; owner approval required.
+- **Objective:** adopt the coordinated contract baseline, replace FE-02's
+  synchronous fixture seam with asynchronous ports, add versioned IndexedDB,
+  normalize UUID/kind/dimension/version semantics, establish research/content
+  schemas and locked Stage 2 projection, and preserve the Playground.
+
+### Dependencies
+
+`zod ^4.6.7` (canonical runtime schemas), `idb ^8.0.4` (thin IndexedDB
+wrapper), `@tanstack/react-query ^5.108.7` (async state), `katex ^0.19.1` +
+`@types/katex` (safe math rendering), `fake-indexeddb` (tests). No production
+database client, auth SDK or AI provider was added. Playwright is installed for
+the next browser-test milestone; no browser binaries were downloaded.
+
+### Implementation
+
+- **Domain/contracts:** `domain/contracts.ts`, `content.ts`, `research.ts`,
+  `graph.ts`, `identity.ts`, `database-mapping.ts`; Zod-inferred DTOs for
+  observations, self-observations, connections, self-strings, layouts, graph
+  snapshot, sources, Stage 1/2, learning, revisions, research entries and
+  sessions. Dimensions are open strings; UUIDs are canonical; versions and
+  `expectedVersion` are enforced.
+- **Ports/services:** `application/ports/{graph,learning,research,identity}` and
+  `application/services/knowledge-service.ts`. UI → service → port → adapter.
+- **Mock adapter:** `adapters/mock/indexeddb/*` with 12 transactional stores,
+  additive migration hook, fixed UUID fixture set (14 nodes/13 relationships),
+  two demo sessions, deterministic first-run seed, explicit reset, typed errors,
+  layout versioning and referential-integrity checks. No auto-seed on an empty
+  workspace; no fixture import in UI components.
+- **Content:** strict rich-block union, TipTap `RichDoc` wrapper, LaTeX source
+  validation (length/command screening), KaTeX renderer with `trust:false`,
+  copy utility and a shared minimal `ContentRenderer`.
+- **Playground:** module-level fixture import removed. React Query loads the safe
+  snapshot from IndexedDB; loading/error/retry states replace blank screens;
+  selection resolves from safe DTOs; counts/zoom/minimap/keyboard retain FE-02
+  behaviour. Demo panel exposes two simulated sessions, reset and a simulated
+  read failure; switching scopes the query cache and clears selection.
+- **Coordination:** guides copied into `docs/`; ADR 0004 supersedes ADR 0003's
+  sequence only; C03 DB mapping module; PostgreSQL spike documented as blocked.
+
+### Actual verification
+
+| Gate | Result |
+| --- | --- |
+| `npm run lint` | exit 0 |
+| `npm run typecheck` | exit 0 |
+| `npm test` | exit 0 — 5 files, 22 tests |
+| `npm run build` | exit 0 — static routes build |
+| Production browser run (CDP, 1440×900) | 14 nodes / 13 edges from IndexedDB; 10 observations, 4 self-observations, 8 connections, 5 self-strings; counts, minimap, zoom/fit, drag, node/edge selection, inspector, keyboard Enter/Escape all pass |
+| Node/edge encoding | solid 7px rectangle vs dashed 16px rounded node; solid stepped vs dashed curved edge; labels CN-01/SS-01 aliases |
+| Inspector | node title/origin/dimension/relationship count/status/UUID; relationship title/kind/status/UUID/members |
+| Locked Stage 2 | unit test proves locked DTO has no canary or post-reveal source; explicit reveal returns content; reveal is idempotent |
+| LaTeX | unit test proves exact `\frac{d}{dx}x^2=2x` round-trip and KaTeX render/copy/fallback |
+| Persistence | create/reload/workspace-scope/layout version-conflict test passes on fake-indexeddb |
+| Mock failure | simulated read failure rejects once and retries successfully (unit test) |
+
+### Blockers and outstanding issues
+
+- **Local PostgreSQL compatibility spike not executed:** no `psql`, Docker or
+  Supabase CLI is installed. Documented in `docs/FE-03A_POSTGRES_SPIKE.md`; this
+  gate remains blocked and must run before FE-12/BE-01 acceptance.
+- Browser session-switch/reset/failure controls were implemented and exercised
+  in unit tests but not re-driven through CDP in this milestone; the successful
+  graph run used session A.
+- First browser run caught an unbound `useSyncExternalStore` snapshot bug; fixed
+  by arrow-bound runtime accessors. No current runtime exceptions remain in the
+  loaded graph.
+- Demo coordinates and aliases are presentation-only; real backend labels roll
+  back to titles. No offline sync or production mock security is claimed.
+- FE-03B must add entity mutations UI, archive rules and drag-save wiring; this
+  milestone implements only the repository foundations.
+
+### Next task
+
+FE-03B — Knowledge Entity Management. Do not start without owner approval.
+
+---
+
+
 ## 2026-12-13 — FE-02: interactive Playground foundation
+
 
 - **Task ID:** FE-02 (intermediate frontend prototype; dossier Phase 03)
 - **Objective:** prove the graph architecture and interaction model with

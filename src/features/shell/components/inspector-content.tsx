@@ -16,8 +16,8 @@ import {
   getRelationshipKindLabel,
 } from "@/domain/graph";
 import { resolveSelection } from "@/domain/graph-projection";
+import { usePlaygroundGraph } from "@/features/playground/queries/use-playground-graph";
 import { GraphEntityInspector } from "@/features/playground/components/graph-entity-inspector";
-import { syntheticGraphRepository } from "@/features/playground/data/graph-repository";
 import { useGraphSelection } from "@/features/playground/state/graph-selection-store";
 
 const propertyRows = [
@@ -27,30 +27,24 @@ const propertyRows = [
   { label: "Links", value: "—" },
 ] as const;
 
-const dataset = syntheticGraphRepository.loadDataset();
-
 interface InspectorContentProps {
-  /** Supplied by the inline panel; the overlay sheet owns its own close button. */
   onClose?: () => void;
 }
 
-/**
- * Right-hand inspector. The shell owns the panel chrome; the selected entity's
- * knowledge fields come from the Playground feature. With no selection the
- * original Phase 01 empty state is preserved.
- */
 export function InspectorContent({ onClose }: InspectorContentProps) {
   const selection = useGraphSelection();
+  const graph = usePlaygroundGraph();
   const details = useMemo(
-    () => resolveSelection(dataset, selection),
-    [selection],
+    () => (graph.data ? resolveSelection(graph.data.snapshot, selection) : null),
+    [graph.data, selection],
   );
 
   const selectionLabel = details
     ? details.type === "node"
-      ? getObservationKindLabel(details.entity.kind)
-      : getRelationshipKindLabel(details.relationship.kind)
+      ? getObservationKindLabel(details.node.kind)
+      : getRelationshipKindLabel(details.link.kind)
     : null;
+
 
   return (
     <div className="flex h-full w-full flex-col">

@@ -1,10 +1,13 @@
 # Symposium — repository instructions for coding agents
 
 ## Read first
+- `docs/SYMPOSIUM_INTEGRATION_CONTRACT.md`: authoritative browser/DTO contract.
+- `docs/SYMPOSIUM_FRONTEND_GUIDE.md`: route, interaction and milestone guide.
+- `docs/SYMPOSIUM_DATABASE_GUIDE.md`: physical database/security blueprint.
 - `docs/SYMPOSIUM_MASTER_PLAN.md`: implementation specification, relevant sections only.
 - `docs/PRODUCT_DOSSIER.html`: product vision.
 - `docs/DEVELOPMENT_LOG.md`: latest milestone status, test results, open issues.
-- `docs/adr/`: approved decisions. If docs and existing code conflict, report it rather than inventing new architecture.
+- `docs/adr/`: accepted decisions. ADR 0004 supersedes ADR 0003's sequence only.
 
 ## Product invariants
 - Formal Observation and Self-Observation are node kinds; structured Connection and Self-String are relationship kinds. Each owns a workspace/page and ID.

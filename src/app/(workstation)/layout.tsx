@@ -1,4 +1,5 @@
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AppProviders } from "@/features/demo/app-providers";
 import { AppShell } from "@/features/shell/components/app-shell";
 import { ShellProvider } from "@/features/shell/shell-provider";
 
@@ -12,10 +13,12 @@ export default function WorkstationLayout({
   children: React.ReactNode;
 }) {
   return (
-    <TooltipProvider>
-      <ShellProvider>
-        <AppShell>{children}</AppShell>
-      </ShellProvider>
-    </TooltipProvider>
+    <AppProviders>
+      <TooltipProvider>
+        <ShellProvider>
+          <AppShell>{children}</AppShell>
+        </ShellProvider>
+      </TooltipProvider>
+    </AppProviders>
   );
 }

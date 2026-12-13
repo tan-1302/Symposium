@@ -1,0 +1,301 @@
+/**
+ * Versioned IndexedDB schema for the development-only demo database.
+ *
+ * Store families mirror the relational families in the database guide so a
+ * future HTTP adapter can implement the same ports. This is not production
+ * security and never stores real credentials.
+ */
+import type { DBSchema, IDBPDatabase } from "idb";
+
+import type { EntityRef, ISODate, UUID } from "@/domain/contracts";
+import type { RichDoc } from "@/domain/content";
+import type {
+  Connection,
+  GraphViewKey,
+  GraphViewport,
+  Observation,
+} from "@/domain/graph";
+import type { ResearchEntry, Stage1, Stage2 } from "@/domain/research";
+
+export const DEFAULT_DEMO_DB_NAME = "symposium-demo";
+export const DEMO_DB_VERSION = 1;
+export const DEMO_FIXTURE_VERSION = 1;
+
+export type ObservationRecord = Observation & {
+  readonly workspaceId: UUID;
+  readonly createdBy: UUID;
+};
+
+export type ConnectionRecord = Connection & {
+  readonly workspaceId: UUID;
+  readonly createdBy: UUID;
+};
+
+export interface ConnectionMemberRecord {
+  readonly key: string;
+  readonly workspaceId: UUID;
+  readonly connectionId: UUID;
+  readonly observationId: UUID;
+  readonly ordinal: number;
+}
+
+export interface WorkspaceRecord {
+  readonly id: UUID;
+  readonly ownerId: UUID;
+  readonly name: string;
+  readonly createdAt: ISODate;
+}
+
+export interface LayoutRecord {
+  readonly id: UUID;
+  readonly workspaceId: UUID;
+  readonly userId: UUID;
+  readonly viewKey: GraphViewKey;
+  readonly viewport: GraphViewport;
+  readonly version: number;
+  readonly updatedAt: ISODate;
+}
+
+export interface LayoutPositionRecord {
+  readonly key: string;
+  readonly workspaceId: UUID;
+  readonly layoutId: UUID;
+  readonly observationId: UUID;
+  readonly x: number;
+  readonly y: number;
+  readonly pinned: boolean;
+}
+
+export interface RevisionRecord {
+  readonly id: UUID;
+  readonly workspaceId: UUID;
+  readonly entityType: EntityRef["type"];
+  readonly entityId: UUID;
+  readonly revisionNo: number;
+  readonly stage1: Stage1 | null;
+  readonly stage2: Stage2 | null;
+  readonly schemaVersion: number;
+  readonly provenance: Readonly<Record<string, string>>;
+  readonly createdBy: UUID;
+  readonly createdAt: ISODate;
+}
+
+export interface RevealRecord {
+  readonly key: string;
+  readonly workspaceId: UUID;
+  readonly userId: UUID;
+  readonly entityType: EntityRef["type"];
+  readonly entityId: UUID;
+  readonly revisionId: UUID;
+  readonly revealedAt: ISODate;
+}
+
+export interface SourceRecord {
+  readonly id: UUID;
+  readonly workspaceId: UUID;
+  readonly createdBy: UUID;
+  readonly title: string;
+  readonly url: string | null;
+  readonly authors: readonly string[];
+  readonly publisher: string | null;
+  readonly publishedAt: ISODate | null;
+  readonly retrievedAt: ISODate | null;
+  readonly sourceType: "web" | "manual" | "photo";
+  readonly snippet: string | null;
+}
+
+export interface SourceLinkRecord {
+  readonly key: string;
+  readonly workspaceId: UUID;
+  readonly sourceId: UUID;
+  readonly entityType: EntityRef["type"];
+  readonly entityId: UUID;
+  readonly revisionId: UUID | null;
+  readonly citationKey: string | null;
+  readonly visibility: "pre_reveal" | "post_reveal";
+}
+
+export interface ResearchEntryRecord extends ResearchEntry {
+  readonly workspaceId: UUID;
+  readonly createdBy: UUID;
+  readonly entityType: EntityRef["type"];
+  readonly entityId: UUID;
+  readonly entityRef: EntityRef;
+  readonly content: RichDoc;
+}
+
+export interface DemoFixtureMeta {
+  readonly fixtureVersion: number;
+  readonly seededAt: ISODate;
+  readonly workspaceIds: readonly UUID[];
+}
+
+export interface MetaRecord {
+  readonly key: string;
+  readonly value: DemoFixtureMeta;
+}
+
+export interface DemoDB extends DBSchema {
+  meta: { key: string; value: MetaRecord };
+  workspaces: { key: string; value: WorkspaceRecord };
+  observations: {
+    key: string;
+    value: ObservationRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-workspace-kind": [string, string];
+      "by-workspace-updated": [string, string];
+    };
+  };
+  connections: {
+    key: string;
+    value: ConnectionRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-workspace-kind": [string, string];
+      "by-workspace-updated": [string, string];
+    };
+  };
+  connectionMembers: {
+    key: string;
+    value: ConnectionMemberRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-connection": [string, string];
+      "by-observation": [string, string];
+    };
+  };
+  layouts: {
+    key: string;
+    value: LayoutRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-workspace-view": [string, string];
+    };
+  };
+  layoutPositions: {
+    key: string;
+    value: LayoutPositionRecord;
+    indexes: {
+      "by-layout": [string, string];
+      "by-observation": [string, string];
+    };
+  };
+  revisions: {
+    key: string;
+    value: RevisionRecord;
+    indexes: {
+      "by-entity": [string, string, string];
+      "by-entity-revision": [string, string, string, number];
+    };
+  };
+  reveals: {
+    key: string;
+    value: RevealRecord;
+    indexes: {
+      "by-entity": [string, string, string, string];
+    };
+  };
+  sources: {
+    key: string;
+    value: SourceRecord;
+    indexes: { "by-workspace": string };
+  };
+  sourceLinks: {
+    key: string;
+    value: SourceLinkRecord;
+    indexes: {
+      "by-entity": [string, string, string];
+    };
+  };
+  researchEntries: {
+    key: string;
+    value: ResearchEntryRecord;
+    indexes: {
+      "by-entity": [string, string, string];
+      "by-workspace-updated": [string, string];
+    };
+  };
+}
+
+export function createIndexesV1(db: IDBPDatabase<DemoDB>): void {
+  const observations = db.createObjectStore("observations", { keyPath: "id" });
+  observations.createIndex("by-workspace", "workspaceId");
+  observations.createIndex("by-workspace-kind", ["workspaceId", "kind"]);
+  observations.createIndex("by-workspace-updated", [
+    "workspaceId",
+    "updatedAt",
+  ]);
+
+  const connections = db.createObjectStore("connections", { keyPath: "id" });
+  connections.createIndex("by-workspace", "workspaceId");
+  connections.createIndex("by-workspace-kind", ["workspaceId", "kind"]);
+  connections.createIndex("by-workspace-updated", [
+    "workspaceId",
+    "updatedAt",
+  ]);
+
+  const members = db.createObjectStore("connectionMembers", { keyPath: "key" });
+  members.createIndex("by-workspace", "workspaceId");
+  members.createIndex("by-connection", ["workspaceId", "connectionId"]);
+  members.createIndex("by-observation", ["workspaceId", "observationId"]);
+
+  const layouts = db.createObjectStore("layouts", { keyPath: "id" });
+  layouts.createIndex("by-workspace", "workspaceId");
+  layouts.createIndex("by-workspace-view", ["workspaceId", "viewKey"], {
+    unique: true,
+  });
+
+  const positions = db.createObjectStore("layoutPositions", { keyPath: "key" });
+  positions.createIndex("by-layout", ["workspaceId", "layoutId"]);
+  positions.createIndex("by-observation", ["workspaceId", "observationId"]);
+
+  const revisions = db.createObjectStore("revisions", { keyPath: "id" });
+  revisions.createIndex("by-entity", [
+    "workspaceId",
+    "entityType",
+    "entityId",
+  ]);
+  revisions.createIndex(
+    "by-entity-revision",
+    ["workspaceId", "entityType", "entityId", "revisionNo"],
+    { unique: true },
+  );
+
+  const reveals = db.createObjectStore("reveals", { keyPath: "key" });
+  reveals.createIndex("by-entity", [
+    "workspaceId",
+    "userId",
+    "entityType",
+    "entityId",
+  ]);
+
+  const sources = db.createObjectStore("sources", { keyPath: "id" });
+  sources.createIndex("by-workspace", "workspaceId");
+
+  const links = db.createObjectStore("sourceLinks", { keyPath: "key" });
+  links.createIndex("by-entity", ["workspaceId", "entityType", "entityId"]);
+
+  const research = db.createObjectStore("researchEntries", { keyPath: "id" });
+  research.createIndex("by-entity", [
+    "workspaceId",
+    "entityType",
+    "entityId",
+  ]);
+  research.createIndex("by-workspace-updated", ["workspaceId", "updatedAt"]);
+}
+
+/**
+ * Additive-only migrations. Never drop or clear a store here: user-created
+ * local data must survive upgrades. New schema versions append below.
+ */
+export function migrateDemoDatabase(
+  db: IDBPDatabase<DemoDB>,
+  oldVersion: number,
+): void {
+  if (oldVersion < 1) {
+    db.createObjectStore("meta", { keyPath: "key" });
+    db.createObjectStore("workspaces", { keyPath: "id" });
+    createIndexesV1(db);
+  }
+}

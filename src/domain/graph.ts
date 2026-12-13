@@ -1,34 +1,33 @@
 /**
- * Domain contracts for the Symposium knowledge graph.
+ * Canonical graph contracts (C03) plus the renderer-neutral projection.
  *
- * These types are deliberately independent of React Flow (or any renderer):
- * they describe knowledge entities, relationships, layouts and selections.
- * The Playground adapter maps them onto renderable nodes and edges, and a
- * Supabase-backed repository can later replace the synthetic one without
- * changing a single component.
+ * Domain entities are UUID-keyed, workspace-scoped and versioned. React Flow
+ * never appears here; the Playground adapter converts `GraphSnapshot` into
+ * renderable elements.
  */
+import { z } from "zod";
+
+import {
+  LIMITS,
+  dimensionSchema,
+  entityStatusSchema,
+  humanizeToken,
+  isoDateSchema,
+  safeSummarySchema,
+  tagsSchema,
+  titleSchema,
+  uuidSchema,
+  versionSchema,
+  type EntityStatus,
+} from "@/domain/contracts";
+import { richDocSchema } from "@/domain/content";
 
 /* ---------------------------------------------------------------------------
-   Vocabulary
+   Vocabulary (C03 mapping keeps the DB vocabulary separate)
    ------------------------------------------------------------------------- */
 
-export const observationOrigins = [
-  "manual",
-  "ai_generated",
-  "self_observation",
-] as const;
-
-export type ObservationOrigin = (typeof observationOrigins)[number];
-
-export const knowledgeDimensions = [
-  { value: "physics", label: "Physics" },
-  { value: "mathematics", label: "Mathematics" },
-  { value: "biology", label: "Biology" },
-  { value: "computing", label: "Computing" },
-  { value: "arts", label: "Arts" },
-] as const;
-
-export type KnowledgeDimension = (typeof knowledgeDimensions)[number]["value"];
+export const graphViewKeys = ["canvas", "focus", "cluster", "sphere"] as const;
+export type GraphViewKey = (typeof graphViewKeys)[number];
 
 export const observationKinds = ["observation", "self-observation"] as const;
 export type ObservationKind = (typeof observationKinds)[number];
@@ -36,115 +35,380 @@ export type ObservationKind = (typeof observationKinds)[number];
 export const relationshipKinds = ["connection", "self-string"] as const;
 export type RelationshipKind = (typeof relationshipKinds)[number];
 
-/* ---------------------------------------------------------------------------
-   Knowledge entities (nodes)
-   ------------------------------------------------------------------------- */
+export const observationOrigins = [
+  "manual",
+  "ai_generated",
+  "self_observation",
+] as const;
+export type ObservationOrigin = (typeof observationOrigins)[number];
 
-interface KnowledgeEntityBase {
-  readonly id: string;
-  readonly title: string;
-  /** Optional knowledge dimension; a self-observation may stay unclassified. */
-  readonly dimension: KnowledgeDimension | null;
-  readonly description: string;
-  readonly tags: readonly string[];
-  /** ISO-8601 timestamp. Synthetic data only in FE-02. */
-  readonly createdAt: string;
-}
+export const linkTones = ["muted", "normal", "strong"] as const;
+export const linkDashStyles = ["solid", "dashed"] as const;
 
-/** Formal, independently investigable unit of knowledge. */
-export interface Observation extends KnowledgeEntityBase {
-  readonly kind: "observation";
-  readonly origin: Exclude<ObservationOrigin, "self_observation">;
-}
+export const linkStyleSchema = z
+  .object({
+    tone: z.enum(linkTones),
+    weight: z.number().int().min(1).max(4),
+    dash: z.enum(linkDashStyles),
+  })
+  .strict();
 
-/** User-originated, unstructured personal knowledge entity. */
-export interface SelfObservation extends KnowledgeEntityBase {
-  readonly kind: "self-observation";
-  readonly origin: "self_observation";
-}
+export type LinkStyle = z.infer<typeof linkStyleSchema>;
 
-export type KnowledgeEntity = Observation | SelfObservation;
+export const defaultLinkStyle: LinkStyle = {
+  tone: "normal",
+  weight: 1,
+  dash: "dashed",
+};
 
 /* ---------------------------------------------------------------------------
-   Relationships (edges)
+   Entities
    ------------------------------------------------------------------------- */
 
-interface RelationshipBase {
-  readonly id: string;
-  readonly title: string;
-  /**
-   * Domain-level membership. The schema supports n-ary relationships even
-   * though FE-02 renders them as pairwise edges.
-   */
-  readonly memberIds: readonly string[];
-  readonly createdAt: string;
+const versionedSchema = z
+  .object({
+    id: uuidSchema,
+    version: versionSchema,
+    createdAt: isoDateSchema,
+    updatedAt: isoDateSchema,
+  })
+  .strict();
+
+const observationBaseSchema = versionedSchema.extend({
+  title: titleSchema,
+  safeSummary: safeSummarySchema,
+  dimension: dimensionSchema,
+  tags: tagsSchema,
+  status: entityStatusSchema,
+  activeRevisionId: uuidSchema.nullable(),
+});
+
+export const observationSchema = z.union([
+  observationBaseSchema
+    .extend({
+      kind: z.literal("observation"),
+      origin: z.enum(["manual", "ai_generated"]),
+    })
+    .strict(),
+  observationBaseSchema
+    .extend({
+      kind: z.literal("self-observation"),
+      origin: z.literal("self_observation"),
+      rawContext: richDocSchema.nullable(),
+    })
+    .strict(),
+]);
+
+export type Observation = z.infer<typeof observationSchema>;
+export type SelfObservation = Extract<
+  Observation,
+  { kind: "self-observation" }
+>;
+export type FormalObservation = Extract<
+  Observation,
+  { kind: "observation" }
+>;
+
+const relationshipBaseSchema = versionedSchema.extend({
+  safeSummary: safeSummarySchema,
+  memberIds: z.array(uuidSchema).min(2).max(LIMITS.members),
+  status: entityStatusSchema,
+  activeRevisionId: uuidSchema.nullable(),
+});
+
+function distinctMembers(memberIds: readonly string[]): boolean {
+  return new Set(memberIds).size === memberIds.length;
 }
 
-/** Structured, analytical relationship between two or more observations. */
-export interface Connection extends RelationshipBase {
-  readonly kind: "connection";
-  readonly description: string;
-}
+export const connectionSchema = z.union([
+  relationshipBaseSchema
+    .extend({
+      kind: z.literal("connection"),
+      title: titleSchema,
+    })
+    .strict()
+    .superRefine((value, ctx) => {
+      if (!distinctMembers(value.memberIds)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Relationship members must be distinct.",
+          path: ["memberIds"],
+        });
+      }
+    }),
+  relationshipBaseSchema
+    .extend({
+      kind: z.literal("self-string"),
+      title: titleSchema.nullable(),
+      rationale: z
+        .string()
+        .refine((value) => value.trim().length > 0, "Rationale is required")
+        .refine(
+          (value) => value.length <= LIMITS.description,
+          `Rationale must be at most ${LIMITS.description} characters`,
+        ),
+      style: linkStyleSchema,
+    })
+    .strict()
+    .superRefine((value, ctx) => {
+      if (value.memberIds.length !== 2) {
+        ctx.addIssue({
+          code: "custom",
+          message: "A Self-String must connect exactly two nodes.",
+          path: ["memberIds"],
+        });
+      }
+      if (!distinctMembers(value.memberIds)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Self-String endpoints must be distinct.",
+          path: ["memberIds"],
+        });
+      }
+    }),
+]);
 
-/** Freeform personal link authored by the user. */
-export interface SelfString extends RelationshipBase {
-  readonly kind: "self-string";
-  readonly rationale: string;
-}
+export type Connection = z.infer<typeof connectionSchema>;
+export type SelfString = Extract<Connection, { kind: "self-string" }>;
+export type StructuredConnection = Extract<
+  Connection,
+  { kind: "connection" }
+>;
 
-export type GraphRelationship = Connection | SelfString;
+export type GraphEntity = Observation | Connection;
 
 /* ---------------------------------------------------------------------------
-   Layout, viewport and graph projection
+   Create inputs (client cannot set origin/version/status/activeRevision)
    ------------------------------------------------------------------------- */
 
-export interface GraphPosition {
-  readonly x: number;
-  readonly y: number;
-}
+const createObservationBaseSchema = z.object({
+  title: titleSchema.optional(),
+  safeSummary: safeSummarySchema.optional(),
+  dimension: dimensionSchema.optional(),
+  tags: tagsSchema.optional(),
+});
 
-export interface GraphViewport extends GraphPosition {
-  readonly zoom: number;
-}
+export const createObservationInputSchema = z.union([
+  createObservationBaseSchema
+    .extend({
+      kind: z.literal("observation"),
+      title: titleSchema,
+    })
+    .strict(),
+  createObservationBaseSchema
+    .extend({
+      kind: z.literal("self-observation"),
+      rawContext: richDocSchema.nullable().optional(),
+    })
+    .strict()
+    .refine(
+      (value) => Boolean(value.title || value.rawContext),
+      "A Self-Observation requires a title or raw context.",
+    ),
+]);
 
-export interface GraphLayout {
-  readonly id: string;
-  readonly positions: Readonly<Record<string, GraphPosition>>;
-  readonly viewport: GraphViewport;
-  readonly updatedAt: string;
-}
+export type CreateObservationInput = z.infer<
+  typeof createObservationInputSchema
+>;
 
-/** Complete synthetic snapshot; replaceable by a server-backed repository. */
-export interface GraphDataset {
-  readonly observations: readonly Observation[];
-  readonly selfObservations: readonly SelfObservation[];
-  readonly connections: readonly Connection[];
-  readonly selfStrings: readonly SelfString[];
-  readonly layout: GraphLayout;
-}
+const createConnectionBaseSchema = z.object({
+  title: titleSchema.optional(),
+  safeSummary: safeSummarySchema.optional(),
+  memberIds: z.array(uuidSchema).min(2).max(LIMITS.members),
+});
 
-/**
- * Renderer-neutral node projection. The adapter turns these into React Flow
- * nodes; components never read the raw dataset for geometry.
- */
+export const createConnectionInputSchema = z.union([
+  createConnectionBaseSchema
+    .extend({
+      kind: z.literal("connection"),
+    })
+    .strict()
+    .refine(
+      (value) => new Set(value.memberIds).size === value.memberIds.length,
+      {
+        message: "Relationship members must be distinct.",
+        path: ["memberIds"],
+      },
+    ),
+  createConnectionBaseSchema
+    .extend({
+      kind: z.literal("self-string"),
+      rationale: z
+        .string()
+        .refine((value) => value.trim().length > 0, "Rationale is required")
+        .refine(
+          (value) => value.length <= LIMITS.description,
+          `Rationale must be at most ${LIMITS.description} characters`,
+        ),
+      style: linkStyleSchema.optional(),
+    })
+    .strict()
+    .refine((value) => value.memberIds.length === 2, {
+      message: "A Self-String must connect exactly two nodes.",
+      path: ["memberIds"],
+    })
+    .refine(
+      (value) => new Set(value.memberIds).size === value.memberIds.length,
+      {
+        message: "Self-String endpoints must be distinct.",
+        path: ["memberIds"],
+      },
+    ),
+]);
+
+export type CreateConnectionInput = z.infer<
+  typeof createConnectionInputSchema
+>;
+
+/* ---------------------------------------------------------------------------
+   Layout, graph DTOs and safe snapshot
+   ------------------------------------------------------------------------- */
+
+const COORDINATE_LIMIT = 1_000_000;
+
+export const graphPositionSchema = z
+  .object({
+    x: z
+      .number()
+      .finite()
+      .min(-COORDINATE_LIMIT)
+      .max(COORDINATE_LIMIT),
+    y: z
+      .number()
+      .finite()
+      .min(-COORDINATE_LIMIT)
+      .max(COORDINATE_LIMIT),
+    pinned: z.boolean().optional(),
+  })
+  .strict();
+
+export type GraphPosition = z.infer<typeof graphPositionSchema>;
+
+export const graphViewportSchema = z
+  .object({
+    x: z.number().finite(),
+    y: z.number().finite(),
+    zoom: z.number().finite().positive().max(8),
+  })
+  .strict();
+
+export type GraphViewport = z.infer<typeof graphViewportSchema>;
+
+export const graphLayoutSchema = z
+  .object({
+    id: uuidSchema,
+    viewKey: z.enum(graphViewKeys),
+    positions: z.record(uuidSchema, graphPositionSchema),
+    viewport: graphViewportSchema,
+    version: versionSchema,
+    updatedAt: isoDateSchema,
+  })
+  .strict();
+
+export type GraphLayout = z.infer<typeof graphLayoutSchema>;
+
+export const layoutPatchInputSchema = z
+  .object({
+    expectedVersion: versionSchema,
+    positions: z
+      .array(
+        z
+          .object({
+            observationId: uuidSchema,
+            x: graphPositionSchema.shape.x,
+            y: graphPositionSchema.shape.y,
+            pinned: z.boolean().optional(),
+          })
+          .strict(),
+      )
+      .max(1_000),
+    viewport: graphViewportSchema.optional(),
+  })
+  .strict();
+
+export type LayoutPatchInput = z.infer<typeof layoutPatchInputSchema>;
+
+export const jobStates = [
+  "queued",
+  "retrieving",
+  "generating",
+  "validating",
+  "publishing",
+  "retry_wait",
+  "succeeded",
+  "failed",
+  "cancelled",
+] as const;
+export type JobState = (typeof jobStates)[number];
+
+export const graphNodeDtoSchema = z
+  .object({
+    id: uuidSchema,
+    kind: z.enum(observationKinds),
+    origin: z.enum(observationOrigins),
+    title: titleSchema,
+    safeSummary: safeSummarySchema,
+    dimension: dimensionSchema,
+    tags: tagsSchema,
+    linkCount: z.number().int().nonnegative(),
+    status: entityStatusSchema,
+    generationState: z.enum(jobStates).optional(),
+  })
+  .strict();
+
+export type GraphNodeDTO = z.infer<typeof graphNodeDtoSchema>;
+
+export const graphLinkDtoSchema = z
+  .object({
+    id: uuidSchema,
+    kind: z.enum(relationshipKinds),
+    title: titleSchema.nullable(),
+    safeSummary: safeSummarySchema,
+    memberIds: z.array(uuidSchema).min(2).max(LIMITS.members),
+    style: linkStyleSchema.optional(),
+    status: entityStatusSchema,
+  })
+  .strict();
+
+export type GraphLinkDTO = z.infer<typeof graphLinkDtoSchema>;
+
+export const graphCountsSchema = z
+  .object({
+    nodes: z.number().int().nonnegative(),
+    relationships: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export type GraphCounts = z.infer<typeof graphCountsSchema>;
+
+export const graphSnapshotSchema = z
+  .object({
+    nodes: z.array(graphNodeDtoSchema),
+    relationships: z.array(graphLinkDtoSchema),
+    layout: graphLayoutSchema,
+    counts: graphCountsSchema,
+    nextCursor: z.string().nullable(),
+  })
+  .strict();
+
+export type GraphSnapshot = z.infer<typeof graphSnapshotSchema>;
+
+/* ---------------------------------------------------------------------------
+   Renderer-neutral projection
+   ------------------------------------------------------------------------- */
+
 export interface GraphNode {
   readonly id: string;
-  readonly entityId: string;
   readonly entityKind: ObservationKind;
   readonly title: string;
-  readonly dimension: KnowledgeDimension | null;
   readonly dimensionLabel: string | null;
   readonly origin: ObservationOrigin;
   readonly summary: string;
-  /** Number of relationships (of either kind) touching this entity. */
   readonly relationshipCount: number;
+  readonly status: EntityStatus;
   readonly position: GraphPosition;
 }
 
-/**
- * Renderer-neutral edge projection. A multi-member relationship expands into
- * one pairwise edge per additional member, all sharing `relationshipId`.
- */
 export interface GraphEdge {
   readonly id: string;
   readonly relationshipId: string;
@@ -152,8 +416,10 @@ export interface GraphEdge {
   readonly source: string;
   readonly target: string;
   readonly label: string;
-  /** Personal strings render curved; analytical connections render stepped. */
+  /** Demo/presentation alias such as CN-01; never used as a key. */
+  readonly displayAlias: string | null;
   readonly curved: boolean;
+  readonly style: LinkStyle | null;
 }
 
 export interface GraphProjection {
@@ -181,15 +447,8 @@ export type GraphSelection =
    Labels and guards
    ------------------------------------------------------------------------- */
 
-export function getDimensionLabel(
-  dimension: KnowledgeDimension | null,
-): string | null {
-  if (dimension === null) return null;
-
-  return (
-    knowledgeDimensions.find((item) => item.value === dimension)?.label ??
-    dimension
-  );
+export function getDimensionLabel(dimension: string | null): string | null {
+  return dimension === null ? null : humanizeToken(dimension);
 }
 
 export function getObservationKindLabel(kind: ObservationKind): string {
@@ -211,14 +470,17 @@ export function getOriginLabel(origin: ObservationOrigin): string {
   }
 }
 
-export function isKnowledgeEntity(
-  value: KnowledgeEntity | GraphRelationship,
-): value is KnowledgeEntity {
-  return value.kind === "observation" || value.kind === "self-observation";
+export function getStatusLabel(status: EntityStatus): string {
+  switch (status) {
+    case "draft":
+      return "Draft";
+    case "ready":
+      return "Ready";
+    case "archived":
+      return "Archived";
+  }
 }
 
-export function isGraphRelationship(
-  value: KnowledgeEntity | GraphRelationship,
-): value is GraphRelationship {
-  return value.kind === "connection" || value.kind === "self-string";
+export function relationshipFallbackLabel(kind: RelationshipKind): string {
+  return kind === "connection" ? "Untitled connection" : "Untitled self-string";
 }

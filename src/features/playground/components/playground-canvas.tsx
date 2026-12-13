@@ -14,10 +14,14 @@ import {
   useReactFlow,
   type OnSelectionChangeFunc,
 } from "@xyflow/react";
+import { AlertTriangle, LoaderCircle } from "lucide-react";
 
+import { toUserMessage } from "@/domain/contracts";
 import type { GraphSelection } from "@/domain/graph";
-import { buildGraphProjection, getGraphCounts } from "@/domain/graph-projection";
 
+import { Button } from "@/components/ui/button";
+import { useDemoSession } from "@/features/demo/app-providers";
+import { DemoDataControls } from "@/features/demo/components/demo-data-controls";
 import {
   toFlowElements,
   type KnowledgeFlowNode,
@@ -28,19 +32,13 @@ import {
   edgeTypes,
   nodeTypes,
 } from "@/features/playground/components/graph-component-registry";
-import { syntheticGraphRepository } from "@/features/playground/data/graph-repository";
+import { usePlaygroundGraph } from "@/features/playground/queries/use-playground-graph";
 import { useGraphSelectionStore } from "@/features/playground/state/graph-selection-store";
-
-const dataset = syntheticGraphRepository.loadDataset();
-const projection = buildGraphProjection(dataset);
-const flowElements = toFlowElements(dataset, projection);
-const counts = getGraphCounts(projection);
 
 const FIT_OPTIONS = { padding: 0.18, duration: 260, maxZoom: 1.1 } as const;
 
 function isTypingTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
-
   return (
     target.isContentEditable ||
     target.tagName === "INPUT" ||
@@ -49,110 +47,91 @@ function isTypingTarget(target: EventTarget | null) {
   );
 }
 
-function CanvasLegend() {
+function CanvasStatus({
+  loading,
+  message,
+  onRetry,
+}: {
+  loading: boolean;
+  message: string;
+  onRetry?: () => void;
+}) {
   return (
-    <div
-      role="note"
-      aria-label="Graph legend"
-      className="glass pointer-events-none absolute top-3 left-3 z-10 hidden rounded-xl px-2.5 py-2 md:block"
-    >
-      <p className="label-mono text-subtle-foreground">Legend</p>
-      <ul className="mt-1.5 space-y-1 text-[11px] leading-tight text-muted-foreground">
-        <li className="flex items-center gap-2">
-          <span
+    <div className="canvas-grid relative flex h-full w-full items-center justify-center p-6">
+      <div className="glass-inset w-full max-w-sm rounded-xl px-5 py-6 text-center">
+        {loading ? (
+          <LoaderCircle
             aria-hidden="true"
-            className="h-2.5 w-5 shrink-0 rounded-[2px] border border-hairline-strong bg-surface"
+            className="mx-auto size-5 animate-spin text-subtle-foreground motion-reduce:animate-none"
           />
-          Observation
-        </li>
-        <li className="flex items-center gap-2">
-          <span
+        ) : (
+          <AlertTriangle
             aria-hidden="true"
-            className="h-2.5 w-5 shrink-0 rounded-full border border-dashed border-hairline-strong bg-surface"
+            className="mx-auto size-5 text-muted-foreground"
           />
-          Self-observation
-        </li>
-        <li className="flex items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="h-px w-5 shrink-0 bg-hairline-strong"
-          />
-          Connection
-        </li>
-        <li className="flex items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="h-px w-5 shrink-0 border-t border-dashed border-hairline-strong"
-          />
-          Self-string
-        </li>
-      </ul>
+        )}
+        <p
+          role={loading ? "status" : "alert"}
+          className="mt-3 text-[13px] text-foreground"
+        >
+          {message}
+        </p>
+        {onRetry ? (
+          <Button variant="secondary" size="sm" className="mt-4" onClick={onRetry}>
+            Retry
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }
 
-function PlaygroundSurface() {
-  const [nodes, setNodes, onNodesChange] = useNodesState<KnowledgeFlowNode>([
-    ...flowElements.nodes,
-  ]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState<RelationshipFlowEdge>([
-    ...flowElements.edges,
-  ]);
-
+function PlaygroundSurface({
+  nodes: initialNodes,
+  edges: initialEdges,
+  nodeCount,
+  edgeCount,
+}: {
+  nodes: KnowledgeFlowNode[];
+  edges: RelationshipFlowEdge[];
+  nodeCount: number;
+  edgeCount: number;
+}) {
+  const [nodes, setNodes, onNodesChange] = useNodesState<KnowledgeFlowNode>(initialNodes);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<RelationshipFlowEdge>(initialEdges);
   const { fitView } = useReactFlow();
   const setSelection = useGraphSelectionStore((state) => state.setSelection);
-  const clearSelection = useGraphSelectionStore(
-    (state) => state.clearSelection,
-  );
+  const clearSelection = useGraphSelectionStore((state) => state.clearSelection);
 
-  /**
-   * Clears both React Flow's internal selection flags and the inspector store,
-   * so Escape never leaves a highlighted node on the canvas.
-   */
   const clearGraphSelection = React.useCallback(() => {
-    setNodes((current) =>
-      current.some((node) => node.selected)
-        ? current.map((node) =>
-            node.selected ? { ...node, selected: false } : node,
-          )
-        : current,
-    );
-    setEdges((current) =>
-      current.some((edge) => edge.selected)
-        ? current.map((edge) =>
-            edge.selected ? { ...edge, selected: false } : edge,
-          )
-        : current,
-    );
+    setNodes((current) => current.map((node) => (node.selected ? { ...node, selected: false } : node)));
+    setEdges((current) => current.map((edge) => (edge.selected ? { ...edge, selected: false } : edge)));
     clearSelection();
   }, [clearSelection, setEdges, setNodes]);
-
 
   const handleSelectionChange =
     React.useCallback<OnSelectionChangeFunc<KnowledgeFlowNode, RelationshipFlowEdge>>(
       ({ nodes: selectedNodes, edges: selectedEdges }) => {
         if (selectedNodes.length === 1 && selectedEdges.length === 0) {
-          const entity = selectedNodes[0].data.entity;
+          const node = selectedNodes[0].data.node;
           setSelection({
             type: "node",
-            entityId: entity.id,
-            entityKind: entity.kind,
+            entityId: node.id,
+            entityKind: node.entityKind,
           } satisfies GraphSelection);
           return;
         }
-
         if (selectedEdges.length === 1 && selectedNodes.length === 0) {
-          const relationship = selectedEdges[0].data?.relationship;
-          if (relationship) {
+          const edge = selectedEdges[0].data?.edge;
+          if (edge) {
             setSelection({
               type: "edge",
-              relationshipId: relationship.id,
-              relationshipKind: relationship.kind,
+              relationshipId: edge.relationshipId,
+              relationshipKind: edge.relationshipKind,
             });
             return;
           }
         }
-
         setSelection(null);
       },
       [setSelection],
@@ -160,27 +139,21 @@ function PlaygroundSurface() {
 
   React.useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.defaultPrevented) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (isTypingTarget(event.target)) return;
-
       if (event.key === "Escape") {
         clearGraphSelection();
         return;
       }
-
       if (event.key === "f" || event.key === "F") {
         event.preventDefault();
         fitView(FIT_OPTIONS);
       }
     }
-
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [clearGraphSelection, fitView]);
 
-  // Selection belongs to the Playground; leaving the route must not leave a
-  // stale entity in the inspector.
   React.useEffect(() => () => clearSelection(), [clearSelection]);
 
   return (
@@ -212,59 +185,75 @@ function PlaygroundSurface() {
         onlyRenderVisibleElements
         className="bg-canvas"
       >
-        <Background
-          variant={BackgroundVariant.Dots}
-          gap={24}
-          size={1}
-          color="oklch(0.3 0 0 / 45%)"
-        />
-
+        <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="oklch(0.3 0 0 / 45%)" />
         <MiniMap
           ariaLabel="Graph minimap"
           position="bottom-right"
           pannable
           zoomable
-          nodeColor={(node) =>
-            node.selected ? "oklch(0.88 0 0)" : "oklch(0.44 0 0)"
-          }
+          nodeColor={(node) => (node.selected ? "oklch(0.88 0 0)" : "oklch(0.44 0 0)")}
           maskColor="oklch(0 0 0 / 45%)"
-          style={{
-            width: 160,
-            height: 104,
-            marginBottom: 22,
-            marginRight: 6,
-          }}
+          style={{ width: 160, height: 104, marginBottom: 22, marginRight: 6 }}
         />
       </ReactFlow>
 
-      <CanvasLegend />
-
-      <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex flex-col items-start gap-2">
+      <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex w-[260px] flex-col items-stretch gap-2">
+        <DemoDataControls />
         <p
           aria-live="polite"
           aria-label="Graph counts"
-          className="glass numeric rounded-full px-2.5 py-1 text-[11px] text-muted-foreground"
+          className="glass numeric w-fit rounded-full px-2.5 py-1 text-[11px] text-muted-foreground"
         >
-          {counts.nodeCount} nodes · {counts.edgeCount} edges
+          {nodeCount} nodes · {edgeCount} edges
         </p>
-        <GraphControls />
+        <GraphControls className="w-fit" />
       </div>
     </div>
   );
 }
 
-/**
- * Interactive Playground canvas: React Flow owns pan, zoom, drag and selection;
- * Zustand mirrors the single inspected entity for the shell inspector.
- */
-export function PlaygroundCanvas() {
+function PlaygroundQueryView() {
+  const query = usePlaygroundGraph();
+  const session = useDemoSession();
+
+  if (query.isPending) return <CanvasStatus loading message="Loading the demo graph…" />;
+  if (query.isError) {
+    return (
+      <CanvasStatus
+        loading={false}
+        message={toUserMessage(query.error)}
+        onRetry={() => void query.refetch()}
+      />
+    );
+  }
+
+  const { snapshot, projection } = query.data;
+  const elements = toFlowElements(snapshot, projection);
+
   return (
-    <div className="h-full w-full">
-      <ReactFlowProvider>
-        <PlaygroundSurface />
-      </ReactFlowProvider>
+    <div className="relative h-full w-full">
+      <PlaygroundSurface
+        key={`${session.workspaceId}:${snapshot.layout.id}:${snapshot.layout.version}`}
+        nodes={elements.nodes}
+        edges={elements.edges}
+        nodeCount={projection.nodes.length}
+        edgeCount={projection.edges.length}
+      />
+      {projection.nodes.length === 0 ? (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <p className="glass rounded-full px-3 py-1.5 text-[12px] text-muted-foreground">
+            This demo workspace is empty.
+          </p>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-
+export function PlaygroundCanvas() {
+  return (
+    <ReactFlowProvider>
+      <PlaygroundQueryView />
+    </ReactFlowProvider>
+  );
+}

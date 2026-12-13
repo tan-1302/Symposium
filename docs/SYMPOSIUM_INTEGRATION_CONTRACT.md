@@ -1,0 +1,165 @@
+# Symposium — Shared Integration Contract
+
+**Version 1.0 | 13 December 2026 | Proposed owner-approved baseline**
+
+Companion documents: `SYMPOSIUM_FRONTEND_GUIDE.md` and `SYMPOSIUM_DATABASE_GUIDE.md`. Use this file as the single authority for browser-safe data shapes, service names, HTTP paths and mappings. The database guide owns physical storage and security; the frontend guide owns interactions. These are implementation specifications, not existing executable code. Changes to any contract require one coordinated PR, migration/fixture conversion when applicable, and tests for both adapters. Product invariants and accepted visual ADRs remain in force.
+
+## C01 — Source baseline and decisions
+
+Inspected `Symposium-main.zip` (archive comment commit `d3db28dc10d68abe70344469dea5d008a46297a06e048af582411b71457137a5`), `docs/PRODUCT_DOSSIER.html`, `docs/SYMPOSIUM_MASTER_PLAN.md` §§1–7, 11, 13–15, `AGENTS.md`, ADRs 0001–0003, current `src/domain/graph.ts`, `graph-repository.ts`, Playground canvas and navigation configuration. FE-02 is implemented; its reported tests and owner's successful local run are not fresh execution by the author of these guides. ADR 0003 currently schedules M01 after FE-02. Add a new owner-approved ADR to supersede that **sequence only**. Keep the original plan for product requirements and historical milestone IDs. Cloudflare blueprint is an alternative, not part of this chosen architecture.
+
+Decisions: PostgreSQL via Supabase is the single production database; Supabase Auth and private Storage are supporting services. IndexedDB is development-only, synthetic by default; no production shadow database or offline sync in initial release. One private workspace per account, no sharing; 2D graph, no separate sphere database. Self-Strings connect any two distinct nodes; Connections have >=2 unique ordered members; first UI pairs, optionally edit n-ary in FE-05 if validated. These are proposed defaults from Master Plan D01–D10, not all previously explicit owner decisions. Preserve strict grayscale; ADR 0002 permits only achromatic glass material gradients, not decorative gradients. Private cache, explicit personal-context consent, revision-specific reveal. No production auth, providers or hosted database until backend phase. A local compatibility spike is permitted during FE-03A and required before FE-12 acceptance; if Docker/local Supabase unavailable, record a blocker rather than claiming compatibility.
+
+## C02 — Layer boundary and composition
+
+```
+React components -> feature hooks / TanStack Query -> application ports
+                       |                            |
+                 transient Zustand            adapter chosen once
+                                             /                 \
+                                     IndexedDB mock        HTTP /api/v1
+                                                            -> server services
+                                                            -> PostgreSQL/Auth/Storage
+                                                            -> durable worker -> Exa/Groq
+```
+
+Keep existing root Next.js app; expand `src/domain/` into domain/content/contracts as needed. `src/application/ports/` interfaces, services and policy-independent validation; `src/adapters/mock/` IndexedDB + deterministic fake job/auth services; `src/adapters/http/` browser-safe fetch adapter; `src/server/` server-only DB/auth/providers, never imported by browser; `src/features/` hooks and UI. Select adapters via explicit app composition, not conditionals in each screen. Mock-only build uses demo banner; production build must fail closed if mock mode or fixture imports are enabled. No credentials in NEXT_PUBLIC except public Supabase URL and publishable key (when needed). No personal payload in URLs or persistent query cache. Test mock and HTTP adapters against the same operation semantics. SQL migrations generate separate DB types; Zod schemas are canonical runtime DTO validation, inferred TS types, not generated database rows. Map allowlisted fields explicitly at boundary.
+
+## C03 — Naming, IDs and physical mapping
+
+Preserve existing FE-02 UI vocabulary; DB vocabulary follows original Master Plan. API uses camelCase and frontend values; DB snake_case. Do not mix the two vocabularies in components. `id` is UUID string, generated via crypto.randomUUID() or validated server ID; mock seeds use fixed UUIDs. Convert all fixture references, layouts, selection and tests together, never just replace node IDs. Labels such as CN-01/SS-01 are display aliases only, not keys. All timestamps ISO-8601 UTC over API, timestamptz in DB. User-editable resources use positive integer `version`, starting at 1; mutations use `expectedVersion`. Optional cleared fields are null; omitted PATCH fields unchanged. Create input cannot set workspace/creator/version/status of server-owned operations. Read DTOs may expose workspaceId if needed for cache scoping; never trust it for authorization. Dimensions become open-ended nullable strings (existing five choices are suggestions). Tags are normalized nonempty strings with bounded length/count. Limit text/JSON size before storage. Title may be derived locally from a personal thought; blank formal title invalid; Self-String title nullable, fallback label for rendering.
+
+| Domain/API | PostgreSQL | Notes |
+|---|---|---|
+| kind `observation` | `observations.kind = standard` | existing UI kind |
+| kind `self-observation` | `observations.kind = self_observation` | optional rawContext |
+| kind `connection` | `connections.kind = structured` | independent ID |
+| kind `self-string` | `connections.kind = self_string` | exactly two nodes |
+| origin `manual`, `ai_generated`, `self_observation` | same | self only for personal nodes |
+| safeSummary | safe_summary | replaces ambiguous FE-02 description for formal preview; personal raw text separate |
+| rawContext | raw_context | user document, not generated |
+| rationale | rationale | personal string text |
+| memberIds | connection_members ordered by ordinal | no stored source/target pairs |
+| activeRevisionId | active_revision_id | nullable; same entity FK |
+| createdAt / updatedAt | created_at / updated_at | server authoritative |
+| layout.positions | graph_layout_positions | per node per layout |
+| view `canvas`, `focus`, `cluster`, `sphere` | graph_layouts.view_key | preserve existing src/config/views.ts |
+| relationship style | style JSONB | approved grayscale tokens, weight, dash; no raw CSS |
+| user rich content | notes.content / research_entries.content | versioned TipTap JSON wrapper |
+| stage1 / stage2 | private observation/connection_revisions | content only via safe DTO |
+| stage2 reveal | observation_reveals / connection_reveals | user + revision |
+
+Proposed TS shapes (illustrative, implement as strict Zod schemas in FE-03A; `UUID`, `ISODate`, `RichDoc`, `Stage1`, `Stage2` defined below):
+
+```ts
+type EntityRef = {type:'observation'|'connection'; id:UUID}; // type denotes table family, not kind
+type Versioned = {id:UUID; version:number; createdAt:ISODate; updatedAt:ISODate};
+type ObservationBase = Versioned & {title:string; safeSummary:string; dimension:string|null; tags:string[]; status:'draft'|'ready'|'archived'; activeRevisionId:UUID|null};
+type Observation = ObservationBase & (
+  {kind:'observation'; origin:'manual'|'ai_generated'} |
+  {kind:'self-observation'; origin:'self_observation'; rawContext:RichDoc|null});
+type RelationshipBase = Versioned & {safeSummary:string; memberIds:UUID[]; status:'draft'|'ready'|'archived'; activeRevisionId:UUID|null};
+type Connection = RelationshipBase & (
+  {kind:'connection'; title:string} |
+  {kind:'self-string'; title:string|null; rationale:string; style:LinkStyle});
+type LinkStyle = {tone:'muted'|'normal'|'strong'; weight:number; dash:'dashed'|'solid'};
+type GraphNodeDTO = {id:UUID; kind:Observation['kind']; origin:Observation['origin']; title:string; safeSummary:string; dimension:string|null; tags:string[]; linkCount:number; status:Observation['status']; generationState?:JobState};
+type GraphLinkDTO = {id:UUID; kind:Connection['kind']; title:string|null; safeSummary:string; memberIds:UUID[]; style?:LinkStyle; status:Connection['status']};
+type Layout = {id:UUID; viewKey:'canvas'|'focus'|'cluster'|'sphere'; positions:Record<UUID,{x:number;y:number;pinned?:boolean}>; viewport:{x:number;y:number;zoom:number}; version:number; updatedAt:ISODate};
+type Stage2Projection = {state:'not_generated'; revisionId:null} | {state:'locked'; revisionId:UUID} | {state:'revealed'; revisionId:UUID; content:Stage2};
+type Learning = {revisionId:UUID|null; stage1:Stage1|null; stage2:Stage2Projection; sources:SourceDTO[]};
+type ObservationDetail = {entity:Observation; learning:Learning};
+type ConnectionDetail = {entity:Connection; learning:Learning; members:GraphNodeDTO[]};
+type JobState = 'queued'|'retrieving'|'generating'|'validating'|'publishing'|'retry_wait'|'succeeded'|'failed'|'cancelled';
+type JobDTO = {id:UUID; state:JobState; operation:GenerationOperation; target:EntityRef|null; result:EntityRef|null; safeErrorCode:string|null; retryable:boolean; updatedAt:ISODate};
+```
+
+Graph DTO is a safe projection, NOT a DB row or a workspace detail. FE-02 `GraphDataset` can be adapted as a renderer projection input but must be built from safe graph DTOs, not from complete revision records. Adapter resolves label fallbacks, positions and pairwise edges. React Flow edge IDs can be derived from relationship ID/member IDs; all segments select the same relationship. Graph snapshot `{nodes, relationships, layout, counts, nextCursor}` counts are explicitly total authorized or current slice; bounded page, no dangling rendered endpoints; partial view indicates omitted members. Workspace detail and list access go through ports. Invalidation on mutation, no global duplicate durable state.
+
+## C04 — Canonical document formats
+
+AI research and user writing use distinct schemas but share renderer primitives. Both store source LaTeX, not generated HTML. JSON objects use `schemaVersion: 1`; never silently replace unknown version with empty doc. Upcast explicitly; preserve original and show readable unsupported version message. Strict discriminated unions, recursion/size/length limits; unknown blocks rejected on generation and graceful unsupported fallback on legacy read. Validate source and entity references server-side, workspace-scoped.
+
+AI rich blocks v1 (required in FE-04 / FE-06): heading (level 2–4, text), paragraph (inlines array), list (ordered, items of inline arrays), math_block (latex), code (language, code), table (headers string[], rows array of inline-cell arrays), quote (inlines, sourceIds), definition (term, explanation inlines), callout (label, blocks limited to simple block subset), image (attachmentId, alt, optional caption), entity_reference (entityRef, label). Inline union: `{type:'text',text}`, `{type:'math_inline',latex}`, `{type:'citation',sourceId}`, `{type:'entity_reference',entityRef,label}`; optionally bold/italic flags on text. Timelines are typed semantic arrays rendered via same primitives. No arbitrary HTML, raw JS, SVG markup, iframe, executable code or arbitrary CSS. Charts/diagrams are optional later validated data specs; placeholder only if unsupported. Links accept safe protocols; citations resolved only from authorized `sources` list.
+
+```json
+{"schemaVersion":1,"blocks":[{"type":"paragraph","inlines":[{"type":"text","text":"Energy is related to mass by "},{"type":"math_inline","latex":"E=mc^2"}]},{"type":"math_block","latex":"F(\\omega)=\\int_{-\\infty}^{\\infty}f(t)e^{-i\\omega t}\\,dt"}]}
+```
+
+`RichBlocks = {schemaVersion:1, blocks:Block[]}`. Required stage semantic sections retain Master Plan §7.3 names; textual rich sections use RichBlocks instead of plain strings. AI content is immutable after publication. `Stage1` fields: schemaVersion, originators array `{name,context:RichBlocks,sourceIds:UUID[]}`, historicalPeriod:string|null, originalContext, significance, bottleneck, problemStatement (RichBlocks), investigationQuestions:RichBlocks[], sourceIds:UUID[]. `Stage2`: schemaVersion, coreSolution, mechanism (RichBlocks), timeline array `{period,event:RichBlocks,sourceIds}`, originalBreakthrough:RichBlocks|null, intermediateWorkarounds, modernDevelopments, limitations, crossDimensionalFraming (RichBlocks[]), claims array `{text:RichBlocks,sourceIds,evidenceType:'fact'|'interpretation'|'hypothesis'|'analogy',verification:'supported'|'partial'|'uncertain'}`, sourceIds. For structured Connection additionally `relationshipDetails` with sharedPrinciples/similarities/differences/analogyLimits (RichBlocks[]) and evidence `{claim:RichBlocks,sourceIds,caveat:RichBlocks|null}[]`; only Stage2. Optional AI research for self kinds uses same semantic structure when applicable and preserves raw content. Formal generated revision requires both stages; manual draft may have neither, or Stage1 only, or both; never mark ready if required stages missing. No Stage2 without Stage1. If Stage1-only manual draft, Stage2 state not_generated (revisionId null in Stage2 projection, enclosing Learning retains revisionId).
+
+User `RichDoc = {schemaVersion:1, doc:TipTapJSON}`. Pin editor schema and version. TipTap `inlineMath` and `blockMath` with `attrs.latex` and `codeBlock` with text content; headings, lists, table, safe links, attachment-backed image node (store attachment ID, not expiring URL), entity reference extension. `rawContext`, note content and research entries all use this wrapper. TipTap doc node always exists even when empty. For example:
+
+```json
+{"schemaVersion":1,"doc":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"My hypothesis"}]},{"type":"blockMath","attrs":{"latex":"\\frac{d}{dx}x^2=2x"}}]}}
+```
+
+JSON serializes backslashes automatically. KaTeX `trust:false`, bounded expansion/size and expression length, accessible math output, readable fallback and copy LaTeX. Do not execute code or embed unsanitized HTML. Validate round-trip equality of parsed LaTeX strings and documents across both adapters. Rendering is deterministic and theme-aware. User can copy a revealed AI block to own editable notes explicitly; source link/attribution preserved; no background AI overwrite.
+
+## C05 — Service / endpoint / storage matrix
+
+All paths below relative to `/api/v1`. All application operations asynchronous, even mock; methods take typed arguments with optional AbortSignal for reads. Ports can be grouped but operation names and semantics are stable. Use envelope `{data,meta?:{nextCursor,total?}}` or `{error:{code,message,requestId,fieldErrors?}}`; HTTP 400 invalid JSON, 401 no session, 404 absent or other workspace, 403 authenticated forbidden action (admin/consent), 409 stale version/idempotency conflict, 422 domain validation, 429 rate/quota, 503 transient. Never use HTTP 200 for errors. Mutation idempotency key for creates/jobs/reveal and explicit retries; same key/same canonical input returns prior result, different input = 409. Server context derives authenticated user/workspace. Default reads private/no-store where sensitive; auth-scoped query keys; clear cache on logout/workspace switch. Pagination `(updated_at,id)` or explicit immutable stable sort key, bounded page size default 50 max 100; graph bounded separately. Avoid prefetch locked content. Keep route params UUIDs only.
+
+| Operation / port | Method and path | Tables / service | Frontend milestone |
+|---|---|---|---|
+| auth.getSession/signIn/signUp/signOut/reset | Supabase Auth SDK/server callbacks (mock adapter same outcomes), GET /session for safe context | auth.users, profiles, workspaces, members | FE-03A/11 |
+| graph.getGraph(filters,cursor) | GET /graph | observations, connections, members, layouts | FE-03B/07 |
+| observations.list/create | GET/POST /observations | observations | FE-03B |
+| observations.get/update | GET/PATCH /observations/:id | observations + authorized revisions/sources | FE-03B/04 |
+| observations.previewDelete/archive | GET /observations/:id/delete-preview; DELETE /observations/:id with expectedVersion | graph + typed links; archive transaction | FE-03B |
+| connections.list/create | GET/POST /connections | connections, connection_members | FE-03B/05 |
+| connections.get/update | GET/PATCH /connections/:id | connections, members, gated research | FE-03B/05 |
+| connections.previewDelete/archive | GET /connections/:id/delete-preview; DELETE /connections/:id | same, archive transaction | FE-03B |
+| learning.saveManualRevision | POST /observations/:id/revisions or /connections/:id/revisions | private revisions, source links, active pointer | FE-04/05 |
+| learning.reveal | POST /observations/:id/reveal or /connections/:id/reveal | per-kind reveals; returns authorized learning | FE-04/05 |
+| learning.listRevisions | GET /observations/:id/revisions or /connections/:id/revisions | safe revision metadata, no raw stages | FE-06 |
+| learning.getRevision | GET /observations/:id/revisions/:revisionId or /connections/:id/revisions/:revisionId | gated detail for selected immutable revision | FE-06 |
+| research.list/create/get/update/delete | GET/POST /research-entries, GET/PATCH/DELETE /research-entries/:id | research_entries | FE-04/05 |
+| sources.list/create/link/unlink | GET/POST /sources; POST/DELETE /observations/:id/sources/:sourceId or /connections/:id/sources/:sourceId | sources, typed joins; manual pre-reveal links only via UI | FE-04/05 |
+| layouts.get/patch | GET/PUT /layouts/:viewKey | graph_layouts, positions | FE-03B/07 |
+| clusters.list/create/update/delete | GET/POST /clusters; PATCH/DELETE /clusters/:id | clusters, members | FE-07 |
+| notes.list/create/get/update/delete | GET/POST /notes; GET/PATCH/DELETE /notes/:id | notes and typed link tables | FE-08 |
+| checklists.list/create/update/delete | GET/POST /checklists; GET/PATCH/DELETE /checklists/:id | checklists | FE-09 |
+| tasks.list/create/update/delete/reorder | GET/POST /checklist-items; GET/PATCH/DELETE /checklist-items/:id; POST /checklists/:id/reorder | checklist_items, typed links | FE-09 |
+| attachments.intent/finalize/read/remove | POST /attachments/upload-intent; POST /attachments/:id/finalize; GET /attachments/:id/read; DELETE /attachments/:id | attachments, typed links, private Storage | FE-04/08 |
+| jobs.create/get/list | POST/GET /generation-jobs; GET /generation-jobs/:id | generation_jobs, cache, queue, usage | FE-06 |
+| jobs.cancel/retry | POST /generation-jobs/:id/cancel or /retry | jobs, quota, queue | FE-06 |
+| suggestions.list/accept/reject | GET /suggestions; POST /suggestions/:id/accept or /reject | suggestions, connections | FE-07 |
+| collections CRUD | GET/POST /collections; GET/PATCH/DELETE /collections/:id | collections, typed links | FE-10 |
+| profile.get/update, activity.list | GET/PATCH /profile; GET /activity | profiles, safe counts/activity | FE-10 |
+| settings.get/update | GET/PATCH /settings | profiles.preferences | FE-10 |
+| credentials.list/put/delete/test | GET /credentials; PUT/DELETE /credentials/:provider; POST /credentials/:provider/test | private user_credentials | FE-10 |
+| usage.get | GET /usage | safe aggregates | FE-10 |
+| account.export/delete | POST /account/export; POST /account/delete | authorized export + deletion job | FE-10 |
+| admin.jobs/usage/audit/health | GET /admin/jobs, /admin/usage, /admin/audit, /admin/health | safe admin projections | FE-11 |
+| admin.sponsors/settings | PATCH /admin/sponsors/:userId; GET/PATCH /admin/settings | sponsor_grants, admin_settings, audit | FE-11 |
+
+CreateObservation `{kind,title?,safeSummary?,dimension?,tags?,rawContext?}` discriminated; manual/formal title required, self title derived from raw text if missing; no AI origin from client. CreateConnection `{kind,title?,memberIds,safeSummary?,rationale?,style?}`; formal title required, self optional. Patch types allow only editable fields + expectedVersion; relationship membership replace atomically with parent version. Delete preview returns affected relationship/note/task/source counts and version; stale preview = 409; archive all incident relationships together (preserve original membership and historical meaning), no implicit permanent deletion. Layout patch `{expectedVersion,positions:[{observationId,x,y,pinned?}],viewport?}`; positions are changed set, not all nodes; new layout version starts 1 through get/create; never overwrite unseen nodes. Focus context in URL `focusId` and view key; one layout per view in first release. Notes/task/collection link arrays are typed `EntityRef[]`; replace junction rows transactionally. Rich-text PATCH includes expectedVersion; server returns latest safe version on conflict via authorized GET. SourceDTO includes id,title,url nullable,authors,publisher,publishedAt,retrievedAt,sourceType,permitted snippet,visibility for this reference, citationKey where applicable; no post-reveal record in locked response. Attachment intent includes EntityRef or typed note/research/source owner, filename,mime,size; server generates path; mock object URL lifetime/revoke managed; finalize returns attachmentId and state; persistent docs only store attachmentId. Read returns short-lived authorized URL, never saves it in doc. Upload delete/cleanup asynchronous recovery; metadata states pending/ready/deleting/failed.
+
+Job input discriminated `operation: 'observation'|'connection'|'enrich_self'|'analyze_string'|'suggest_links'|'refresh'`; topic or memberIds or target with expected version/revision, language/options, provider mode (`byok` or `sponsored`), consent receipt for private context; backend derives exact private selection, never accepts arbitrary ownership. Fake mode uses synthetic topics/no network; stage lifecycle and retry/cancel, quota error and conflict simulate real shape. Create returns 202 and safe JobDTO; polling stops terminal, cancellable and backoff. Generation jobs do not overwrite user raw content or silently create links. Suggestions accept once, reject no graph mutation. Credentials response metadata only `{provider,configured,maskedSuffix,updatedAt}`; mock uses canned fake status, never captures real secrets. Profile settings typed preferences including appearance, locale, default provider mode, notifications flags (delivery deferred); user can't change admin role or quota. Export default safe, honors reveals; account delete reauth and explicit irreversible confirmation, mock only demo reset.
+
+## C06 — Integration acceptance matrix
+
+| ID | Same contract test for local and real adapter | Additional real backend test |
+|---|---|---|
+| T01 | create self node/string without provider; reload; ID stable | zero provider calls, member tenant FK |
+| T02 | create manual formal draft; edit version; invalid fields rejected | SQL checks and RLS |
+| T03 | 2/3-member connection, distinct IDs, all edge segments same relationship | atomic writes, wrong tenant/duplicates/partial publish denied |
+| T04 | drag saves positions; independent canvas/sphere layout | batch, version conflict, valid node FK |
+| T05 | locked Stage2 union has no content; explicit reveal idempotent; other entity still locked | direct API/RSC/cache/search/export/source canary absent; user/revision scopes |
+| T06 | publish new revision locks it; previous revealed revision preserved; own hypothesis unchanged | lease + cancellation + atomic publication |
+| T07 | rich doc and AI math round-trip exact, malformed block rejected | JSONB round-trip; resource bounds |
+| T08 | note/task references, backlink, archive preview, stale conflict | typed junction tenant FK, transactional archive |
+| T09 | loading/empty/error/retry, offline or failed save preserves draft | real network/timeouts, no duplicate mutation |
+| T10 | account switch clears graph/query/editor; no synthetic data auto-import | two users, anonymous, expired session, admin denial |
+| T11 | mock upload/finalize/private read, invalid MIME/size | unauthorized paths and signed URL expiry, orphan cleanup |
+| T12 | fake generation success/cancel/retry, quota, cache; consent required | durable queue redelivery/lease, provider limits, quota race, no leak |
+| T13 | suggestions accept once and reject no mutation | fingerprint/idempotency, stale inputs |
+| T14 | safe credential metadata; export/deletion confirmation | encrypted keys, redacted logs, reauth, real storage cleanup |
+| T15 | keyboard and responsive UI, graph perf test | actual staging smoke, real database EXPLAIN and capacity measurements |
+
+Implement shared test runner taking port factory and fixtures, with adapter-specific setup/cleanup. Mock tests do not establish security; SQL/pgTAP, HTTP integration and browser network assertions are mandatory later. A locked canary string must not exist in any response, source title, search snippet or client artifact before reveal. Mock Stage2 fixture may be bundled in demo build; this is only simulated withholding, never security. Do not ship it in real builds.
+
+## C07 — Change control and approval
+
+Before coding, owner approves revised sequence and defaults in C01. Update `AGENTS.md` and master plan roadmap by ADR; don't erase past milestones. Adopt all three docs together. Every change to schema/DTO/enum requires updating both guide mappings and test matrix, migration for DB or IndexedDB, and explicit backwards compatibility plan. No new provider/database without owner approval. Every milestone commits and stops; push only on owner request, no force push or deploy. At handover provide commit, actual commands/results, changed files, decisions, blockers and next task. Maintain one model per milestone; DeepSeek is a proven project-specific candidate, not an unconditional guarantee of future performance.

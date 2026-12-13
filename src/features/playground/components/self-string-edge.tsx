@@ -63,9 +63,9 @@ function SelfStringEdgeComponent({
       />
       <EdgeLabelRenderer>
         <RelationshipLabel
-          relationshipId={data.relationship.id}
+          relationshipId={data.edge.displayAlias ?? data.edge.label}
           relationshipKind="self-string"
-          title={data.relationship.title}
+          title={data.edge.label}
           selected={Boolean(selected)}
           labelX={labelX}
           labelY={labelY}
