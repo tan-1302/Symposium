@@ -1,20 +1,234 @@
 # Symposium development log
 
-Status: Frontend Phase 01 complete — premium monochromatic foundation and
-permanent application shell. No backend, database, authentication, AI provider
-or graph engine is implemented.
+Status: Frontend Phase 02 complete — interactive Playground foundation with
+synthetic data. No backend, database, authentication, AI provider or workspace
+routes are implemented.
 
 ## Current milestone
 
-Frontend Phase 01 (visual foundation + application shell, dossier Phases 01–02)
-— **done and verified**, including the FE-01b glass-control iteration. No data
-core (M01), authentication, AI provider, graph engine or secondary feature has
-been started. Next decision point: proceed to the data core (M01) or a Phase 03
-playground spike (see "Next task").
+Frontend Phase 02 (interactive Playground foundation, dossier Phase 03) — **done
+and verified** on synthetic fixtures. The shell, navigation and inspector from
+FE-01/FE-01b are preserved. Next decision point: M01 (identity, workspace and
+relational core) before a Supabase-backed repository replaces the synthetic one
+(see "Next task").
+
+---
+
+## 2026-12-13 — FE-02: interactive Playground foundation
+
+- **Task ID:** FE-02 (intermediate frontend prototype; dossier Phase 03)
+- **Objective:** prove the graph architecture and interaction model with
+  synthetic data before M01/M02: renderer-neutral domain contracts, a synthetic
+  repository, custom React Flow entities for all four knowledge kinds, pan/zoom/
+  drag/selection, minimap, live counts, keyboard access, and inspector metadata
+  driven by the canvas selection. No Supabase, authentication, AI provider,
+  workspace routes or persistence.
+
+### New dependencies
+
+```text
+@xyflow/react   ^12.12.1  canvas engine (pinned v12 API; v13 is newer but v12
+                          is the documented stable line used by the master plan)
+zustand         ^5.1.0    single-selection bridge between canvas and inspector
+vitest          ^3.2.4    dev-only unit runner (Node environment, no jsdom)
+```
+
+No charting, colour, layout or animation library was added. `package-lock.json`
+pins the resolved tree.
+
+### Files changed
+
+```text
+package.json / package-lock.json               scripts + dependencies
+vitest.config.ts                               NEW: node environment, "@" alias
+src/domain/graph.ts                            NEW: Observation, Self-Observation,
+                                               Connection, Self-String, GraphNode,
+                                               GraphEdge, GraphLayout,
+                                               GraphViewport, GraphSelection
+src/domain/graph-projection.ts                 NEW: projection, counts, selection
+                                               resolution (renderer-neutral)
+src/features/playground/data/synthetic-graph.ts NEW: 14 nodes / 13 relationships
+src/features/playground/data/graph-repository.ts NEW: GraphRepository seam
+src/features/playground/adapters/flow-adapter.ts NEW: domain -> React Flow
+src/features/playground/state/graph-selection-store.ts NEW: Zustand selection
+src/features/playground/components/playground-canvas.tsx  replaced placeholder
+src/features/playground/components/entity-node-frame.tsx  NEW: shared node chrome
+src/features/playground/components/observation-node.tsx    NEW
+src/features/playground/components/self-observation-node.tsx NEW
+src/features/playground/components/connection-edge.tsx     NEW
+src/features/playground/components/self-string-edge.tsx    NEW
+src/features/playground/components/relationship-label.tsx  NEW
+src/features/playground/components/graph-controls.tsx      NEW: zoom + fit
+src/features/playground/components/graph-component-registry.ts NEW
+src/features/playground/components/graph-entity-inspector.tsx NEW
+src/features/shell/components/inspector-content.tsx  selection-aware body
+src/config/site.ts                                  milestone label
+src/app/globals.css                                 React Flow token bridge
+src/domain/graph-projection.test.ts                 NEW (7 tests)
+src/features/playground/data/synthetic-graph.test.ts NEW (6 tests)
+src/features/playground/adapters/flow-adapter.test.ts NEW (8 tests)
+src/features/playground/state/graph-selection-store.test.ts NEW (3 tests)
+docs/adr/0003-frontend-first-sequence.md            NEW
+README.md / docs/DEVELOPMENT_LOG.md                 docs
+```
+
+
+
+### Architectural decisions
+
+- **Domain first, renderer second.** `src/domain/graph.ts` owns entities,
+  relationships, layout, viewport, selection and the projected `GraphNode` /
+  `GraphEdge` contracts. It imports no React or React Flow code. The adapter is
+  the only module that turns domain entities into React Flow elements.
+- **Synthetic repository seam.** `GraphRepository` (`source`,
+  `loadDataset()`) is implemented by `createInMemoryGraphRepository`. The canvas
+  and inspector read the default `syntheticGraphRepository`; M02 can swap in a
+  Supabase implementation plus a query layer without touching components.
+- **Pairwise rendering of n-ary domain data.** Relationships store
+  `memberIds[]` with `>= 2` members. The projection expands each relationship
+  from its first member to every other member, so a future multi-member
+  relationship renders now without a domain migration. Each rendered edge keeps
+  the relationship's own id (`CN-01`, `SS-01`) while the
+  `relationshipId::source::target` edge id stays unique.
+- **Zustand only for shared selection.** The canvas and the shell inspector are
+  separate React trees, so the single inspected `GraphSelection` lives in a
+  three-action store. Viewport, drag positions and React Flow's internal
+  selection flags stay owned by React Flow. Nothing else is global.
+- **Four custom entities, one encoding.** Observation: rectangular, solid
+  border. Self-Observation: rounded, dashed border. Connection: solid stepped
+  edge. Self-String: dashed curved edge. Every relationship label carries its
+  identifier; the kind is repeated in the label and inspector. No hue is used.
+- **Facing handles.** Every node exposes invisible source/target handles on all
+  four sides. `chooseFlowHandles` picks the facing pair from node positions so
+  vertical and horizontal neighbours connect cleanly.
+- **Adaptive relationship labels.** HTML labels do not scale with the viewport,
+  so below 75% zoom a label collapses to its mono identifier (solid vs dashed
+  border still distinguishes the kind). Full titles return when zoomed in or
+  selected. This keeps the fitted overview legible without hiding relationships.
+- **React Flow is forced to dark.** React Flow's default `colorMode="light"`
+  adds a `.light` class, which collided with the repository's light token class
+  and rendered graph surfaces with inverted tokens. `colorMode="dark"` plus a
+  token bridge in `globals.css` keeps the whole canvas monochrome.
+- **Keyboard model.** React Flow keeps nodes/edges focusable; `Enter` selects a
+  focused entity. The canvas adds `Escape` (clears both internal and store
+  selection) and `F` (fit). Controls and counts have accessible labels; the
+  counts region is `aria-live="polite"`.
+- **Memoisation.** Node/edge components are `React.memo`; registries are module
+  constants; the zoom control subscribes only to the zoom scalar; the inspector
+  subscribes only to the selection object.
+
+### Commands run and actual results
+
+1. `npm run lint` → **exit 0**.
+2. `npm run typecheck` (`tsc --noEmit`) → **exit 0**.
+3. `npm test` (`vitest run`) → **exit 0**: 4 files, **24 tests passed**.
+   - `graph-projection.test.ts` (7): saved/fallback positions, relationship
+     counts for both kinds, n-ary pairwise expansion, curved self-strings,
+     node/edge selection resolution, stale-id rejection.
+   - `synthetic-graph.test.ts` (6): 10 formal + 4 self nodes, both relationship
+     kinds, unique ids, resolvable distinct members, finite positions, no
+     isolated entity.
+   - `flow-adapter.test.ts` (8): node/edge type mapping, entity data, unique ids,
+     handle assignment and facing-handle selection in all four directions.
+   - `graph-selection-store.test.ts` (3): set/clear node and edge selections.
+4. `npm run build` (`next build`, Turbopack) → **exit 0**. Routes: `/`,
+   `/_not-found`, `/checklist`, `/icon.svg`, `/notes`, `/playground`, `/profile`,
+   `/settings`; all prerendered static.
+5. Production build served with `next start -p 3105`; headless Chrome 1440×900
+   driven through the Chrome DevTools Protocol:
+
+   | Check | Observed |
+   | --- | --- |
+   | Rendered entities | 14 nodes (10 observations, 4 self-observations), 13 edges (8 connections, 5 self-strings) |
+   | Live counts | “14 nodes · 13 edges”, `aria-live="polite"` |
+   | Initial view | fit-to-screen at `scale(0.616667)`, zoom readout 62% |
+   | Entity encoding | observation `border-style: solid`, radius 7px; self-observation `dashed`, radius 16px; both achromatic `lab(… 0 0)` surfaces/text |
+   | Edge encoding | one stroke token; dash arrays `none` and `5px, 4px`; 13 relationship labels; 13 edge aria-labels |
+   | Node selection | click → 1 selected node; inspector badge “Observation”, title, origin “AI generated”, dimension “Physics”, 3 relationships |
+   | Edge selection | click on the `SS-01` label → 1 selected self-string edge; inspector shows title, “Self-String”, identifier `SS-01`, both connected entities and rationale |
+   | Drag | Light transform `translate(0,0)` → `translate(131.35, 81.08)`; selection preserved |
+   | Pan | pane drag moved viewport from `translate(66, 269.37)` to `translate(136, 299.37)` |
+   | Zoom | 62% → 74% (zoom in) → 62% (zoom out) |
+   | Fit | viewport recentred and rescaled back to the fitted transform |
+   | Keyboard | focus + `Enter` on Music selected it and populated the inspector; `Escape` cleared node and edge selection and restored the empty state |
+   | Minimap / attribution | both present; minimap sits above the attribution line |
+   | Console | **no errors or uncaught exceptions** |
+
+6. Screenshot review found and fixed two visual defects: React Flow's light
+   `colorMode` inverted graph tokens (fixed with `colorMode="dark"`), and large
+   HTML edge labels crowded a fitted overview (fixed with identifier-only labels
+   below 75% zoom, full labels on zoom/selection). The second screenshot run
+   confirmed a monochrome dark canvas with legible labels.
+
+7. Shell and responsive regression on the same production build:
+
+   | Check | Observed |
+   | --- | --- |
+   | Sidebar `[` shortcut | `data-collapsed` false → true → false |
+   | Inspector `]` shortcut | `data-state` open → closed → open |
+   | Client navigation | Playground → `/notes` (“Research notebook”, `aria-current`) → `/playground` (14 nodes re-rendered) |
+   | 768 px viewport | desktop sidebar `display: none`; mobile navigation button visible; 14 nodes; minimap present; no horizontal overflow |
+   | Mobile navigation sheet | opens with 5 links and title “Symposium”; Escape closes it |
+
+### Acceptance criteria checked
+
+| Requirement | Status |
+| --- | --- |
+| Playground renders all four knowledge entity types | Done — 10 observations, 4 self-observations, 8 connections, 5 self-strings |
+| Nodes drag smoothly | Done — verified with real mouse input; transform updates and selection survives |
+| Pan, zoom and fit-to-screen work | Done — verified viewport transforms and readouts |
+| Nodes and edges select independently | Done — node click and edge-label click each produce exactly one selected element |
+| Inspector shows the selected entity's information | Done — title, kind, origin, dimension, description, relationship count; relationship title, kind, identifier, connected entities, description/rationale |
+| Entity types distinguishable without colour | Done — rectangle/solid vs rounded/dashed nodes; stepped/solid vs curved/dashed edges; mono labels and identifiers |
+| Existing navigation and shell controls keep working | Done — sidebar/inspector shortcuts, client navigation and the 768 px shell were re-verified in the production run |
+| Tests, lint, typecheck and build pass | Done — lint 0, typecheck 0, 24/24 tests, build 0 |
+| No real AI API or database dependency | Done — synthetic repository only; no provider or database client |
+
+### Outstanding issues / risks
+
+- Node positions are session-only. Reloading the Playground restores the
+  hand-authored layout; layout persistence belongs to M02 (optimistic updates,
+  versioning, drag-end batching).
+- Edge handle sides are chosen when the projection is built. Dragging a node to
+  the opposite side of its neighbour can leave an edge attached to a
+  less-ideal side; it remains connected and selectable.
+- HTML edge labels are constant-size. They collapse to identifiers below 75%
+  zoom; at the 62% fitted overview the titles live in the inspector and tooltip.
+- Multi-selection is enabled by React Flow but the inspector intentionally shows
+  metadata only for a single entity; selecting several entities yields the empty
+  inspector state.
+- Automated tests cover the domain, dataset, adapter and selection store in a
+  Node environment. There is no DOM/jsdom component test; React Flow behaviour
+  was verified in a real browser through CDP and is not yet part of CI.
+- React Flow's required attribution remains visible at the bottom-right of the
+  canvas, styled to the monochrome tokens.
+- Narrow-viewport behaviour was re-verified at 768 px. Chromium still enforces a
+  500 px window floor on this platform, so a true sub-500 px emulation remains
+  unavailable (same limitation recorded in FE-01).
+
+### Decisions / ADR references
+
+- **ADR 0003 — frontend-first delivery sequence.** Records the agreed order
+  FE-01 → FE-01b → FE-02 → M01 → M02, the synthetic repository seam and the
+  stop-after-FE-02 boundary.
+- ADR 0001/0002 still govern colour and material. The graph bridge maps every
+  React Flow variable onto the monochrome semantic tokens and uses only shape,
+  border and typography to distinguish entity kinds.
+
+### Next task
+
+FE-02 ends here. Recommended next slice is **M01 — identity, private workspace
+and relational core**: Supabase schema/migrations for workspaces, observations,
+connections, membership and layouts; RLS and composite tenant foreign keys;
+repository interfaces implemented server-side. Then **M02** replaces the
+synthetic repository, adds entity workspace routes and persists node positions /
+viewport. Do not start either milestone without an owner decision.
 
 ---
 
 ## 2026-12-12 — FE-01b: achromatic glass controls and pointer interactions
+
+
 
 - **Task ID:** FE-01b (visual iteration on the Phase 01 shell; not a new
   milestone)

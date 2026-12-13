@@ -80,14 +80,14 @@ export function AppToolbar() {
           label="Filter"
           icon={SlidersHorizontal}
           disabled
-          hint="Phase 03"
+          hint="M02"
           className="hidden xl:inline-flex"
         />
         <ToolbarAction
           label="Layout"
           icon={LayoutGrid}
           disabled
-          hint="Phase 03"
+          hint="M02"
           className="hidden xl:inline-flex"
         />
 
@@ -108,7 +108,7 @@ export function AppToolbar() {
           </TooltipTrigger>
           <TooltipContent side="bottom" className="flex items-center gap-1.5">
             <span>Create observation or relationship</span>
-            <span className="text-subtle-foreground">· Phase 04</span>
+            <span className="text-subtle-foreground">· M02</span>
           </TooltipContent>
         </Tooltip>
 

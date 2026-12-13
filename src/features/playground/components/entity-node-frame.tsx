@@ -1,0 +1,134 @@
+"use client";
+
+import * as React from "react";
+import { Handle, Position } from "@xyflow/react";
+
+import { cn } from "@/lib/utils";
+
+const ORIGIN_SHORT_LABEL = {
+  manual: "Manual",
+  ai_generated: "AI",
+  self_observation: "Self",
+} as const;
+
+const SIDES = [
+  { key: "left", position: Position.Left },
+  { key: "top", position: Position.Top },
+  { key: "right", position: Position.Right },
+  { key: "bottom", position: Position.Bottom },
+] as const;
+
+const HANDLE_STYLE: React.CSSProperties = {
+  width: 6,
+  height: 6,
+  border: 0,
+  background: "transparent",
+  opacity: 0,
+  pointerEvents: "none",
+};
+
+/**
+ * Invisible anchors for all four sides. The adapter picks the facing source
+ * and target handle per edge; nodes never expose visible connection dots in
+ * this milestone because connection drawing arrives with M02.
+ */
+function NodeHandles() {
+  return (
+    <>
+      {SIDES.map((side) => (
+        <React.Fragment key={side.key}>
+          <Handle
+            id={`source-${side.key}`}
+            type="source"
+            position={side.position}
+            isConnectable={false}
+            style={HANDLE_STYLE}
+          />
+          <Handle
+            id={`target-${side.key}`}
+            type="target"
+            position={side.position}
+            isConnectable={false}
+            style={HANDLE_STYLE}
+          />
+        </React.Fragment>
+      ))}
+    </>
+  );
+}
+
+interface EntityNodeFrameProps {
+  /** Mono label naming the entity family. */
+  kindLabel: string;
+  entityOrigin: "manual" | "ai_generated" | "self_observation";
+  title: string;
+  dimensionLabel: string | null;
+  relationshipCount: number;
+  selected: boolean;
+  variant: "observation" | "self-observation";
+  /** Extra content rendered between the title and the metadata footer. */
+  children?: React.ReactNode;
+}
+
+/**
+ * Shared chrome for both knowledge node kinds. Geometry and border style carry
+ * the distinction: observations are rectangular with a solid border, self
+ * observations are rounded with a dashed border. No colour is used.
+ */
+export function EntityNodeFrame({
+  kindLabel,
+  entityOrigin,
+  title,
+  dimensionLabel,
+  relationshipCount,
+  selected,
+  variant,
+  children,
+}: EntityNodeFrameProps) {
+  const isSelf = variant === "self-observation";
+
+  return (
+    <div
+      data-slot="graph-entity-node"
+      data-entity-kind={variant}
+      data-selected={selected}
+      className={cn(
+        "relative w-[240px] border bg-surface px-3 py-2.5 text-foreground select-none",
+        "shadow-[0_10px_24px_-20px_oklch(0_0_0/90%)]",
+        "transition-[border-color,background-color,box-shadow] duration-150",
+        isSelf
+          ? "rounded-2xl border-dashed border-hairline-strong"
+          : "rounded-[7px] border-solid border-hairline-strong",
+        "hover:border-muted-foreground/70",
+        selected &&
+          "border-foreground bg-surface-raised outline outline-1 outline-offset-2 outline-foreground/35",
+      )}
+    >
+      <NodeHandles />
+
+      <div className="flex items-center justify-between gap-2">
+        <span className="label-mono truncate text-subtle-foreground">
+          {kindLabel}
+        </span>
+        <span className="label-mono shrink-0 text-subtle-foreground/80">
+          {ORIGIN_SHORT_LABEL[entityOrigin]}
+        </span>
+      </div>
+
+      <p className="mt-1 text-[13px] leading-snug font-medium tracking-[-0.01em] text-foreground">
+        {title}
+      </p>
+
+      {children}
+
+      <div className="mt-2 flex items-center justify-between gap-2 border-t border-hairline pt-1.5">
+        <span className="label-mono truncate text-muted-foreground">
+          {dimensionLabel ?? "Unclassified"}
+        </span>
+        <span className="numeric shrink-0 text-[10px] text-subtle-foreground">
+          {relationshipCount} {relationshipCount === 1 ? "link" : "links"}
+        </span>
+      </div>
+    </div>
+  );
+}

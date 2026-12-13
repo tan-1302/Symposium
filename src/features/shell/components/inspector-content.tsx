@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { ArrowUpRight, SquareDashed, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +11,14 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import {
+  getObservationKindLabel,
+  getRelationshipKindLabel,
+} from "@/domain/graph";
+import { resolveSelection } from "@/domain/graph-projection";
+import { GraphEntityInspector } from "@/features/playground/components/graph-entity-inspector";
+import { syntheticGraphRepository } from "@/features/playground/data/graph-repository";
+import { useGraphSelection } from "@/features/playground/state/graph-selection-store";
 
 const propertyRows = [
   { label: "Kind", value: "—" },
@@ -18,22 +27,37 @@ const propertyRows = [
   { label: "Links", value: "—" },
 ] as const;
 
+const dataset = syntheticGraphRepository.loadDataset();
+
 interface InspectorContentProps {
   /** Supplied by the inline panel; the overlay sheet owns its own close button. */
   onClose?: () => void;
 }
 
 /**
- * Right-hand inspector. Phase 01 defines structure, hierarchy and empty
- * state; selection metadata is populated when the graph ships.
+ * Right-hand inspector. The shell owns the panel chrome; the selected entity's
+ * knowledge fields come from the Playground feature. With no selection the
+ * original Phase 01 empty state is preserved.
  */
 export function InspectorContent({ onClose }: InspectorContentProps) {
+  const selection = useGraphSelection();
+  const details = useMemo(
+    () => resolveSelection(dataset, selection),
+    [selection],
+  );
+
+  const selectionLabel = details
+    ? details.type === "node"
+      ? getObservationKindLabel(details.entity.kind)
+      : getRelationshipKindLabel(details.relationship.kind)
+    : null;
+
   return (
     <div className="flex h-full w-full flex-col">
       <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-hairline pr-2 pl-3">
         <div className="flex min-w-0 items-center gap-2">
           <span className="label-mono text-subtle-foreground">Inspector</span>
-          <Badge tone="outline">Empty</Badge>
+          <Badge tone="outline">{selectionLabel ?? "Empty"}</Badge>
         </div>
         {onClose ? (
           <Button
@@ -48,7 +72,11 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
       </div>
 
       <div className="scrollbar-subtle flex-1 overflow-y-auto px-3 py-3">
-        <div className="glass-inset flex flex-col items-center rounded-xl px-4 py-8 text-center">
+        {details ? (
+          <GraphEntityInspector details={details} />
+        ) : (
+          <>
+            <div className="glass-inset flex flex-col items-center rounded-xl px-4 py-8 text-center">
           <SquareDashed
             className="size-4 text-subtle-foreground"
             strokeWidth={1.5}
@@ -83,6 +111,8 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
             ))}
           </dl>
         </section>
+          </>
+        )}
 
         <section aria-labelledby="inspector-workspace" className="mt-5">
           <h2
@@ -99,7 +129,7 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
                   size="sm"
                   disabled
                   className="w-full justify-between"
-                  aria-label="Open workspace (available in Phase 03)"
+                  aria-label="Open workspace (entity routes arrive in M02)"
                 >
                   Open workspace
                   <ArrowUpRight
@@ -111,8 +141,8 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
               </span>
             </TooltipTrigger>
             <TooltipContent side="top" className="flex items-center gap-1.5">
-              <span>Opens with the graph engine</span>
-              <span className="text-subtle-foreground">· Phase 03</span>
+              <span>Entity workspace routes</span>
+              <span className="text-subtle-foreground">· M02</span>
             </TooltipContent>
           </Tooltip>
         </section>

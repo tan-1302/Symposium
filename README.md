@@ -3,9 +3,11 @@
 **Learning Across Dimensions.** A private, cross-dimensional learning workstation
 for observations, relationships and research.
 
-> **Milestone status:** Frontend Phase 01 — monochromatic visual foundation and
-> permanent application shell. No backend, no AI providers and no graph engine
-> are wired up yet. See [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md).
+> **Milestone status:** Frontend Phase 02 — interactive Playground foundation.
+> The Playground renders a synthetic knowledge graph with custom React Flow
+> entities, selection-driven inspector metadata and monochrome graph chrome.
+> No backend, authentication, AI provider or persistence is wired up yet. See
+> [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md).
 
 ## Requirements
 
@@ -28,9 +30,10 @@ npm run dev        # http://localhost:3000 → redirects to /playground
 | `npm run start`     | Serve the production build                     |
 | `npm run lint`      | ESLint (flat config, `eslint-config-next`)     |
 | `npm run typecheck` | `tsc --noEmit` (TypeScript strict mode)        |
+| `npm test`          | Vitest unit suite (domain, adapter, dataset)   |
 
-All four gates (`lint`, `typecheck`, `build`, and a route smoke test) were run
-for this milestone; results are recorded in the development log.
+All gates (`lint`, `typecheck`, `test`, `build` and a browser interaction run)
+are executed for each milestone; results are recorded in the development log.
 
 ## Structure
 
@@ -52,9 +55,10 @@ src/
     ui/                          # shadcn/ui primitives (monochrome)
     layout/page-placeholder.tsx  # shared scaffold for unbuilt destinations
   config/                        # site identity, navigation, graph views
+  domain/                        # renderer-neutral graph contracts + projection
   features/
     shell/                       # sidebar, toolbar, inspector, shell provider
-    playground/                  # empty canvas surface
+    playground/                  # canvas, entities, adapter, store, synthetic repo
   lib/utils.ts                   # cn()
 docs/                            # dossier, master plan, log, ADRs
 AGENTS.md                        # repository instructions for coding agents
@@ -85,27 +89,35 @@ AGENTS.md                        # repository instructions for coding agents
   figures, 13px dense UI baseline.
 - **Surfaces and lines.** 1px hairlines separate sidebar, toolbar, canvas and
   inspector; the canvas is a dot lattice, not a gradient.
+- **Graph entities without colour.** Observations are rectangular with a solid
+  border; Self-Observations are rounded with a dashed border; Connections are
+  solid stepped edges; Self-Strings are dashed curved edges. Every relationship
+  label carries its own mono identifier (`CN-01`, `SS-01`). At overview zoom
+  labels collapse to that identifier so the fitted graph stays legible; the full
+  title returns on zoom or selection.
 
 ## Routed surfaces
 
-| Route         | State in this milestone                          |
-| ------------- | ------------------------------------------------ |
-| `/`           | 307 redirect to `/playground`                    |
-| `/playground` | Permanent shell + empty canvas + inspector       |
-| `/notes`      | Scaffold: empty state and planned scope          |
-| `/checklist`  | Scaffold                                         |
-| `/profile`    | Scaffold                                         |
-| `/settings`   | Scaffold                                         |
+| Route         | State in this milestone                            |
+| ------------- | -------------------------------------------------- |
+| `/`           | 307 redirect to `/playground`                      |
+| `/playground` | Interactive graph canvas, minimap, zoom, inspector |
+| `/notes`      | Scaffold: empty state and planned scope            |
+| `/checklist`  | Scaffold                                           |
+| `/profile`    | Scaffold                                           |
+| `/settings`   | Scaffold                                           |
 
 Shell keyboard behaviour: `[` collapses the sidebar, `]` toggles the inspector,
-`⌘K` / `Ctrl K` focuses workspace search.
+`⌘K` / `Ctrl K` focuses workspace search. Playground behaviour: `F` fits the
+graph to the screen, `Escape` clears the selection. React Flow nodes and edges
+are keyboard-focusable; `Enter` selects a focused entity.
 
 ## Out of scope for this milestone
 
-AI providers, backend/persistence, authentication, graph rendering and
-interaction, notes editor, task management, secondary features. Toolbar actions
-that belong to later phases are rendered disabled and labelled with the phase
-that delivers them.
+AI providers, backend/persistence, authentication, Supabase, entity workspace
+routes, graph persistence, notes editor, task management and secondary features.
+Toolbar actions and the inspector's “Open workspace” control that belong to
+later phases stay disabled and labelled with the milestone that delivers them.
 
 ## Documentation
 

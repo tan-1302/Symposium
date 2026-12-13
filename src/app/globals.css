@@ -478,3 +478,87 @@
   }
 }
 
+/* ============================================================================
+   React Flow bridge
+   React Flow ships a light/blue default theme. Every exposed variable is mapped
+   onto the semantic monochrome tokens here; custom nodes and edges draw their
+   own surfaces, so the library only styles the pane, selection and chrome.
+   ========================================================================== */
+
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: var(--hairline-strong);
+  --xy-edge-stroke-selected: var(--foreground);
+  --xy-edge-stroke-width: 1.25;
+  --xy-connectionline-stroke: var(--hairline-strong);
+  --xy-selection-background-color: oklch(0.72 0 0 / 6%);
+  --xy-selection-border: 1px dashed var(--hairline-strong);
+  --xy-attribution-background-color: transparent;
+  --xy-edge-label-background-color: var(--surface-raised);
+  --xy-edge-label-color: var(--foreground);
+  --xy-minimap-background-color: var(--surface-raised);
+  --xy-minimap-mask-background-color: oklch(0 0 0 / 45%);
+  --xy-minimap-mask-stroke-color: var(--hairline-strong);
+  --xy-minimap-node-background-color: var(--hairline-strong);
+  --xy-minimap-node-stroke-color: transparent;
+  --xy-handle-background-color: var(--foreground);
+  --xy-handle-border-color: var(--canvas);
+}
+
+.react-flow__node {
+  cursor: grab;
+}
+
+.react-flow__node.dragging {
+  cursor: grabbing;
+}
+
+/* Keyboard focus for nodes sits outside the card so it never collides with
+   the selected border. React Flow clears outlines by default; this rule has
+   higher specificity. */
+.react-flow .react-flow__node.selectable:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+  border-radius: 10px;
+}
+
+/* Edges are focusable. Inline stroke styles need !important to show focus. */
+.react-flow .react-flow__edge.selectable:focus-visible .react-flow__edge-path {
+  stroke: var(--foreground) !important;
+  stroke-width: 2 !important;
+}
+
+.react-flow__attribution {
+  background-color: transparent;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+}
+
+.react-flow__attribution a {
+  color: var(--subtle-foreground);
+}
+
+.react-flow__attribution a:hover {
+  color: var(--muted-foreground);
+}
+
+.react-flow__minimap {
+  overflow: hidden;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background-color: var(--surface-raised);
+}
+
+.react-flow__minimap-svg {
+  background-color: var(--surface-raised);
+}
+
+.react-flow__minimap-mask {
+  fill: oklch(0 0 0 / 45%);
+}
+
+.react-flow__minimap-node.selected {
+  fill: var(--foreground);
+}
+
