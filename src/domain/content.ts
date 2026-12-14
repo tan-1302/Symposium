@@ -435,7 +435,12 @@ function validateTipTapStructure(
     });
   }
 
-  if (JSON.stringify(attrs).length > LIMITS.nodeAttributePayload) {
+  const attributeLimit =
+    node.type === "inlineMath" || node.type === "blockMath"
+      ? LIMITS.mathNodeAttributePayload
+      : LIMITS.nodeAttributePayload;
+
+  if (JSON.stringify(attrs).length > attributeLimit) {
     ctx.addIssue({
       code: "custom",
       message: "Node attributes exceed the size limit.",

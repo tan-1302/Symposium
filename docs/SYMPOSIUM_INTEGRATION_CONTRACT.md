@@ -190,7 +190,9 @@ research.deleteEntry(id, VersionedDeleteOptions)
   lists contain list items; code blocks contain text; tables contain rows;
   rows contain cells; cells/list items/blockquotes contain block nodes.
 - Limits: serialized doc 512,000 chars, depth 64, nodes 2,000, total text
-  512,000, node attr payload 4,000, mark attr payload 1,000, LaTeX 4,000.
+  512,000, node attr payload 4,000, math node attr payload 24,128 (raw LaTeX is
+  capped at 4,000 characters independently; the larger bounded allowance covers
+  JSON quoting/escaping), mark attr payload 1,000, LaTeX 4,000.
 - LaTeX is stored as original source and round-trips exactly. Rendered KaTeX
   HTML is never canonical. Unsupported legacy v1 documents are reported as
   typed `unsupported`; they are not silently deleted or rewritten.

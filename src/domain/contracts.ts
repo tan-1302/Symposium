@@ -139,6 +139,13 @@ export const LIMITS = {
   docDepth: 64,
   docSerialized: 512_000,
   nodeAttributePayload: 4_000,
+  /**
+   * Math node attrs contain raw LaTeX plus JSON quoting/escaping. At the 4,000
+   * character LaTeX limit, worst-case JSON escaping can approach six output
+   * characters per source character; this separate bounded allowance prevents
+   * valid boundary LaTeX from failing the generic attr-size check.
+   */
+  mathNodeAttributePayload: 24_128,
   markAttributePayload: 1_000,
   linkHref: 2_000,
   members: 12,

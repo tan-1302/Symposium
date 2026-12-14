@@ -16,6 +16,26 @@ remains blocked on this machine and must be scheduled before FE-12.
 
 ---
 
+## 2026-12-13 — FE-03A-R2 final validation patch
+
+- **Finding:** raw LaTeX and generic node-attribute payload both had a 4,000
+  character limit, so a valid boundary LaTeX string could fail after JSON
+  quoting/escaping.
+- **Correction:** retained the 4,000-character raw LaTeX limit and added
+  `LIMITS.mathNodeAttributePayload = 24_128` used only for `inlineMath` and
+  `blockMath` node attrs. Generic node attrs remain 4,000; mark attrs remain
+  1,000; serialized document remains 512,000.
+- **Tests:** added boundary coverage for LaTeX below/exactly at/exceeding the
+  maximum, LaTeX containing backslashes, newline and quoted text at exactly 4,000
+  characters, exact mathematical round-trip, and proof that a valid boundary math
+  node serializes above the generic 4,000 attr limit.
+- **Docs:** C08 records the separate math attribute allowance.
+- **Verification:** lint/typecheck/tests/build and brief browser regression run
+  after the correction (results in final handoff report).
+
+---
+
+
 ## 2026-12-13 — FE-03A-R2: contract hardening and integration readiness
 
 - **Task:** FE-03A-R2. **Branch:** `frontend-dev`; not pushed/merged.

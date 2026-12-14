@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseContract } from "@/domain/contracts";
+import { LIMITS, parseContract } from "@/domain/contracts";
 import {
   parseRichBlocks,
   parseRichDoc,
@@ -213,6 +213,77 @@ describe("content contracts", () => {
         doc: { type: "doc", content: paragraphs },
       }),
     ).toThrow(expect.objectContaining({ code: "validation" }));
+  });
+
+  it("enforces the raw LaTeX boundary independently of serialized attr size", () => {
+    const below = parseRichDoc({
+      schemaVersion: 1,
+      doc: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "inlineMath",
+                attrs: { latex: "x".repeat(LIMITS.latex - 1) },
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(
+      below.doc.content?.[0]?.content?.[0]?.attrs?.latex,
+    ).toHaveLength(LIMITS.latex - 1);
+
+    const exactLatex = "x".repeat(LIMITS.latex);
+    const exact = parseRichDoc({
+      schemaVersion: 1,
+      doc: {
+        type: "doc",
+        content: [{ type: "blockMath", attrs: { latex: exactLatex } }],
+      },
+    });
+    expect(exact.doc.content?.[0]?.attrs?.latex).toBe(exactLatex);
+    // Proves the math allowance is separate: this serialized attr payload is
+    // larger than the generic 4,000-character node-attribute limit.
+    expect(
+      JSON.stringify(exact.doc.content?.[0]?.attrs ?? {}).length,
+    ).toBeGreaterThan(LIMITS.nodeAttributePayload);
+
+    expect(() =>
+      parseRichDoc({
+        schemaVersion: 1,
+        doc: {
+          type: "doc",
+          content: [
+            {
+              type: "blockMath",
+              attrs: { latex: "x".repeat(LIMITS.latex + 1) },
+            },
+          ],
+        },
+      }),
+    ).toThrow(expect.objectContaining({ code: "validation" }));
+
+    const escapedFragment = "\\frac{x}{y}\n\\text{\"quoted\"}";
+    const escapedLatex = escapedFragment
+      .repeat(Math.ceil(LIMITS.latex / escapedFragment.length))
+      .slice(0, LIMITS.latex);
+    expect(escapedLatex).toHaveLength(LIMITS.latex);
+
+    const escapedDoc = parseRichDoc({
+      schemaVersion: 1,
+      doc: {
+        type: "doc",
+        content: [{ type: "blockMath", attrs: { latex: escapedLatex } }],
+      },
+    });
+    expect(escapedDoc.doc.content?.[0]?.attrs?.latex).toBe(escapedLatex);
+    expect(JSON.stringify(escapedDoc.doc.content?.[0]?.attrs)).toContain(
+      "\\\\frac{x}{y}",
+    );
   });
 
   it("derives a personal title fallback from the document", () => {
