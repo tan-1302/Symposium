@@ -23,20 +23,71 @@ import type {
 
 /** Strips storage-only fields and re-validates the browser-safe entity. */
 export function toObservationEntity(record: ObservationRecord): Observation {
-  const {
-    workspaceId: _workspaceId,
-    createdBy: _createdBy,
-    ...entity
-  } = record;
+  const entity =
+    record.kind === "self-observation"
+      ? {
+          id: record.id,
+          version: record.version,
+          kind: record.kind,
+          origin: record.origin,
+          title: record.title,
+          safeSummary: record.safeSummary,
+          dimension: record.dimension,
+          tags: [...record.tags],
+          status: record.status,
+          activeRevisionId: record.activeRevisionId,
+          rawContext: record.rawContext,
+          createdAt: record.createdAt,
+          updatedAt: record.updatedAt,
+        }
+      : {
+          id: record.id,
+          version: record.version,
+          kind: record.kind,
+          origin: record.origin,
+          title: record.title,
+          safeSummary: record.safeSummary,
+          dimension: record.dimension,
+          tags: [...record.tags],
+          status: record.status,
+          activeRevisionId: record.activeRevisionId,
+          createdAt: record.createdAt,
+          updatedAt: record.updatedAt,
+        };
+
   return parseContract(observationSchema, entity, "observation");
 }
 
 export function toConnectionEntity(record: ConnectionRecord): Connection {
-  const {
-    workspaceId: _workspaceId,
-    createdBy: _createdBy,
-    ...entity
-  } = record;
+  const entity =
+    record.kind === "self-string"
+      ? {
+          id: record.id,
+          version: record.version,
+          kind: record.kind,
+          title: record.title,
+          safeSummary: record.safeSummary,
+          rationale: record.rationale,
+          style: record.style,
+          memberIds: [...record.memberIds],
+          status: record.status,
+          activeRevisionId: record.activeRevisionId,
+          createdAt: record.createdAt,
+          updatedAt: record.updatedAt,
+        }
+      : {
+          id: record.id,
+          version: record.version,
+          kind: record.kind,
+          title: record.title,
+          safeSummary: record.safeSummary,
+          memberIds: [...record.memberIds],
+          status: record.status,
+          activeRevisionId: record.activeRevisionId,
+          createdAt: record.createdAt,
+          updatedAt: record.updatedAt,
+        };
+
   return parseContract(connectionSchema, entity, "connection");
 }
 

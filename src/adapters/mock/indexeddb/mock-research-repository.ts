@@ -1,5 +1,6 @@
 import type { EntityRef, UUID } from "@/domain/contracts";
 import { parseContract, SymposiumError } from "@/domain/contracts";
+import { parseRichDoc } from "@/domain/content";
 import {
   createResearchEntryInputSchema,
   researchEntrySchema,
@@ -71,7 +72,6 @@ export class MockResearchRepository implements ResearchRepository {
 
   async listEntries(
     entityRef: EntityRef,
-    _signal?: AbortSignal,
   ): Promise<ResearchEntry[]> {
     const db = await this.open();
     await this.assertEntity(db, entityRef);
@@ -87,13 +87,13 @@ export class MockResearchRepository implements ResearchRepository {
 
   async createEntry(
     input: CreateResearchEntryInput,
-    _signal?: AbortSignal,
   ): Promise<ResearchEntry> {
     const parsed = parseContract(
       createResearchEntryInputSchema,
       input,
       "research entry",
     );
+    const content = parseRichDoc(parsed.content);
     const db = await this.open();
     await this.assertEntity(db, parsed.entityRef);
     const now = this.now();
@@ -106,7 +106,7 @@ export class MockResearchRepository implements ResearchRepository {
       entityId: parsed.entityRef.id,
       entityRef: parsed.entityRef,
       type: parsed.type,
-      content: parsed.content,
+      content,
       title: parsed.title,
       version: 1,
       createdAt: now,
@@ -119,42 +119,77 @@ export class MockResearchRepository implements ResearchRepository {
   async updateEntry(
     id: UUID,
     input: UpdateResearchEntryInput,
-    _signal?: AbortSignal,
   ): Promise<ResearchEntry> {
     const patch = parseContract(
       updateResearchEntryInputSchema,
       input,
       "research update",
     );
+    const content = parseRichDoc(patch.content);
     const db = await this.open();
-    const record = await db.get("researchEntries", id);
-    if (!record || record.workspaceId !== this.options.workspaceId) {
-      throw new SymposiumError("not_found", "Research entry was not found.");
-    }
-    if (record.version !== patch.expectedVersion) {
-      throw new SymposiumError(
-        "conflict",
-        "The research entry changed since it was loaded.",
-      );
-    }
 
-    const updated: ResearchEntryRecord = {
-      ...record,
-      content: patch.content,
-      title: patch.title ?? record.title,
-      version: record.version + 1,
-      updatedAt: this.now(),
-    };
-    await db.put("researchEntries", updated);
-    return toDto(updated);
+    const tx = db.transaction("researchEntries", "readwrite");
+    try {
+      const store = tx.objectStore("researchEntries");
+      const record = await store.get(id);
+      if (!record || record.workspaceId !== this.options.workspaceId) {
+        throw new SymposiumError("not_found", "Research entry was not found.");
+      }
+      if (record.version !== patch.expectedVersion) {
+        throw new SymposiumError(
+          "conflict",
+          "The research entry changed since it was loaded.",
+        );
+      }
+
+      const updated: ResearchEntryRecord = {
+        ...record,
+        content,
+        title: patch.title ?? record.title,
+        version: record.version + 1,
+        updatedAt: this.now(),
+      };
+      await store.put(updated);
+      await tx.done;
+      return toDto(updated);
+    } catch (error) {
+      try {
+        tx.abort();
+      } catch {
+        // Already completed or aborted.
+      }
+      try {
+        await tx.done;
+      } catch {
+        // Expected AbortError.
+      }
+      throw error;
+    }
   }
 
-  async deleteEntry(id: UUID, _signal?: AbortSignal): Promise<void> {
+  async deleteEntry(id: UUID): Promise<void> {
     const db = await this.open();
-    const record = await db.get("researchEntries", id);
-    if (!record || record.workspaceId !== this.options.workspaceId) {
-      throw new SymposiumError("not_found", "Research entry was not found.");
+    const tx = db.transaction("researchEntries", "readwrite");
+    try {
+      const store = tx.objectStore("researchEntries");
+      const record = await store.get(id);
+      if (!record || record.workspaceId !== this.options.workspaceId) {
+        throw new SymposiumError("not_found", "Research entry was not found.");
+      }
+      await store.delete(id);
+      await tx.done;
+    } catch (error) {
+      try {
+        tx.abort();
+      } catch {
+        // Already completed or aborted.
+      }
+      try {
+        await tx.done;
+      } catch {
+        // Expected AbortError.
+      }
+      throw error;
     }
-    await db.delete("researchEntries", id);
   }
 }

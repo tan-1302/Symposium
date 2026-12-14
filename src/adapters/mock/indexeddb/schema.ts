@@ -18,7 +18,8 @@ import type {
 import type { ResearchEntry, Stage1, Stage2 } from "@/domain/research";
 
 export const DEFAULT_DEMO_DB_NAME = "symposium-demo";
-export const DEMO_DB_VERSION = 1;
+/** v2 adds per-user layout uniqueness while preserving existing records. */
+export const DEMO_DB_VERSION = 2;
 export const DEMO_FIXTURE_VERSION = 1;
 
 export type ObservationRecord = Observation & {
@@ -170,7 +171,7 @@ export interface DemoDB extends DBSchema {
     value: LayoutRecord;
     indexes: {
       "by-workspace": string;
-      "by-workspace-view": [string, string];
+      "by-workspace-user-view": [string, string, string];
     };
   };
   layoutPositions: {
@@ -242,7 +243,11 @@ export function createIndexesV1(db: IDBPDatabase<DemoDB>): void {
 
   const layouts = db.createObjectStore("layouts", { keyPath: "id" });
   layouts.createIndex("by-workspace", "workspaceId");
-  layouts.createIndex("by-workspace-view", ["workspaceId", "viewKey"], {
+  layouts.createIndex("by-workspace-user-view", [
+    "workspaceId",
+    "userId",
+    "viewKey",
+  ], {
     unique: true,
   });
 
@@ -292,10 +297,39 @@ export function createIndexesV1(db: IDBPDatabase<DemoDB>): void {
 export function migrateDemoDatabase(
   db: IDBPDatabase<DemoDB>,
   oldVersion: number,
+  transaction?: {
+    objectStore(name: string): unknown;
+  },
 ): void {
   if (oldVersion < 1) {
     db.createObjectStore("meta", { keyPath: "key" });
     db.createObjectStore("workspaces", { keyPath: "id" });
     createIndexesV1(db);
+  }
+
+  // v2: layouts become unique per workspace + user + view. Existing layout
+  // rows are preserved; only the index is replaced inside the upgrade
+  // transaction (a second versionchange transaction would abort).
+  if (oldVersion > 0 && oldVersion < 2 && transaction) {
+    const store = transaction.objectStore("layouts") as {
+      readonly indexNames: DOMStringList;
+      deleteIndex(name: string): void;
+      createIndex(
+        name: string,
+        keyPath: string[],
+        options?: { unique?: boolean },
+      ): unknown;
+    };
+
+    if (store.indexNames.contains("by-workspace-view")) {
+      store.deleteIndex("by-workspace-view");
+    }
+    if (!store.indexNames.contains("by-workspace-user-view")) {
+      store.createIndex(
+        "by-workspace-user-view",
+        ["workspaceId", "userId", "viewKey"],
+        { unique: true },
+      );
+    }
   }
 }

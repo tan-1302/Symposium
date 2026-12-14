@@ -1,8 +1,10 @@
 # Symposium development log
 
 Status: Frontend Phase 03A complete — shared data/content architecture and
-versioned IndexedDB demo persistence. No production backend, authentication, AI
-provider or hosted database is implemented.
+versioned IndexedDB demo persistence. FE-03A-R1 corrections are applied on
+`frontend-dev`; the baseline is ready for owner review and System 2
+synchronization. No production backend, authentication, AI provider or hosted
+database is implemented.
 
 ## Current milestone
 
@@ -11,6 +13,75 @@ locked Stage 2 foundation) — **done and verified** on the FE-02 baseline. The
 full frontend-first sequence and contract baseline are recorded in ADR 0004.
 Next approved slice: FE-03B (entity management). Local PostgreSQL compatibility
 remains blocked on this machine and must be scheduled before FE-12.
+
+---
+
+## 2026-12-13 — FE-03A-R1: architecture corrections
+
+- **Task:** FE-03A-R1. **Branch:** `frontend-dev`; no push/merge.
+- **Scope:** fix reviewed defects without rewriting FE-03A or changing the
+  approved PostgreSQL architecture.
+
+### Corrections
+
+- **Atomic layout patches:** version read/check, observation validation and all
+  position/metadata writes now run in one IndexedDB read-write transaction. Any
+  validation/write failure calls `tx.abort()` and rethrows, so no partial
+  position commits. Regression test sends a valid position followed by an
+  invalid observation and asserts the layout version and existing position are
+  unchanged.
+- **Optimistic concurrency:** layout and research version checks now occur inside
+  the write transaction. Two concurrent updates with one expected version yield
+  exactly one success, one typed `conflict`, and a single version increment.
+  Research create/update enforce `parseRichDoc` bounds at the repository write
+  boundary.
+- **Layout ownership:** the IndexedDB layout index is now unique on
+  `(workspaceId, userId, viewKey)`; v2 migration replaces the v1 index inside
+  the upgrade transaction and preserves layout/position rows. Tests prove
+  independent layouts per user and per view, plus migration/reopen persistence.
+- **Reactive isolation:** graph query keys include workspace **and actor**; the
+  query closure captures its starting demo session. Session switching clears the
+  old cache before notifying the new session, and the demo controls remain
+  mounted during loading/error so switching back is always possible. The reset
+  control invalidates the current query instead of clearing it.
+- **Restored FE-02 coverage:** graph projection (pairwise n-ary edges, counts,
+  positions, aliases, selection), deterministic 14/13 fixture and referential
+  integrity, React Flow mapping, unique IDs and facing handles.
+- **Reusable contract harness:** `runRepositoryContractTests(environment)` in
+  `src/tests/contracts/repository-contract.ts`, documented in
+  `docs/FE-03A_REPOSITORY_CONTRACT_TESTS.md` for System 2's HTTP/PostgreSQL
+  implementation. IndexedDB-specific tests are separate.
+- **Quality:** cleared all 13 ESLint warnings; added `.github/workflows/ci.yml`
+  (Node 22, `npm ci`, lint, typecheck, test, build); replaced generated
+  `LayoutProps<"/">` so clean-checkout typecheck does not need `.next` types.
+  Clean typecheck was exercised with `.next` and `next-env.d.ts` removed.
+
+### Actual verification
+
+| Check | Result |
+| --- | --- |
+| `npm run lint` | exit 0, **0 warnings** |
+| `npm run typecheck` | exit 0 |
+| Clean-checkout typecheck (no `.next`/`next-env.d.ts`) | exit 0 |
+| `npm test` | exit 0 — **11 files / 50 tests** |
+| `npm run build` | exit 0 — all static routes |
+| Playground CDP | 14 nodes / 13 edges; node/edge selection, inspector, drag, pan, zoom, fit, minimap, keyboard, zero console errors |
+| Demo controls CDP | A 14/13 → B 0/0 → A 14/13; simulated failure shows typed message; Retry restores 14/13; reset confirms and restores 14/13 |
+
+### Outstanding
+
+- Local PostgreSQL compatibility remains blocked/unverified and is assigned to
+  System 2 before BE-01.
+- Playwright is installed but the committed browser suite remains a later
+  milestone task; this run used CDP.
+- Demo mode is not production security; real auth/RLS/network adjustments are
+  still expected during backend integration.
+
+### Next task
+
+Stop after FE-03A-R1. Owner approves/synchronizes the baseline; System 2 then
+starts BE-01 from this commit, while System 1 may proceed to FE-03B only on
+owner approval.
 
 ---
 
@@ -653,4 +724,13 @@ Recommendation: M01 first if real data is the priority; otherwise run a Phase 03
 canvas spike with fixture nodes to validate the interaction model, keeping every
 new surface on the tokens defined here. Do not begin either without an owner
 decision.
+
+
+### DEV-ENV-001 � Restore missing Next.js command (2026-12-13)
+
+- Symptom: next dependency existed but node_modules/.bin/next.cmd was missing.
+- Action: npm.cmd install restored local dependency executables; no tracked package files changed.
+- Verification: next.cmd --version reported 16.5.1; npm.cmd run dev reported Ready and served on http://localhost:3000.
+- Outstanding: npm reported ESLint peer warnings, a locked SWC cleanup file, and 3 audit findings (1 moderate, 2 critical). Dependency remediation is a separate task.
+- Next: continue local development; review dependency audit findings separately.
 

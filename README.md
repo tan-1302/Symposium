@@ -33,8 +33,10 @@ npm run dev        # http://localhost:3000 → redirects to /playground
 | `npm run typecheck` | `tsc --noEmit` (TypeScript strict mode)        |
 | `npm test`          | Vitest unit suite (domain, adapter, dataset)   |
 
-All gates (`lint`, `typecheck`, `test`, `build` and a browser interaction run)
-are executed for each milestone; results are recorded in the development log.
+CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, tests and the
+production build on Node.js 22. All gates (`lint`, `typecheck`, `test`, `build`
+and a browser interaction run) are executed for each milestone; results are
+recorded in the development log.
 
 ## Structure
 

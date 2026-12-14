@@ -45,7 +45,24 @@ interaction flows.
 7. Shared contract changes require coordinated review and a migration/fixture
    conversion; no model may change them silently.
 
-## Consequences
+## Two-system coordination (FE-03A-R1 clarification)
+
+1. **System 1** owns the frontend: it completes FE-03A, resolves the R1
+   corrections and continues FE-03B onward. It works on `frontend-dev` and does
+   not modify backend-owned migrations or credentials.
+2. **System 2** owns the backend: it completes BE-00 and begins **BE-01 only
+   after the shared FE-03A baseline is approved and synchronized**. No parallel
+   schema implementation starts from an unapproved contract.
+3. After that synchronization, frontend and backend may develop in parallel
+   against the frozen C03/C04/C05 contracts and the shared contract test
+   harness.
+4. Real production connectivity (hosted Supabase, real auth, Exa/Groq) remains
+   deferred until the appropriate integration milestone; mock mode is never a
+   production fallback.
+5. The local PostgreSQL compatibility spike remains an **unverified gate
+   assigned to System 2**; FE-03A did not execute it and does not claim SQL
+   compatibility.
+
 
 - FE-03A establishes the baseline System 2 must use for BE-01. It does not
   implement production persistence, authentication, RLS or providers.

@@ -1,6 +1,7 @@
 # FE-03A — Local PostgreSQL compatibility spike (blocked)
 
-**Status: blocked — no local PostgreSQL, Docker or Supabase CLI on this machine.**
+**Status: blocked — no local PostgreSQL, Docker or Supabase CLI on this machine.
+Assigned to System 2 before BE-01; FE-03A does not claim compatibility.**
 
 Verified with:
 

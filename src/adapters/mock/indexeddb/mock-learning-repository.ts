@@ -163,7 +163,6 @@ export class MockLearningRepository implements LearningRepository {
 
   async getLearning(
     ref: EntityRef,
-    _signal?: AbortSignal,
   ): Promise<Learning> {
     const db = await this.open();
     const entity = await this.entity(db, ref);
@@ -173,7 +172,6 @@ export class MockLearningRepository implements LearningRepository {
   async reveal(
     ref: EntityRef,
     revisionId: UUID,
-    _signal?: AbortSignal,
   ): Promise<Learning> {
     const db = await this.open();
     await this.entity(db, ref);
@@ -215,7 +213,6 @@ export class MockLearningRepository implements LearningRepository {
 
   async listRevisions(
     ref: EntityRef,
-    _signal?: AbortSignal,
   ): Promise<RevisionSummary[]> {
     const db = await this.open();
     await this.entity(db, ref);

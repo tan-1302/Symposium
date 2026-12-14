@@ -6,7 +6,7 @@ import {
   SymposiumError,
   type UUID,
 } from "@/domain/contracts";
-import { firstLineOfRichDoc } from "@/domain/content";
+import { firstLineOfRichDoc, parseRichDoc } from "@/domain/content";
 import {
   createConnectionInputSchema,
   createObservationInputSchema,
@@ -165,53 +165,87 @@ export class MockGraphRepository implements GraphRepository {
     abortIfNeeded(signal);
     const patch = parseContract(layoutPatchInputSchema, input, "layout patch");
     const db = await this.open();
-    const current = await this.getLayoutRecord(db, viewKey);
 
-    if (current.version !== patch.expectedVersion) {
-      throw new SymposiumError(
-        "conflict",
-        "The layout changed since it was loaded. Reload and try again.",
-      );
-    }
+    // Ensure this session's layout row exists before the atomic mutation.
+    await this.getLayoutRecord(db, viewKey);
 
-    const tx = db.transaction(["layouts", "layoutPositions"], "readwrite");
-    const positionStore = tx.objectStore("layoutPositions");
+    const tx = db.transaction(
+      ["layouts", "layoutPositions", "observations"],
+      "readwrite",
+    );
 
-    for (const position of patch.positions) {
-      const observation = await db.get("observations", position.observationId);
-      if (!observation || observation.workspaceId !== this.options.workspaceId) {
+    try {
+      const layoutStore = tx.objectStore("layouts");
+      const positionStore = tx.objectStore("layoutPositions");
+      const observationStore = tx.objectStore("observations");
+      const current = await layoutStore
+        .index("by-workspace-user-view")
+        .get([this.options.workspaceId, this.options.userId, viewKey]);
+
+      if (!current) {
+        throw new SymposiumError("not_found", "Layout was not found.");
+      }
+
+      // Version check and every write happen in the same read-write
+      // transaction, so concurrent updates serialize instead of overwriting.
+      if (current.version !== patch.expectedVersion) {
         throw new SymposiumError(
-          "validation",
-          "A layout position references an unknown observation.",
+          "conflict",
+          "The layout changed since it was loaded. Reload and try again.",
         );
       }
 
-      const record: LayoutPositionRecord = {
-        key: `${current.id}:${position.observationId}`,
-        workspaceId: this.options.workspaceId,
-        layoutId: current.id,
-        observationId: position.observationId,
-        x: position.x,
-        y: position.y,
-        pinned: position.pinned ?? false,
+      // Validate all referenced observations before writing any position.
+      for (const position of patch.positions) {
+        const observation = await observationStore.get(position.observationId);
+        if (
+          !observation ||
+          observation.workspaceId !== this.options.workspaceId ||
+          observation.status === "archived"
+        ) {
+          throw new SymposiumError(
+            "validation",
+            "A layout position references an unknown observation.",
+          );
+        }
+      }
+
+      for (const position of patch.positions) {
+        const record: LayoutPositionRecord = {
+          key: `${current.id}:${position.observationId}`,
+          workspaceId: this.options.workspaceId,
+          layoutId: current.id,
+          observationId: position.observationId,
+          x: position.x,
+          y: position.y,
+          pinned: position.pinned ?? false,
+        };
+        await positionStore.put(record);
+      }
+
+      const updated: LayoutRecord = {
+        ...current,
+        viewport: patch.viewport ?? current.viewport,
+        version: current.version + 1,
+        updatedAt: this.now(),
       };
-      await positionStore.put(record);
+      await layoutStore.put(updated);
+      await tx.done;
+    } catch (error) {
+      try {
+        tx.abort();
+      } catch {
+        // The transaction may already have completed or aborted.
+      }
+      try {
+        await tx.done;
+      } catch {
+        // Expected AbortError; the original failure is re-thrown below.
+      }
+      throw error;
     }
 
-    const updated: LayoutRecord = {
-      ...current,
-      viewport: patch.viewport ?? current.viewport,
-      version: current.version + 1,
-      updatedAt: this.now(),
-    };
-    await tx.objectStore("layouts").put(updated);
-    await tx.done;
-
-    const positions = await db.getAllFromIndex("layoutPositions", "by-layout", [
-      this.options.workspaceId,
-      updated.id,
-    ]);
-    return toLayoutDto(updated, positions);
+    return this.getLayout(viewKey, signal);
   }
 
   async getObservation(
@@ -256,9 +290,10 @@ export class MockGraphRepository implements GraphRepository {
         updatedAt: now,
       });
     } else {
-      const fallback = parsed.rawContext
-        ? firstLineOfRichDoc(parsed.rawContext)
-        : "";
+      const rawContext = parsed.rawContext
+        ? parseRichDoc(parsed.rawContext)
+        : null;
+      const fallback = rawContext ? firstLineOfRichDoc(rawContext) : "";
       const title = parsed.title ?? fallback;
       if (!title) {
         throw new SymposiumError(
@@ -278,7 +313,7 @@ export class MockGraphRepository implements GraphRepository {
         tags: normalizeTags(parsed.tags ?? []),
         status: "draft",
         activeRevisionId: null,
-        rawContext: parsed.rawContext ?? null,
+        rawContext: rawContext,
         createdAt: now,
         updatedAt: now,
       });
@@ -406,10 +441,16 @@ export class MockGraphRepository implements GraphRepository {
     db: IDBPDatabase<DemoDB>,
     viewKey: GraphViewKey,
   ): Promise<LayoutRecord> {
-    const existing = await db.getFromIndex("layouts", "by-workspace-view", [
+    const indexKey: [string, string, string] = [
       this.options.workspaceId,
+      this.options.userId,
       viewKey,
-    ]);
+    ];
+    const existing = await db.getFromIndex(
+      "layouts",
+      "by-workspace-user-view",
+      indexKey,
+    );
     if (existing) return existing;
 
     const layout: LayoutRecord = {
@@ -421,8 +462,20 @@ export class MockGraphRepository implements GraphRepository {
       version: 1,
       updatedAt: this.now(),
     };
-    await db.put("layouts", layout);
-    return layout;
+
+    try {
+      await db.add("layouts", layout);
+      return layout;
+    } catch (error) {
+      // A concurrent first read may have created the same user/view layout.
+      const raced = await db.getFromIndex(
+        "layouts",
+        "by-workspace-user-view",
+        indexKey,
+      );
+      if (raced) return raced;
+      throw error;
+    }
   }
 
   /**

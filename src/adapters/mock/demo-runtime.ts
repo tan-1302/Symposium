@@ -67,8 +67,8 @@ export class DemoRuntime implements IdentityPort {
     return this.initPromise;
   }
 
-  createKnowledgeService(): KnowledgeService {
-    const session = this.getSnapshot();
+  createKnowledgeService(sessionOverride?: DemoSession): KnowledgeService {
+    const session = sessionOverride ?? this.getSnapshot();
 
     const graph = new MockGraphRepository({
       database: this.database,

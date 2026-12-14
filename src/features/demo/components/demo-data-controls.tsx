@@ -22,15 +22,17 @@ export function DemoDataControls() {
 
   async function switchSession(sessionId: string) {
     if (sessionId === session.sessionId) return;
-    await runtime.switchDemoSession(sessionId);
-    clearSelection();
+    // Clear the previous scope before notifying the new session so the new
+    // query is created after the cache reset rather than being cancelled by it.
     queryClient.clear();
+    clearSelection();
+    await runtime.switchDemoSession(sessionId);
   }
 
   async function resetDemo() {
     await runtime.resetDemoData();
     clearSelection();
-    queryClient.clear();
+    await queryClient.invalidateQueries({ queryKey: ["graph"] });
     setConfirmingReset(false);
   }
 

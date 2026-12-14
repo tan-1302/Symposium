@@ -2,7 +2,7 @@ import type { IDBPDatabase } from "idb";
 
 import { observationSchema, connectionSchema } from "@/domain/graph";
 import { stage1Schema, stage2Schema } from "@/domain/research";
-import { richDocSchema } from "@/domain/content";
+import { parseRichDoc } from "@/domain/content";
 
 import { createDemoSeed, type DemoSeedData } from "@/adapters/mock/fixtures/demo-seed";
 import type {
@@ -14,7 +14,10 @@ import type {
 function entityWithoutStorageFields(
   record: ObservationRecord | ConnectionRecord,
 ) {
-  const { workspaceId: _workspaceId, createdBy: _createdBy, ...entity } = record;
+  const { workspaceId, createdBy, ...entity } = record;
+  // Storage-only fields are intentionally excluded from domain validation.
+  void workspaceId;
+  void createdBy;
   return entity;
 }
 
@@ -30,7 +33,7 @@ function validateSeed(seed: DemoSeedData): void {
     if (revision.stage2) stage2Schema.parse(revision.stage2);
   }
   for (const entry of seed.researchEntries) {
-    richDocSchema.parse(entry.content);
+    parseRichDoc(entry.content);
   }
 }
 

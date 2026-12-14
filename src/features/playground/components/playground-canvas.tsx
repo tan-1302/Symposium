@@ -198,7 +198,6 @@ function PlaygroundSurface({
       </ReactFlow>
 
       <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex w-[260px] flex-col items-stretch gap-2">
-        <DemoDataControls />
         <p
           aria-live="polite"
           aria-label="Graph counts"
@@ -216,36 +215,46 @@ function PlaygroundQueryView() {
   const query = usePlaygroundGraph();
   const session = useDemoSession();
 
-  if (query.isPending) return <CanvasStatus loading message="Loading the demo graph…" />;
-  if (query.isError) {
-    return (
+  let content: React.ReactNode;
+  if (query.isPending) {
+    content = <CanvasStatus loading message="Loading the demo graph…" />;
+  } else if (query.isError) {
+    content = (
       <CanvasStatus
         loading={false}
         message={toUserMessage(query.error)}
         onRetry={() => void query.refetch()}
       />
     );
+  } else {
+    const { snapshot, projection } = query.data;
+    const elements = toFlowElements(snapshot, projection);
+    content = (
+      <div className="relative h-full w-full">
+        <PlaygroundSurface
+          key={`${session.workspaceId}:${snapshot.layout.id}:${snapshot.layout.version}`}
+          nodes={elements.nodes}
+          edges={elements.edges}
+          nodeCount={projection.nodes.length}
+          edgeCount={projection.edges.length}
+        />
+        {projection.nodes.length === 0 ? (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <p className="glass rounded-full px-3 py-1.5 text-[12px] text-muted-foreground">
+              This demo workspace is empty.
+            </p>
+          </div>
+        ) : null}
+      </div>
+    );
   }
-
-  const { snapshot, projection } = query.data;
-  const elements = toFlowElements(snapshot, projection);
 
   return (
     <div className="relative h-full w-full">
-      <PlaygroundSurface
-        key={`${session.workspaceId}:${snapshot.layout.id}:${snapshot.layout.version}`}
-        nodes={elements.nodes}
-        edges={elements.edges}
-        nodeCount={projection.nodes.length}
-        edgeCount={projection.edges.length}
-      />
-      {projection.nodes.length === 0 ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <p className="glass rounded-full px-3 py-1.5 text-[12px] text-muted-foreground">
-            This demo workspace is empty.
-          </p>
-        </div>
-      ) : null}
+      {content}
+      <div className="pointer-events-none absolute top-3 left-3 z-20 w-[260px]">
+        <DemoDataControls />
+      </div>
     </div>
   );
 }
