@@ -16,6 +16,22 @@ remains blocked on this machine and must be scheduled before FE-12.
 
 ---
 
+## 2026-12-14 — CI SHA-256 checkout correction
+
+- **Finding:** both GitHub Actions runs for `ceee1b9` failed at
+  `actions/checkout@v4` with
+  `fatal: couldn't find remote ref ceee1b9…`. The repository uses Git SHA-256
+  object format, and checkout v4 initializes a SHA-1 repository and cannot fetch
+  the SHA-256 commit refs.
+- **Correction:** upgraded the workflow checkout action to
+  **`actions/checkout@v7.0.1`**, which includes upstream SHA-256 checkout fixes
+  (#2414/#2439). No application code, architecture or limits changed.
+- **Verification:** local lint/typecheck/test/build remain green; new CI runs
+  were triggered and monitored after pushing `frontend-dev` and `main`.
+
+---
+
+
 ## 2026-12-13 — FE-03A-R2 final validation patch
 
 - **Finding:** raw LaTeX and generic node-attribute payload both had a 4,000
