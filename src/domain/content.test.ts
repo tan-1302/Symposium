@@ -79,6 +79,142 @@ describe("content contracts", () => {
     ).toThrow(expect.objectContaining({ code: "validation" }));
   });
 
+  it("accepts supported marks and safe links", () => {
+    const doc = parseRichDoc({
+      schemaVersion: 1,
+      doc: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: "Symposium",
+                marks: [
+                  { type: "bold" },
+                  {
+                    type: "link",
+                    attrs: { href: "https://example.org/docs" },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(doc.doc.content?.[0]?.content?.[0]?.marks).toHaveLength(2);
+  });
+
+  it("rejects unsupported marks and unsafe URLs", () => {
+    expect(() =>
+      parseRichDoc({
+        schemaVersion: 1,
+        doc: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                { type: "text", text: "x", marks: [{ type: "color" }] },
+              ],
+            },
+          ],
+        },
+      }),
+    ).toThrow(expect.objectContaining({ code: "validation" }));
+
+    for (const href of [
+      "javascript:alert(1)",
+      "data:text/html;base64,PHNjcmlwdD4=",
+      "vbscript:msgbox(1)",
+    ]) {
+      expect(() =>
+        parseRichDoc({
+          schemaVersion: 1,
+          doc: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  {
+                    type: "text",
+                    text: "x",
+                    marks: [{ type: "link", attrs: { href } }],
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      ).toThrow(expect.objectContaining({ code: "validation" }));
+    }
+  });
+
+  it("rejects malformed nesting and unsupported extension attributes", () => {
+    expect(() =>
+      parseRichDoc({
+        schemaVersion: 1,
+        doc: {
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "paragraph" }] },
+          ],
+        },
+      }),
+    ).toThrow(expect.objectContaining({ code: "validation" }));
+
+    expect(() =>
+      parseRichDoc({
+        schemaVersion: 1,
+        doc: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              attrs: { onClick: "alert(1)" },
+              content: [{ type: "text", text: "x" }],
+            },
+          ],
+        },
+      }),
+    ).toThrow(expect.objectContaining({ code: "validation" }));
+  });
+
+  it("rejects oversized attributes and documents", () => {
+    expect(() =>
+      parseRichDoc({
+        schemaVersion: 1,
+        doc: {
+          type: "doc",
+          content: [
+            {
+              type: "image",
+              attrs: {
+                attachmentId: "10000000-0000-4000-8000-000000000001",
+                alt: "x".repeat(501),
+              },
+            },
+          ],
+        },
+      }),
+    ).toThrow(expect.objectContaining({ code: "validation" }));
+
+    const paragraphs = Array.from({ length: 2_100 }, () => ({
+      type: "paragraph",
+      content: [{ type: "text", text: "x" }],
+    }));
+
+    expect(() =>
+      parseRichDoc({
+        schemaVersion: 1,
+        doc: { type: "doc", content: paragraphs },
+      }),
+    ).toThrow(expect.objectContaining({ code: "validation" }));
+  });
+
   it("derives a personal title fallback from the document", () => {
     expect(richDocFromPlainText("A raw thought").doc.type).toBe("doc");
   });

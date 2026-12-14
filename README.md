@@ -71,6 +71,22 @@ docs/                            # dossier, master plan, guides, log, ADRs
 AGENTS.md                        # repository instructions for coding agents
 ```
 
+## Runtime composition
+
+- **demo** (default, development only): `DemoApplicationProvider` composes the
+  versioned IndexedDB adapter. `AppProviders` is the composition root; feature
+  hooks depend on the adapter-neutral `ApplicationRuntime`, never on
+  `DemoRuntime`/IndexedDB modules.
+- **api**: `NEXT_PUBLIC_SYMPOSIUM_DATA_MODE=api` requires
+  `NEXT_PUBLIC_SYMPOSIUM_API_BASE_URL` and composes HTTP-backed service ports
+  (future milestone). Missing URL is an error; there is no demo fallback.
+- `SYMPOSIUM_DEPLOYMENT=production` with demo mode fails closed. A
+  production-optimised `next build` is not a production deployment config.
+- Create operations require an idempotency key scoped by workspace, actor and
+  operation; research deletion requires `expectedVersion`. See
+  `docs/SYMPOSIUM_INTEGRATION_CONTRACT.md` C08.
+
+
 ## Design system
 
 - **Strictly monochromatic.** Every colour token has OKLCH chroma `0`; there are

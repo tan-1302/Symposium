@@ -33,6 +33,11 @@ Covered behaviour:
   observation leaves version and positions unchanged.
 - **Concurrent layout updates** on one expected version: exactly one success,
   one typed `conflict`, version incremented once.
+- **Idempotent creation**: replay same key/request returns original; conflicting
+  request is `conflict`; concurrent same-key calls create one resource; scope
+  isolation across workspace; personal research idempotency.
+- **Versioned deletion**: current version succeeds; stale is `conflict`; other
+  workspace is `not_found`; concurrent edit/delete serializes.
 - Locked Stage 2 contains no canary; explicit reveal returns it.
 - Personal RichDoc LaTeX round-trip, malformed/unsafe document rejection and
   **concurrent research updates**: one success, one conflict.

@@ -275,6 +275,254 @@ export const TIPTAP_NODE_TYPES = [
 
 export type TipTapNodeType = (typeof TIPTAP_NODE_TYPES)[number];
 
+export const TIPTAP_MARK_TYPES = [
+  "bold",
+  "italic",
+  "underline",
+  "strike",
+  "code",
+  "link",
+] as const;
+
+export type TipTapMarkType = (typeof TIPTAP_MARK_TYPES)[number];
+
+function isSafeDocumentUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (/^\s*(?:javascript|data|vbscript|file):/i.test(trimmed)) return false;
+
+  try {
+    const url = new URL(trimmed, "https://symposium.invalid");
+    return ["http:", "https:", "mailto:"].includes(url.protocol);
+  } catch {
+    return false;
+  }
+}
+
+const safeLinkHrefSchema = z
+  .string()
+  .max(LIMITS.linkHref, `Links must be at most ${LIMITS.linkHref} characters`)
+  .refine(isSafeDocumentUrl, "Unsafe or unsupported link protocol");
+
+const markAttrsSchemas: Partial<Record<TipTapMarkType, z.ZodTypeAny>> = {
+  link: z
+    .object({
+      href: safeLinkHrefSchema,
+      target: z.enum(["_blank", "_self"]).optional(),
+    })
+    .strict(),
+};
+
+const headingAttrsSchema = z
+  .object({
+    level: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  })
+  .strict();
+
+const orderedListAttrsSchema = z
+  .object({ start: z.number().int().min(1).max(100_000) })
+  .strict();
+
+const codeBlockAttrsSchema = z
+  .object({ language: z.string().max(40).nullable().optional() })
+  .strict();
+
+const tableCellAttrsSchema = z
+  .object({
+    colspan: z.number().int().min(1).max(20).optional(),
+    rowspan: z.number().int().min(1).max(20).optional(),
+  })
+  .strict();
+
+const imageAttrsSchema = z
+  .object({
+    attachmentId: uuidSchema,
+    alt: z.string().max(500),
+    width: z.number().int().min(1).max(5_000).optional(),
+    height: z.number().int().min(1).max(5_000).optional(),
+  })
+  .strict();
+
+const mathAttrsSchema = z.object({ latex: latexSchema }).strict();
+
+const entityReferenceAttrsSchema = z
+  .object({
+    entityRef: entityRefSchema,
+    label: z.string().min(1).max(LIMITS.title).optional(),
+  })
+  .strict();
+
+const nodeAttrsSchemas: Partial<Record<TipTapNodeType, z.ZodTypeAny>> = {
+  heading: headingAttrsSchema,
+  orderedList: orderedListAttrsSchema,
+  codeBlock: codeBlockAttrsSchema,
+  tableCell: tableCellAttrsSchema,
+  tableHeader: tableCellAttrsSchema,
+  image: imageAttrsSchema,
+  inlineMath: mathAttrsSchema,
+  blockMath: mathAttrsSchema,
+  entityReference: entityReferenceAttrsSchema,
+};
+
+const INLINE_NODE_TYPES = new Set<TipTapNodeType>([
+  "text",
+  "inlineMath",
+  "entityReference",
+  "hardBreak",
+]);
+
+const BLOCK_NODE_TYPES = new Set<TipTapNodeType>([
+  "paragraph",
+  "heading",
+  "bulletList",
+  "orderedList",
+  "blockquote",
+  "codeBlock",
+  "horizontalRule",
+  "table",
+  "image",
+  "blockMath",
+]);
+
+const allowedChildren: Record<
+  TipTapNodeType,
+  readonly TipTapNodeType[] | null
+> = {
+  doc: [...BLOCK_NODE_TYPES],
+  paragraph: [...INLINE_NODE_TYPES],
+  heading: [...INLINE_NODE_TYPES],
+  bulletList: ["listItem"],
+  orderedList: ["listItem"],
+  listItem: [...BLOCK_NODE_TYPES],
+  blockquote: [...BLOCK_NODE_TYPES],
+  codeBlock: ["text"],
+  horizontalRule: null,
+  hardBreak: null,
+  table: ["tableRow"],
+  tableRow: ["tableHeader", "tableCell"],
+  tableHeader: [...BLOCK_NODE_TYPES],
+  tableCell: [...BLOCK_NODE_TYPES],
+  image: null,
+  inlineMath: null,
+  blockMath: null,
+  entityReference: null,
+  text: null,
+};
+
+function validateTipTapStructure(
+  node: TipTapNode,
+  ctx: z.RefinementCtx,
+): void {
+  const attrs = node.attrs ?? {};
+  const attrsSchema = nodeAttrsSchemas[node.type];
+
+  if (attrsSchema) {
+    const result = attrsSchema.safeParse(attrs);
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        ctx.addIssue({
+          code: "custom",
+          message: issue.message,
+          path: ["attrs", ...issue.path],
+        });
+      }
+    }
+  } else if (Object.keys(attrs).length > 0) {
+    ctx.addIssue({
+      code: "custom",
+      message: `Node type '${node.type}' does not accept attributes.`,
+      path: ["attrs"],
+    });
+  }
+
+  if (JSON.stringify(attrs).length > LIMITS.nodeAttributePayload) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Node attributes exceed the size limit.",
+      path: ["attrs"],
+    });
+  }
+
+  if (node.marks && node.marks.length > 0) {
+    if (node.type !== "text") {
+      ctx.addIssue({
+        code: "custom",
+        message: "Marks are only supported on text nodes.",
+        path: ["marks"],
+      });
+    }
+    if (node.marks.length > 10) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Too many marks on a text node.",
+        path: ["marks"],
+      });
+    }
+  }
+
+  for (const [index, mark] of (node.marks ?? []).entries()) {
+    if (!(TIPTAP_MARK_TYPES as readonly string[]).includes(mark.type)) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Unsupported mark type '${mark.type}'.`,
+        path: ["marks", index, "type"],
+      });
+      continue;
+    }
+
+    const schema = markAttrsSchemas[mark.type as TipTapMarkType];
+    if (schema) {
+      const result = schema.safeParse(mark.attrs ?? {});
+      if (!result.success) {
+        for (const issue of result.error.issues) {
+          ctx.addIssue({
+            code: "custom",
+            message: issue.message,
+            path: ["marks", index, "attrs", ...issue.path],
+          });
+        }
+      }
+    } else if (Object.keys(mark.attrs ?? {}).length > 0) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Mark '${mark.type}' does not accept attributes.`,
+        path: ["marks", index, "attrs"],
+      });
+    }
+
+    if (JSON.stringify(mark.attrs ?? {}).length > LIMITS.markAttributePayload) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Mark attributes exceed the size limit.",
+        path: ["marks", index, "attrs"],
+      });
+    }
+  }
+
+  const allowed = allowedChildren[node.type];
+  for (const [index, child] of (node.content ?? []).entries()) {
+    if (!allowed || !allowed.includes(child.type)) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Node type '${child.type}' is not allowed inside '${node.type}'.`,
+        path: ["content", index, "type"],
+      });
+    }
+  }
+
+  if (
+    node.type !== "text" &&
+    typeof node.text === "string" &&
+    node.text.length > 0
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Only text nodes may contain text content.",
+      path: ["text"],
+    });
+  }
+}
+
 export interface TipTapMark {
   readonly type: string;
   readonly attrs?: Readonly<Record<string, unknown>>;
@@ -346,6 +594,8 @@ export const tipTapNodeSchema: z.ZodType<TipTapNode> = z.lazy(() =>
           });
         }
       }
+
+      validateTipTapStructure(node, ctx);
     }),
 );
 
@@ -393,6 +643,12 @@ function assertTipTapBounds(root: TipTapNode): void {
 
 export function parseRichDoc(value: unknown): RichDoc {
   const parsed = parseContract(richDocSchema, value, "personal document");
+  if (JSON.stringify(parsed).length > LIMITS.docSerialized) {
+    throw new SymposiumError(
+      "validation",
+      "Personal document exceeds the serialized size limit.",
+    );
+  }
   assertTipTapBounds(parsed.doc);
   return parsed;
 }

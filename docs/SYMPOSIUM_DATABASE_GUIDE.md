@@ -169,6 +169,62 @@ USING (private.is_workspace_member(workspace_id));
 ```
 
 Do not grant client raw revision SELECT or use service-role in browser. Do not expose a full private row through SECURITY DEFINER. Test anonymous, A, B, admin and worker roles; direct REST/RPC, tampered IDs, cross-tenant FKs, mutation privileges, log/key/reveal canaries. Migrations include GRANT/REVOKE + RLS, tests before release. Security is not guaranteed merely by using Supabase.
+## D13 — FE-03A-R2 hardening clarifications (2026-12-13)
+
+The physical architecture above is unchanged. BE-01 must implement:
+
+### Atomic idempotent creation
+
+- Add/extend `private.idempotency_records` with
+  `UNIQUE(workspace_id,user_id,operation,idempotency_key)`, canonical
+  `request_hash`, result family/id, workspace/actor scope and `created_at`.
+  Operation values: `create:observation`, `create:connection`,
+  `create:research` (future jobs/reveal follow C05).
+- Perform entity/join insert and idempotency registration in **one transaction**
+  under the target unique scope. A duplicate key with the same hash returns the
+  original committed result via an allowlisted DTO; different hash -> 409.
+  Concurrent inserts must not create duplicate entities; use unique violation
+  handling or serializable/row-lock transaction semantics.
+- Never store Stage 2 payloads or secrets in idempotency records. Retention: at
+  least 30 days, cleanup must not delete result entities.
+- RLS/tenant checks apply before returning any replayed result.
+
+### Versioned research deletion
+
+- `DELETE /research-entries/:id` requires `expectedVersion` (and optional
+  `Idempotency-Key`). Lock/read the row, verify workspace membership, compare
+  version, delete and commit in one transaction. Stale version -> 409; absent or
+  other workspace -> 404. Concurrent update/delete must serialize; no newer edit
+  may be silently discarded.
+
+### Personal-document validation
+
+- Enforce the C08 v1 TipTap profile server-side before JSONB write: node/mark
+  allowlists, explicit attrs, nesting, serialized size, depth, node/text limits,
+  attribute sizes, LaTeX length/safety and safe URL protocols. Do not execute
+  HTML or accept extension/event-handler attributes.
+- Preserve exact LaTeX strings. Reject unsupported legacy v1 documents as typed
+  `unsupported`; do not delete or silently migrate them. Any future migration
+  requires a versioned conversion with tests.
+
+### Runtime and deployment
+
+- `demo` mode is development-only unless explicitly allowed by owner; production
+  deployment with demo mode must fail closed. API mode must supply the HTTP base
+  URL and must not fall back to fixtures/IndexedDB.
+
+### Updated PostgreSQL spike checklist (System 2; still unverified)
+
+- Atomic create + idempotency registration; same-key replay; conflicting hash;
+  concurrent duplicate creation.
+- Versioned research delete with stale/unauthorized/concurrent edit cases.
+- JSONB document validation and exact LaTeX round-trip, including rejected
+  unsafe URLs/marks/attributes/oversized docs.
+- DB-to-domain mapping (C03), workspace isolation, RLS, multi-member relationship
+  constraints, Stage 2 server-side locked projection.
+- Record SQL, versions, environment and results. Do not mark compatibility
+  verified before execution.
+
 
 ## D10 — Migrations, frontend linkage and backend milestone sequence
 

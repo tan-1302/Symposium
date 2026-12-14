@@ -16,6 +16,85 @@ remains blocked on this machine and must be scheduled before FE-12.
 
 ---
 
+## 2026-12-13 — FE-03A-R2: contract hardening and integration readiness
+
+- **Task:** FE-03A-R2. **Branch:** `frontend-dev`; not pushed/merged.
+- **Review basis:** independent Codex review confirmed architecture, lint,
+  typecheck, 50 tests/build, atomic layout transactions, concurrency and scoped
+  queries; four contract gaps remained.
+
+### Codex finding resolutions
+
+1. **Idempotent creation — resolved.** Added `MutationOptions`/key/scope
+   contracts. Observation, Self-Observation, Connection, Self-String and personal
+   research creates now require a key; entity/join creation and the persistent
+   idempotency record commit in one IndexedDB transaction. Same key + equivalent
+   canonical request returns the original DTO; different request is typed
+   `conflict`; concurrent same-key calls create one record; failed validation
+   leaves no idempotency row; records survive reopen and are scoped by
+   workspace+actor+operation. Services generate one key per logical operation
+   when callers do not supply one.
+2. **Versioned research deletion — resolved.** `deleteEntry` now requires
+   `expectedVersion`; workspace ownership, version comparison and deletion share
+   one transaction. Stale -> `conflict`, other workspace -> `not_found`;
+   concurrent edit/delete cannot discard a newer edit.
+3. **Personal-document hardening — resolved.** Explicit v1 node/mark allowlists,
+   per-node/per-mark attrs, nesting rules, safe URL protocols (javascript/data/
+   vbscript/file rejected), attr/serialized-size/depth/node/text/LaTeX limits.
+   Validation runs in repository create/update and seed; exact LaTeX preserved.
+   Incompatible stored documents are surfaced as typed `unsupported` without
+   deletion or rewrite.
+4. **Adapter-neutral composition — resolved.** Added `ApplicationRuntime` /
+   `ApplicationProvider`; features use only mode, session, `KnowledgeServiceApi`,
+   aliases/init and optional capabilities. Demo construction is isolated in
+   `DemoApplicationProvider`; future HTTP construction can replace it. Runtime
+   config distinguishes demo/api, requires an API base URL in API mode and fails
+   closed for API/production+demo wiring.
+
+### Additional work
+
+- IndexedDB schema v3 adds the `idempotency` store and is additive/preserving;
+  v2 layout index migration remains.
+- Shared contract/Database Guide addenda C08/D13 document idempotency,
+  mutation options, versioned deletion, TipTap profile, runtime config and
+  System 2 responsibilities. ADR 0005 records the decisions. `.env.example`
+  documents demo/api configuration; `.gitignore` keeps real env files out.
+- Contract harness extended with idempotency, deletion, concurrency, workspace
+  isolation and document validation scenarios.
+- PostgreSQL spike remains an **unverified System 2 gate**; checklist updated
+  with idempotency, versioned deletion, JSONB/LaTeX, RLS, multi-member and Stage
+  2 projection.
+
+### Actual verification
+
+| Check | Result |
+| --- | --- |
+| `npm run lint` | exit 0, 0 warnings |
+| `npm run typecheck` | exit 0 |
+| `npm test` | exit 0 — **13 files / 66 tests** |
+| `npm run build` | exit 0 — all static routes |
+| Browser CDP — Playground | 14 nodes/13 edges; node/edge selection, inspector, drag, pan, zoom, fit, minimap, keyboard; no current console errors |
+| Browser CDP — demo | A 14/13 → B 0/0 → A 14/13; typed simulated failure; Retry and reset restore 14/13 |
+
+### Remaining limitations
+
+- Node drag positions remain in-session in the UI; the versioned layout patch
+  API is tested but drag-end autosave belongs to FE-03B.
+- PostgreSQL compatibility is still unverified; System 2 must execute the
+  updated spike before BE-01.
+- API-mode HTTP repositories are intentionally not implemented; API mode fails
+  closed until that composition is added.
+- Playwright suite remains a later browser-automation task; CDP verification was
+  executed.
+
+### Next task
+
+Stop after FE-03A-R2. Owner approves/synchronizes this baseline; System 2 starts
+BE-01 from this commit, System 1 may proceed to FE-03B only on owner approval.
+
+---
+
+
 ## 2026-12-13 — FE-03A-R1: architecture corrections
 
 - **Task:** FE-03A-R1. **Branch:** `frontend-dev`; no push/merge.

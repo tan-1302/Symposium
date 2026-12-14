@@ -131,6 +131,89 @@ All paths below relative to `/api/v1`. All application operations asynchronous, 
 | credentials.list/put/delete/test | GET /credentials; PUT/DELETE /credentials/:provider; POST /credentials/:provider/test | private user_credentials | FE-10 |
 | usage.get | GET /usage | safe aggregates | FE-10 |
 | account.export/delete | POST /account/export; POST /account/delete | authorized export + deletion job | FE-10 |
+## C08 — FE-03A-R2 contract hardening (2026-12-13)
+
+Owner-approved clarification of C03/C04/C05. Field names above are unchanged;
+the following adds required mutation semantics and tightens the v1 personal
+document profile. Changes are **breaking for method callers**, not for stored
+DTO field names.
+
+### Idempotent creation
+
+```ts
+type MutationOptions = { idempotencyKey: string; signal?: AbortSignal };
+type IdempotencyOperation = 'create:observation' | 'create:connection' | 'create:research';
+```
+
+- All create operations accept `MutationOptions`; `idempotencyKey` is required and
+  8–128 chars of `[A-Za-z0-9._:-]`.
+- Scope is `(authorized workspaceId, authenticated userId, operation, key)`.
+- Same key + equivalent canonical request returns the original committed DTO and
+  identifier. Same key + different request returns typed `conflict` (409).
+- Creation and idempotency registration are one transaction. Failed validation
+  or persistence leaves neither an entity nor an idempotency record.
+- Concurrent same-key requests must not create duplicates; exactly one logical
+  resource exists and other callers receive that resource.
+- Records survive reloads and are never exposed across workspace/user scope.
+- Application services generate one key per logical operation when the caller
+  does not supply one; retries must reuse that key.
+- Retention: implementation-defined; recommend at least 30 days for creates and
+  not shorter than the entity's retry window. Removal must not remove entities.
+
+### Versioned personal-research deletion
+
+```ts
+type VersionedDeleteOptions = { expectedVersion: number; idempotencyKey?: string; signal?: AbortSignal };
+research.deleteEntry(id, VersionedDeleteOptions)
+```
+
+- Ownership lookup, expected-version check and delete occur in one transaction.
+- Stale version -> typed `conflict`; absent/other-workspace -> `not_found`.
+- Concurrent edit and delete serialize; exactly one may succeed at one version.
+- No partial deletion or silent loss of a newer edit.
+
+### Personal-document profile v1 (TipTap-compatible)
+
+- Allowed nodes: `doc`, `paragraph`, `text`, `heading`, `bulletList`,
+  `orderedList`, `listItem`, `blockquote`, `codeBlock`, `horizontalRule`,
+  `hardBreak`, `table`, `tableRow`, `tableHeader`, `tableCell`, `image`,
+  `inlineMath`, `blockMath`, `entityReference`.
+- Allowed marks: `bold`, `italic`, `underline`, `strike`, `code`, `link`.
+  Only text nodes may carry marks. `link` requires `attrs.href` with
+  `http:`, `https:` or `mailto:`; `javascript:`, `data:`, `vbscript:` and
+  `file:` are rejected.
+- Explicit attrs: heading level 1–4; ordered-list start 1–100000; code-block
+  language ≤40 chars; table cell/header colspan/rowspan 1–20; image attachment
+  UUID + alt ≤500 + bounded width/height; math latex; entity reference.
+  All other node/mark attrs are rejected (no extension/event-handler attrs).
+- Nesting: doc contains block nodes; paragraphs/headings contain inline nodes;
+  lists contain list items; code blocks contain text; tables contain rows;
+  rows contain cells; cells/list items/blockquotes contain block nodes.
+- Limits: serialized doc 512,000 chars, depth 64, nodes 2,000, total text
+  512,000, node attr payload 4,000, mark attr payload 1,000, LaTeX 4,000.
+- LaTeX is stored as original source and round-trips exactly. Rendered KaTeX
+  HTML is never canonical. Unsupported legacy v1 documents are reported as
+  typed `unsupported`; they are not silently deleted or rewritten.
+- Server must implement equivalent validation before JSONB persistence.
+
+### Runtime adapter configuration
+
+- `NEXT_PUBLIC_SYMPOSIUM_DATA_MODE` = `demo` (default) or `api`.
+- API mode requires `NEXT_PUBLIC_SYMPOSIUM_API_BASE_URL`; missing URL is a hard
+  configuration error, never a demo fallback.
+- `SYMPOSIUM_DEPLOYMENT=production` with demo mode is rejected at startup.
+- Features consume an adapter-neutral `ApplicationRuntime` (session, knowledge
+  service, optional demo capabilities). API composition later supplies HTTP
+  ports without importing `DemoRuntime`, IndexedDB or fixture modules.
+
+### System 2 responsibilities
+
+Add unique `(workspace_id,user_id,operation,idempotency_key)` scope with request
+hash and result reference; perform create + registration in one transaction;
+return 409 on key/hash mismatch; apply 30-day-plus retention; use versioned
+deletes; enforce this document profile server-side; run the updated PostgreSQL
+spike before BE-01.
+
 | admin.jobs/usage/audit/health | GET /admin/jobs, /admin/usage, /admin/audit, /admin/health | safe admin projections | FE-11 |
 | admin.sponsors/settings | PATCH /admin/sponsors/:userId; GET/PATCH /admin/settings | sponsor_grants, admin_settings, audit | FE-11 |
 

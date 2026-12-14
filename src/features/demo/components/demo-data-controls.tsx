@@ -5,39 +5,51 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useDemoRuntime, useDemoSession } from "@/features/demo/app-providers";
+import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import { useGraphSelectionStore } from "@/features/playground/state/graph-selection-store";
 
 /**
- * Development-only demo controls. Switching identities or resetting data
- * clears the query cache and transient selection; nothing here is security.
+ * Demo-only controls. Application features do not import the demo runtime:
+ * capabilities are optional on the adapter-neutral runtime context.
  */
 export function DemoDataControls() {
-  const runtime = useDemoRuntime();
-  const session = useDemoSession();
+  const runtime = useApplicationRuntime();
+  const session = runtime.session;
+  const demo = runtime.capabilities.demo;
   const queryClient = useQueryClient();
   const clearSelection = useGraphSelectionStore((state) => state.clearSelection);
   const [confirmingReset, setConfirmingReset] = React.useState(false);
-  const sessions = runtime.getDemoSessionOptions();
+
+  if (!demo) return null;
+
+  const demoCapabilities = demo;
+  const sessions = demoCapabilities.sessions;
 
   async function switchSession(sessionId: string) {
-    if (sessionId === session.sessionId) return;
+    if (
+      sessionId ===
+      demoCapabilities.sessions.find(
+        (item) => item.userId === session.userId,
+      )?.sessionId
+    ) {
+      return;
+    }
     // Clear the previous scope before notifying the new session so the new
     // query is created after the cache reset rather than being cancelled by it.
     queryClient.clear();
     clearSelection();
-    await runtime.switchDemoSession(sessionId);
+    await demoCapabilities.switchSession(sessionId);
   }
 
   async function resetDemo() {
-    await runtime.resetDemoData();
+    await demoCapabilities.resetDemoData();
     clearSelection();
     await queryClient.invalidateQueries({ queryKey: ["graph"] });
     setConfirmingReset(false);
   }
 
   function simulateFailure() {
-    runtime.failNextRead();
+    demoCapabilities.simulateReadFailure();
     queryClient.invalidateQueries({ queryKey: ["graph"] });
   }
 
@@ -58,10 +70,10 @@ export function DemoDataControls() {
           {sessions.map((option) => (
             <Button
               key={option.sessionId}
-              variant={option.sessionId === session.sessionId ? "secondary" : "ghost"}
+              variant={option.userId === session.userId ? "secondary" : "ghost"}
               size="sm"
               className="justify-between"
-              aria-pressed={option.sessionId === session.sessionId}
+              aria-pressed={option.userId === session.userId}
               onClick={() => switchSession(option.sessionId)}
             >
               <span>{option.displayName}</span>

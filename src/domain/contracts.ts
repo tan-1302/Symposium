@@ -33,6 +33,94 @@ export const versionSchema = z.number().int().positive();
 export type Version = z.infer<typeof versionSchema>;
 
 /* ---------------------------------------------------------------------------
+   Mutation options and idempotency (C05)
+   ------------------------------------------------------------------------- */
+
+export const idempotencyKeySchema = z
+  .string()
+  .min(8, "Idempotency keys must be at least 8 characters")
+  .max(128, "Idempotency keys must be at most 128 characters")
+  .regex(
+    /^[A-Za-z0-9._:-]+$/,
+    "Idempotency keys may contain letters, digits, dot, underscore, colon or hyphen",
+  );
+
+export type IdempotencyKey = z.infer<typeof idempotencyKeySchema>;
+
+export const idempotencyOperations = [
+  "create:observation",
+  "create:connection",
+  "create:research",
+] as const;
+
+export type IdempotencyOperation = (typeof idempotencyOperations)[number];
+
+export const mutationOptionsSchema = z
+  .object({ idempotencyKey: idempotencyKeySchema })
+  .strict();
+
+/** Application-level options for retry-safe creates. `signal` is not stored. */
+export interface MutationOptions {
+  readonly idempotencyKey: string;
+  readonly signal?: AbortSignal;
+}
+
+export const versionedDeleteInputSchema = z
+  .object({
+    expectedVersion: versionSchema,
+    idempotencyKey: idempotencyKeySchema.optional(),
+  })
+  .strict();
+
+export type VersionedDeleteInput = z.infer<
+  typeof versionedDeleteInputSchema
+>;
+
+export interface VersionedDeleteOptions extends VersionedDeleteInput {
+  readonly signal?: AbortSignal;
+}
+
+export interface IdempotencyRecord {
+  /** `${workspaceId}:${userId}:${operation}:${key}` — the IndexedDB key. */
+  readonly scopeKey: string;
+  readonly workspaceId: UUID;
+  readonly userId: UUID;
+  readonly operation: IdempotencyOperation;
+  readonly key: string;
+  readonly requestHash: string;
+  readonly resultId: UUID;
+  readonly createdAt: ISODate;
+}
+
+export function idempotencyScopeKey(
+  workspaceId: string,
+  userId: string,
+  operation: IdempotencyOperation,
+  key: string,
+): string {
+  return `${workspaceId}:${userId}:${operation}:${key}`;
+}
+
+/**
+ * Deterministic JSON for request fingerprints: object keys sorted, array order
+ * preserved, undefined omitted. Same request semantics -> same hash input.
+ */
+export function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value) ?? "null";
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
+  }
+  const record = value as Record<string, unknown>;
+  const entries = Object.keys(record)
+    .filter((key) => record[key] !== undefined)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`);
+  return `{${entries.join(",")}}`;
+}
+
+/* ---------------------------------------------------------------------------
    Shared field constraints
    ------------------------------------------------------------------------- */
 
@@ -49,6 +137,10 @@ export const LIMITS = {
   blocks: 200,
   docNodes: 2_000,
   docDepth: 64,
+  docSerialized: 512_000,
+  nodeAttributePayload: 4_000,
+  markAttributePayload: 1_000,
+  linkHref: 2_000,
   members: 12,
   cursor: 256,
   pageSizeDefault: 50,

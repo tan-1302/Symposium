@@ -7,7 +7,8 @@
 - `docs/SYMPOSIUM_MASTER_PLAN.md`: implementation specification, relevant sections only.
 - `docs/PRODUCT_DOSSIER.html`: product vision.
 - `docs/DEVELOPMENT_LOG.md`: latest milestone status, test results, open issues.
-- `docs/adr/`: accepted decisions. ADR 0004 supersedes ADR 0003's sequence only.
+- `docs/adr/`: accepted decisions. ADR 0004 supersedes ADR 0003's sequence only;
+  ADR 0005 records R2 mutation/runtime contracts.
 
 ## Product invariants
 - Formal Observation and Self-Observation are node kinds; structured Connection and Self-String are relationship kinds. Each owns a workspace/page and ID.

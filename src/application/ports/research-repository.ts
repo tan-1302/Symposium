@@ -1,4 +1,9 @@
-import type { EntityRef, UUID } from "@/domain/contracts";
+import type {
+  EntityRef,
+  MutationOptions,
+  UUID,
+  VersionedDeleteOptions,
+} from "@/domain/contracts";
 import type {
   CreateResearchEntryInput,
   ResearchEntry,
@@ -12,12 +17,12 @@ export interface ResearchRepository {
   ): Promise<ResearchEntry[]>;
   createEntry(
     input: CreateResearchEntryInput,
-    signal?: AbortSignal,
+    options: MutationOptions,
   ): Promise<ResearchEntry>;
   updateEntry(
     id: UUID,
     input: UpdateResearchEntryInput,
     signal?: AbortSignal,
   ): Promise<ResearchEntry>;
-  deleteEntry(id: UUID, signal?: AbortSignal): Promise<void>;
+  deleteEntry(id: UUID, options: VersionedDeleteOptions): Promise<void>;
 }

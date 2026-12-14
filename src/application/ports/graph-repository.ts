@@ -3,7 +3,7 @@
  * IndexedDB or HTTP. The mock adapter and the future API adapter must satisfy
  * the same behavioural contract suite.
  */
-import type { UUID } from "@/domain/contracts";
+import type { MutationOptions, UUID } from "@/domain/contracts";
 import type {
   Connection,
   CreateConnectionInput,
@@ -37,10 +37,10 @@ export interface GraphRepository {
   ): Promise<GraphLayout>;
   createObservation(
     input: CreateObservationInput,
-    signal?: AbortSignal,
+    options: MutationOptions,
   ): Promise<Observation>;
   createConnection(
     input: CreateConnectionInput,
-    signal?: AbortSignal,
+    options: MutationOptions,
   ): Promise<Connection>;
 }

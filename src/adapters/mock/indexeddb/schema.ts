@@ -7,7 +7,12 @@
  */
 import type { DBSchema, IDBPDatabase } from "idb";
 
-import type { EntityRef, ISODate, UUID } from "@/domain/contracts";
+import type {
+  EntityRef,
+  IdempotencyRecord,
+  ISODate,
+  UUID,
+} from "@/domain/contracts";
 import type { RichDoc } from "@/domain/content";
 import type {
   Connection,
@@ -18,8 +23,8 @@ import type {
 import type { ResearchEntry, Stage1, Stage2 } from "@/domain/research";
 
 export const DEFAULT_DEMO_DB_NAME = "symposium-demo";
-/** v2 adds per-user layout uniqueness while preserving existing records. */
-export const DEMO_DB_VERSION = 2;
+/** v3 adds persistent idempotency records; layout user/view index arrived in v2. */
+export const DEMO_DB_VERSION = 3;
 export const DEMO_FIXTURE_VERSION = 1;
 
 export type ObservationRecord = Observation & {
@@ -217,6 +222,14 @@ export interface DemoDB extends DBSchema {
       "by-workspace-updated": [string, string];
     };
   };
+  idempotency: {
+    key: string;
+    value: IdempotencyRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-created": string;
+    };
+  };
 }
 
 export function createIndexesV1(db: IDBPDatabase<DemoDB>): void {
@@ -288,6 +301,12 @@ export function createIndexesV1(db: IDBPDatabase<DemoDB>): void {
     "entityId",
   ]);
   research.createIndex("by-workspace-updated", ["workspaceId", "updatedAt"]);
+
+  const idempotency = db.createObjectStore("idempotency", {
+    keyPath: "scopeKey",
+  });
+  idempotency.createIndex("by-workspace", "workspaceId");
+  idempotency.createIndex("by-created", "createdAt");
 }
 
 /**
@@ -331,5 +350,15 @@ export function migrateDemoDatabase(
         { unique: true },
       );
     }
+  }
+
+  // v3: persistent idempotency records. Existing entity/research/layout data
+  // is untouched; only a new store is added.
+  if (!db.objectStoreNames.contains("idempotency")) {
+    const idempotency = db.createObjectStore("idempotency", {
+      keyPath: "scopeKey",
+    });
+    idempotency.createIndex("by-workspace", "workspaceId");
+    idempotency.createIndex("by-created", "createdAt");
   }
 }

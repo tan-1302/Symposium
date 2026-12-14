@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { openDB } from "idb";
 
 import { demoIds } from "@/adapters/mock/fixtures/demo-ids";
+import { idempotencyScopeKey } from "@/domain/contracts";
 import { DemoDatabase } from "@/adapters/mock/indexeddb/demo-database";
 import { initializeDemoData } from "@/adapters/mock/indexeddb/seed";
 import { MockGraphRepository } from "@/adapters/mock/indexeddb/mock-graph-repository";
@@ -87,7 +88,80 @@ describe("IndexedDB implementation specifics", () => {
     await database.delete();
   });
 
+  it("persists idempotency records and never records failed writes", async () => {
+    const name = `symposium-idempotency-${crypto.randomUUID()}`;
+    const database = new DemoDatabase(name);
+    databases.push(database);
+    await initializeDemoData(await database.open());
+
+    const repository = new MockGraphRepository({
+      database,
+      workspaceId: demoIds.workspaceA,
+      userId: demoIds.userA,
+    });
+    const key = crypto.randomUUID();
+    const input = {
+      kind: "observation" as const,
+      title: "Idempotency survives reload",
+    };
+    const created = await repository.createObservation(input, {
+      idempotencyKey: key,
+    });
+
+    const failedKey = crypto.randomUUID();
+    await expect(
+      repository.createConnection(
+        {
+          kind: "connection",
+          title: "Invalid members",
+          memberIds: [
+            demoIds.observations.light,
+            "99999999-9999-4999-8999-999999999999",
+          ],
+        },
+        { idempotencyKey: failedKey },
+      ),
+    ).rejects.toMatchObject({ code: "validation" });
+
+    const raw = await database.open();
+    expect(
+      await raw.get(
+        "idempotency",
+        idempotencyScopeKey(
+          demoIds.workspaceA,
+          demoIds.userA,
+          "create:observation",
+          key,
+        ),
+      ),
+    ).toMatchObject({ resultId: created.id });
+    expect(
+      await raw.get(
+        "idempotency",
+        idempotencyScopeKey(
+          demoIds.workspaceA,
+          demoIds.userA,
+          "create:connection",
+          failedKey,
+        ),
+      ),
+    ).toBeUndefined();
+
+    await database.close();
+
+    const reopened = new DemoDatabase(name);
+    databases.push(reopened);
+    const replay = await new MockGraphRepository({
+      database: reopened,
+      workspaceId: demoIds.workspaceA,
+      userId: demoIds.userA,
+    }).createObservation(input, { idempotencyKey: key });
+    expect(replay.id).toBe(created.id);
+    await reopened.close();
+  });
+
   it("persists user-created data across a database reopen without reseeding", async () => {
+
     const name = `symposium-persist-${crypto.randomUUID()}`;
     const first = new DemoDatabase(name);
     databases.push(first);
@@ -98,10 +172,13 @@ describe("IndexedDB implementation specifics", () => {
       workspaceId: demoIds.workspaceA,
       userId: demoIds.userA,
     });
-    const created = await repository.createObservation({
-      kind: "self-observation",
-      rawContext: richDocFromPlainText("Persisted personal note"),
-    });
+    const created = await repository.createObservation(
+      {
+        kind: "self-observation",
+        rawContext: richDocFromPlainText("Persisted personal note"),
+      },
+      { idempotencyKey: crypto.randomUUID() },
+    );
 
     await first.close();
 

@@ -1,9 +1,14 @@
 import type { IDBPDatabase } from "idb";
 
 import {
+  idempotencyScopeKey,
+  mutationOptionsSchema,
   normalizeTags,
   parseContract,
   SymposiumError,
+  type IdempotencyOperation,
+  type IdempotencyRecord,
+  type MutationOptions,
   type UUID,
 } from "@/domain/contracts";
 import { firstLineOfRichDoc, parseRichDoc } from "@/domain/content";
@@ -44,6 +49,7 @@ import type {
   LayoutRecord,
   ObservationRecord,
 } from "@/adapters/mock/indexeddb/schema";
+import { hashMutationRequest } from "@/adapters/mock/indexeddb/idempotency";
 
 export interface MockGraphRepositoryOptions {
   readonly database: DemoDatabase;
@@ -263,70 +269,137 @@ export class MockGraphRepository implements GraphRepository {
 
   async createObservation(
     input: CreateObservationInput,
-    signal?: AbortSignal,
+    options: MutationOptions,
   ): Promise<Observation> {
-    abortIfNeeded(signal);
+    abortIfNeeded(options.signal);
     const parsed = parseContract(
       createObservationInputSchema,
       input,
       "observation",
     );
-    const now = this.now();
+    const parsedOptions = parseContract(
+      mutationOptionsSchema,
+      { idempotencyKey: options.idempotencyKey },
+      "idempotency options",
+    );
 
-    let entity: Observation;
-    if (parsed.kind === "observation") {
-      entity = observationSchema.parse({
-        id: this.createId(),
-        version: 1,
-        kind: "observation",
-        origin: "manual",
-        title: parsed.title,
-        safeSummary: parsed.safeSummary ?? "",
-        dimension: parsed.dimension ?? null,
-        tags: normalizeTags(parsed.tags ?? []),
-        status: "draft",
-        activeRevisionId: null,
-        createdAt: now,
-        updatedAt: now,
-      });
-    } else {
-      const rawContext = parsed.rawContext
+    const rawContext =
+      parsed.kind === "self-observation" && parsed.rawContext
         ? parseRichDoc(parsed.rawContext)
         : null;
-      const fallback = rawContext ? firstLineOfRichDoc(rawContext) : "";
-      const title = parsed.title ?? fallback;
-      if (!title) {
-        throw new SymposiumError(
-          "validation",
-          "A Self-Observation requires a title or non-empty raw context.",
-        );
+    const fallback = rawContext ? firstLineOfRichDoc(rawContext) : "";
+    const title = parsed.title ?? fallback;
+    if (!title) {
+      throw new SymposiumError(
+        "validation",
+        "A Self-Observation requires a title or non-empty raw context.",
+      );
+    }
+
+    const values =
+      parsed.kind === "observation"
+        ? {
+            kind: "observation" as const,
+            origin: "manual" as const,
+            title: parsed.title,
+            safeSummary: parsed.safeSummary ?? "",
+            dimension: parsed.dimension ?? null,
+            tags: normalizeTags(parsed.tags ?? []),
+          }
+        : {
+            kind: "self-observation" as const,
+            origin: "self_observation" as const,
+            title,
+            safeSummary: parsed.safeSummary ?? "",
+            dimension: parsed.dimension ?? null,
+            tags: normalizeTags(parsed.tags ?? []),
+            rawContext,
+          };
+
+    const requestHash = await hashMutationRequest(values);
+    const db = await this.open();
+    const operation: IdempotencyOperation = "create:observation";
+    const scopeKey = idempotencyScopeKey(
+      this.options.workspaceId,
+      this.options.userId,
+      operation,
+      parsedOptions.idempotencyKey,
+    );
+
+    const tx = db.transaction(
+      ["observations", "idempotency"],
+      "readwrite",
+    );
+
+    try {
+      const observationStore = tx.objectStore("observations");
+      const idempotencyStore = tx.objectStore("idempotency");
+      const existing = await idempotencyStore.get(scopeKey);
+
+      if (existing) {
+        if (existing.requestHash !== requestHash) {
+          throw new SymposiumError(
+            "conflict",
+            "The idempotency key was already used for a different request.",
+          );
+        }
+        const original = await observationStore.get(existing.resultId);
+        if (
+          !original ||
+          original.workspaceId !== this.options.workspaceId
+        ) {
+          throw new SymposiumError(
+            "internal",
+            "The idempotency result could not be loaded.",
+          );
+        }
+        await tx.done;
+        return toObservationEntity(original);
       }
 
-      entity = observationSchema.parse({
+      const now = this.now();
+      const entity = observationSchema.parse({
+        ...values,
         id: this.createId(),
         version: 1,
-        kind: "self-observation",
-        origin: "self_observation",
-        title,
-        safeSummary: parsed.safeSummary ?? "",
-        dimension: parsed.dimension ?? null,
-        tags: normalizeTags(parsed.tags ?? []),
         status: "draft",
         activeRevisionId: null,
-        rawContext: rawContext,
         createdAt: now,
         updatedAt: now,
       });
-    }
+      const record = {
+        ...entity,
+        workspaceId: this.options.workspaceId,
+        createdBy: this.options.userId,
+      } as ObservationRecord;
 
-    const record = {
-      ...entity,
-      workspaceId: this.options.workspaceId,
-      createdBy: this.options.userId,
-    } as ObservationRecord;
-    const db = await this.open();
-    await db.put("observations", record);
-    return entity;
+      await observationStore.put(record);
+      const idempotencyRecord: IdempotencyRecord = {
+        scopeKey,
+        workspaceId: this.options.workspaceId,
+        userId: this.options.userId,
+        operation,
+        key: parsedOptions.idempotencyKey,
+        requestHash,
+        resultId: entity.id,
+        createdAt: now,
+      };
+      await idempotencyStore.put(idempotencyRecord);
+      await tx.done;
+      return entity;
+    } catch (error) {
+      try {
+        tx.abort();
+      } catch {
+        // Already completed or aborted.
+      }
+      try {
+        await tx.done;
+      } catch {
+        // Expected AbortError.
+      }
+      throw error;
+    }
   }
 
   async getConnection(
@@ -345,16 +418,19 @@ export class MockGraphRepository implements GraphRepository {
 
   async createConnection(
     input: CreateConnectionInput,
-    signal?: AbortSignal,
+    options: MutationOptions,
   ): Promise<Connection> {
-    abortIfNeeded(signal);
+    abortIfNeeded(options.signal);
     const parsed = parseContract(
       createConnectionInputSchema,
       input,
       "relationship",
     );
-    const now = this.now();
-    const db = await this.open();
+    const parsedOptions = parseContract(
+      mutationOptionsSchema,
+      { idempotencyKey: options.idempotencyKey },
+      "idempotency options",
+    );
 
     if (parsed.kind === "connection" && !parsed.title) {
       throw new SymposiumError(
@@ -363,78 +439,134 @@ export class MockGraphRepository implements GraphRepository {
       );
     }
 
-    const tx = db.transaction(
-      ["observations", "connections", "connectionMembers"],
-      "readwrite",
-    );
-
-    for (const memberId of parsed.memberIds) {
-      const observation = await tx.objectStore("observations").get(memberId);
-      if (
-        !observation ||
-        observation.workspaceId !== this.options.workspaceId ||
-        observation.status === "archived"
-      ) {
-        throw new SymposiumError(
-          "validation",
-          "A relationship member was not found in this workspace.",
-        );
-      }
-    }
-
-    const entity: Connection =
+    const values =
       parsed.kind === "connection"
-        ? connectionSchema.parse({
-            id: this.createId(),
-            version: 1,
-            kind: "connection",
+        ? {
+            kind: "connection" as const,
             title: parsed.title,
             safeSummary: parsed.safeSummary ?? "",
             memberIds: parsed.memberIds,
-            status: "draft",
-            activeRevisionId: null,
-            createdAt: now,
-            updatedAt: now,
-          })
-        : connectionSchema.parse({
-            id: this.createId(),
-            version: 1,
-            kind: "self-string",
+          }
+        : {
+            kind: "self-string" as const,
             title: parsed.title ?? null,
             safeSummary: parsed.safeSummary ?? "",
             rationale: parsed.rationale,
             style: parsed.style ?? {
-              tone: "normal",
+              tone: "normal" as const,
               weight: 1,
-              dash: "dashed",
+              dash: "dashed" as const,
             },
             memberIds: parsed.memberIds,
-            status: "draft",
-            activeRevisionId: null,
-            createdAt: now,
-            updatedAt: now,
-          });
+          };
 
-    const record = {
-      ...entity,
-      workspaceId: this.options.workspaceId,
-      createdBy: this.options.userId,
-    } as ConnectionRecord;
-    await tx.objectStore("connections").put(record);
+    const requestHash = await hashMutationRequest(values);
+    const db = await this.open();
+    const operation: IdempotencyOperation = "create:connection";
+    const scopeKey = idempotencyScopeKey(
+      this.options.workspaceId,
+      this.options.userId,
+      operation,
+      parsedOptions.idempotencyKey,
+    );
 
-    for (const [ordinal, observationId] of entity.memberIds.entries()) {
-      const member: ConnectionMemberRecord = {
-        key: `${entity.id}:${observationId}`,
+    const tx = db.transaction(
+      ["observations", "connections", "connectionMembers", "idempotency"],
+      "readwrite",
+    );
+
+    try {
+      const connectionStore = tx.objectStore("connections");
+      const idempotencyStore = tx.objectStore("idempotency");
+      const existing = await idempotencyStore.get(scopeKey);
+
+      if (existing) {
+        if (existing.requestHash !== requestHash) {
+          throw new SymposiumError(
+            "conflict",
+            "The idempotency key was already used for a different request.",
+          );
+        }
+        const original = await connectionStore.get(existing.resultId);
+        if (!original || original.workspaceId !== this.options.workspaceId) {
+          throw new SymposiumError(
+            "internal",
+            "The idempotency result could not be loaded.",
+          );
+        }
+        await tx.done;
+        return toConnectionEntity(original);
+      }
+
+      for (const memberId of values.memberIds) {
+        const observation = await tx.objectStore("observations").get(memberId);
+        if (
+          !observation ||
+          observation.workspaceId !== this.options.workspaceId ||
+          observation.status === "archived"
+        ) {
+          throw new SymposiumError(
+            "validation",
+            "A relationship member was not found in this workspace.",
+          );
+        }
+      }
+
+      const now = this.now();
+      const entity: Connection = connectionSchema.parse({
+        ...values,
+        id: this.createId(),
+        version: 1,
+        status: "draft",
+        activeRevisionId: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const record = {
+        ...entity,
         workspaceId: this.options.workspaceId,
-        connectionId: entity.id,
-        observationId,
-        ordinal,
-      };
-      await tx.objectStore("connectionMembers").put(member);
-    }
+        createdBy: this.options.userId,
+      } as ConnectionRecord;
 
-    await tx.done;
-    return entity;
+      await connectionStore.put(record);
+
+      for (const [ordinal, observationId] of entity.memberIds.entries()) {
+        const member: ConnectionMemberRecord = {
+          key: `${entity.id}:${observationId}`,
+          workspaceId: this.options.workspaceId,
+          connectionId: entity.id,
+          observationId,
+          ordinal,
+        };
+        await tx.objectStore("connectionMembers").put(member);
+      }
+
+      const idempotencyRecord: IdempotencyRecord = {
+        scopeKey,
+        workspaceId: this.options.workspaceId,
+        userId: this.options.userId,
+        operation,
+        key: parsedOptions.idempotencyKey,
+        requestHash,
+        resultId: entity.id,
+        createdAt: now,
+      };
+      await idempotencyStore.put(idempotencyRecord);
+      await tx.done;
+      return entity;
+    } catch (error) {
+      try {
+        tx.abort();
+      } catch {
+        // Already completed or aborted.
+      }
+      try {
+        await tx.done;
+      } catch {
+        // Expected AbortError.
+      }
+      throw error;
+    }
   }
 
   private async getLayoutRecord(

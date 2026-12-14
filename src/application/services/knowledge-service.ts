@@ -1,8 +1,15 @@
-import type { EntityRef } from "@/domain/contracts";
+import type {
+  EntityRef,
+  MutationOptions,
+  VersionedDeleteOptions,
+} from "@/domain/contracts";
 import type {
   GraphProjection,
   GraphSnapshot,
+  Connection,
+  CreateConnectionInput,
   CreateObservationInput,
+  Observation,
 } from "@/domain/graph";
 import {
   buildGraphProjection,
@@ -32,12 +39,50 @@ export interface PlaygroundData {
   readonly projection: GraphProjection;
 }
 
+export interface KnowledgeServiceApi {
+  readonly session: AppSession;
+  getPlaygroundData(
+    options?: GraphProjectionOptions & { signal?: AbortSignal },
+  ): Promise<PlaygroundData>;
+  getLearning(entityRef: EntityRef, signal?: AbortSignal): Promise<Learning>;
+  reveal(
+    entityRef: EntityRef,
+    revisionId: string,
+    signal?: AbortSignal,
+  ): Promise<Learning>;
+  listResearch(
+    entityRef: EntityRef,
+    signal?: AbortSignal,
+  ): Promise<ResearchEntry[]>;
+  createResearch(
+    input: CreateResearchEntryInput,
+    options?: Partial<MutationOptions>,
+  ): Promise<ResearchEntry>;
+  updateResearch(
+    id: string,
+    input: UpdateResearchEntryInput,
+    signal?: AbortSignal,
+  ): Promise<ResearchEntry>;
+  deleteResearch(
+    id: string,
+    options: VersionedDeleteOptions,
+  ): Promise<void>;
+  createObservation(
+    input: CreateObservationInput,
+    options?: Partial<MutationOptions>,
+  ): Promise<Observation>;
+  createConnection(
+    input: CreateConnectionInput,
+    options?: Partial<MutationOptions>,
+  ): Promise<Connection>;
+}
+
 /**
  * Central application service for knowledge reads/writes. Presentation gets
  * safe DTOs and renderer-neutral projections; it never reaches a repository
  * or storage adapter directly.
  */
-export class KnowledgeService {
+export class KnowledgeService implements KnowledgeServiceApi {
   readonly session: AppSession;
 
   constructor(private readonly ports: KnowledgePorts) {
@@ -83,9 +128,12 @@ export class KnowledgeService {
 
   async createResearch(
     input: CreateResearchEntryInput,
-    signal?: AbortSignal,
+    options: Partial<MutationOptions> = {},
   ): Promise<ResearchEntry> {
-    return this.ports.research.createEntry(input, signal);
+    return this.ports.research.createEntry(input, {
+      idempotencyKey: options.idempotencyKey ?? crypto.randomUUID(),
+      signal: options.signal,
+    });
   }
 
   async updateResearch(
@@ -96,10 +144,30 @@ export class KnowledgeService {
     return this.ports.research.updateEntry(id, input, signal);
   }
 
+  async deleteResearch(
+    id: string,
+    options: VersionedDeleteOptions,
+  ): Promise<void> {
+    return this.ports.research.deleteEntry(id, options);
+  }
+
   async createObservation(
     input: CreateObservationInput,
-    signal?: AbortSignal,
+    options: Partial<MutationOptions> = {},
   ) {
-    return this.ports.graph.createObservation(input, signal);
+    return this.ports.graph.createObservation(input, {
+      idempotencyKey: options.idempotencyKey ?? crypto.randomUUID(),
+      signal: options.signal,
+    });
+  }
+
+  async createConnection(
+    input: CreateConnectionInput,
+    options: Partial<MutationOptions> = {},
+  ) {
+    return this.ports.graph.createConnection(input, {
+      idempotencyKey: options.idempotencyKey ?? crypto.randomUUID(),
+      signal: options.signal,
+    });
   }
 }

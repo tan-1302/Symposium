@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useDemoRuntime, useDemoSession } from "@/features/demo/app-providers";
+import { useApplicationRuntime } from "@/application/runtime/application-provider";
 
 export function graphQueryKey(workspaceId: string, userId: string) {
   return ["graph", workspaceId, userId] as const;
@@ -10,8 +10,8 @@ export function graphQueryKey(workspaceId: string, userId: string) {
 
 /** Reactive, async loader for the Playground graph. */
 export function usePlaygroundGraph() {
-  const runtime = useDemoRuntime();
-  const session = useDemoSession();
+  const runtime = useApplicationRuntime();
+  const session = runtime.session;
 
   return useQuery({
     // Workspace + actor scope: a late response from session A can only ever
@@ -19,8 +19,8 @@ export function usePlaygroundGraph() {
     queryKey: graphQueryKey(session.workspaceId, session.userId),
     queryFn: async ({ signal }) => {
       await runtime.initialize();
-      return runtime.createKnowledgeService(session).getPlaygroundData({
-        relationshipAliases: runtime.getRelationshipAliases(),
+      return runtime.knowledge.getPlaygroundData({
+        relationshipAliases: runtime.relationshipAliases,
         signal,
       });
     },

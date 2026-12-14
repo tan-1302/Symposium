@@ -40,6 +40,7 @@ export function runRepositoryContractTests(
   env: RepositoryContractEnvironment,
 ): void {
   const { fixture } = env;
+  const mutation = () => ({ idempotencyKey: crypto.randomUUID() });
 
   describe(`repository contract: ${env.name}`, () => {
     it("returns a referentially valid safe graph snapshot", async () => {
@@ -74,19 +75,28 @@ export function runRepositoryContractTests(
 
     it("creates self entities and relationships without a provider", async () => {
       const graph = env.graph(fixture.primary);
-      const self = await graph.createObservation({
-        kind: "self-observation",
-        rawContext: richDocFromPlainText("A personal observation"),
-      });
-      const formal = await graph.createObservation({
-        kind: "observation",
-        title: "A manual formal draft",
-      });
-      const link = await graph.createConnection({
-        kind: "self-string",
-        memberIds: [self.id, formal.id],
-        rationale: "A personal bridge",
-      });
+      const self = await graph.createObservation(
+        {
+          kind: "self-observation",
+          rawContext: richDocFromPlainText("A personal observation"),
+        },
+        mutation(),
+      );
+      const formal = await graph.createObservation(
+        {
+          kind: "observation",
+          title: "A manual formal draft",
+        },
+        mutation(),
+      );
+      const link = await graph.createConnection(
+        {
+          kind: "self-string",
+          memberIds: [self.id, formal.id],
+          rationale: "A personal bridge",
+        },
+        mutation(),
+      );
 
       const reloaded = env.graph(fixture.primary);
       const snapshot = await reloaded.getGraph();
@@ -96,25 +106,166 @@ export function runRepositoryContractTests(
       ).toBe(true);
     });
 
-    it("rejects invalid membership with typed errors", async () => {
-      const graph = env.graph(fixture.primary);
-      const node = await graph.createObservation({
-        kind: "observation",
-        title: "Validation target",
-      });
-      await expect(
-        graph.createConnection({
-          kind: "self-string",
-          memberIds: [node.id, node.id],
-          rationale: "invalid",
-        }),
-      ).rejects.toMatchObject({ code: "validation" });
-    });
-
     it("does not leak another workspace's data", async () => {
       const snapshot = await env.graph(fixture.secondary).getGraph();
       expect(snapshot.nodes).toHaveLength(0);
       expect(snapshot.relationships).toHaveLength(0);
+    });
+
+
+    it("returns the original result for repeated idempotent creation", async () => {
+      const graph = env.graph(fixture.primary);
+      const key = crypto.randomUUID();
+      const input = {
+        kind: "observation" as const,
+        title: `Idempotent node ${crypto.randomUUID()}`,
+      };
+
+      const first = await graph.createObservation(input, {
+        idempotencyKey: key,
+      });
+      const replay = await graph.createObservation(input, {
+        idempotencyKey: key,
+      });
+      expect(replay.id).toBe(first.id);
+
+      const snapshot = await env.graph(fixture.primary).getGraph();
+      expect(snapshot.nodes.filter((node) => node.title === input.title)).toHaveLength(1);
+
+      await expect(
+        graph.createObservation(
+          { kind: "observation", title: `${input.title} changed` },
+          { idempotencyKey: key },
+        ),
+      ).rejects.toMatchObject({ code: "conflict" });
+
+      const other = env.graph(fixture.secondary);
+      const isolated = await other.createObservation(input, {
+        idempotencyKey: key,
+      });
+      expect(isolated.id).not.toBe(first.id);
+    });
+
+    it("serializes concurrent creation with one idempotency key", async () => {
+      const graph = env.graph(fixture.primary);
+      const key = crypto.randomUUID();
+      const input = {
+        kind: "observation" as const,
+        title: `Concurrent idempotent ${crypto.randomUUID()}`,
+      };
+
+      const results = await Promise.all([
+        graph.createObservation(input, { idempotencyKey: key }),
+        graph.createObservation(input, { idempotencyKey: key }),
+      ]);
+      expect(results[0].id).toBe(results[1].id);
+
+      const snapshot = await env.graph(fixture.primary).getGraph();
+      expect(snapshot.nodes.filter((node) => node.title === input.title)).toHaveLength(1);
+    });
+
+    it("applies idempotency to personal research creation", async () => {
+      const research = env.research(fixture.primary);
+      const key = crypto.randomUUID();
+      const input = {
+        entityRef: fixture.lockedRef,
+        type: "hypothesis" as const,
+        content: richDocFromPlainText("Idempotent research"),
+      };
+
+      const first = await research.createEntry(input, {
+        idempotencyKey: key,
+      });
+      const replay = await research.createEntry(input, {
+        idempotencyKey: key,
+      });
+      expect(replay.id).toBe(first.id);
+
+      await expect(
+        research.createEntry(
+          { ...input, content: richDocFromPlainText("Different request") },
+          { idempotencyKey: key },
+        ),
+      ).rejects.toMatchObject({ code: "conflict" });
+    });
+
+    it("requires the current version to delete personal research", async () => {
+      const research = env.research(fixture.primary);
+      const created = await research.createEntry(
+        {
+          entityRef: fixture.lockedRef,
+          type: "hypothesis",
+          content: richDocFromPlainText("Delete me"),
+        },
+        mutation(),
+      );
+
+      await expect(
+        research.deleteEntry(created.id, {
+          expectedVersion: created.version + 1,
+        }),
+      ).rejects.toMatchObject({ code: "conflict" });
+
+      const stillThere = await research.listEntries(fixture.lockedRef);
+      expect(stillThere.some((entry) => entry.id === created.id)).toBe(true);
+
+      await expect(
+        env
+          .research(fixture.secondary)
+          .deleteEntry(created.id, { expectedVersion: created.version }),
+      ).rejects.toMatchObject({ code: "not_found" });
+
+      await research.deleteEntry(created.id, {
+        expectedVersion: created.version,
+      });
+      const after = await research.listEntries(fixture.lockedRef);
+      expect(after.some((entry) => entry.id === created.id)).toBe(false);
+    });
+
+    it("serializes concurrent research edit and deletion", async () => {
+      const research = env.research(fixture.primary);
+      const created = await research.createEntry(
+        {
+          entityRef: fixture.lockedRef,
+          type: "hypothesis",
+          content: richDocFromPlainText("Race me"),
+        },
+        mutation(),
+      );
+
+      const results = await Promise.allSettled([
+        research.updateEntry(created.id, {
+          expectedVersion: created.version,
+          content: richDocFromPlainText("Updated"),
+        }),
+        research.deleteEntry(created.id, {
+          expectedVersion: created.version,
+        }),
+      ]);
+
+      expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+      expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+    });
+
+    it("rejects invalid membership with typed errors", async () => {
+      const graph = env.graph(fixture.primary);
+      const node = await graph.createObservation(
+        {
+          kind: "observation",
+          title: "Validation target",
+        },
+        mutation(),
+      );
+      await expect(
+        graph.createConnection(
+          {
+            kind: "self-string",
+            memberIds: [node.id, node.id],
+            rationale: "invalid",
+          },
+          mutation(),
+        ),
+      ).rejects.toMatchObject({ code: "validation" });
     });
 
     it("keeps layouts independent per user and view", async () => {
@@ -219,45 +370,54 @@ export function runRepositoryContractTests(
     it("validates and round-trips personal research content", async () => {
       const research = env.research(fixture.primary);
       const latex = "\\frac{d}{dx}x^2=2x";
-      const created = await research.createEntry({
-        entityRef: fixture.lockedRef,
-        type: "hypothesis",
-        content: {
-          schemaVersion: 1,
-          doc: {
-            type: "doc",
-            content: [{ type: "blockMath", attrs: { latex } }],
-          },
-        },
-      });
-
-      expect(JSON.stringify(created.content)).toContain(latex);
-
-      await expect(
-        research.createEntry({
-          entityRef: fixture.lockedRef,
-          type: "hypothesis",
-          content: {
-            schemaVersion: 1,
-            doc: { type: "doc", content: [{ type: "text" }] },
-          },
-        }),
-      ).rejects.toMatchObject({ code: "validation" });
-
-      await expect(
-        research.createEntry({
+      const created = await research.createEntry(
+        {
           entityRef: fixture.lockedRef,
           type: "hypothesis",
           content: {
             schemaVersion: 1,
             doc: {
               type: "doc",
-              content: [
-                { type: "blockMath", attrs: { latex: "\\input{secret}" } },
-              ],
+              content: [{ type: "blockMath", attrs: { latex } }],
             },
           },
-        }),
+        },
+        mutation(),
+      );
+
+      expect(JSON.stringify(created.content)).toContain(latex);
+
+      await expect(
+        research.createEntry(
+          {
+            entityRef: fixture.lockedRef,
+            type: "hypothesis",
+            content: {
+              schemaVersion: 1,
+              doc: { type: "doc", content: [{ type: "text" }] },
+            },
+          },
+          mutation(),
+        ),
+      ).rejects.toMatchObject({ code: "validation" });
+
+      await expect(
+        research.createEntry(
+          {
+            entityRef: fixture.lockedRef,
+            type: "hypothesis",
+            content: {
+              schemaVersion: 1,
+              doc: {
+                type: "doc",
+                content: [
+                  { type: "blockMath", attrs: { latex: "\\input{secret}" } },
+                ],
+              },
+            },
+          },
+          mutation(),
+        ),
       ).rejects.toMatchObject({ code: "validation" });
 
       const updates = await Promise.allSettled([

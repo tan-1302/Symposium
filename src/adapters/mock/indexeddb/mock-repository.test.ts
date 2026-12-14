@@ -11,6 +11,7 @@ import { richDocFromPlainText } from "@/domain/content";
 
 const dbName = `symposium-test-${crypto.randomUUID()}`;
 const database = new DemoDatabase(dbName);
+const mutation = () => ({ idempotencyKey: crypto.randomUUID() });
 
 const graphOptions = {
   database,
@@ -39,19 +40,28 @@ describe("demo graph repository", () => {
 
   it("creates a self observation and a self string without a provider", async () => {
     const graph = new MockGraphRepository(graphOptions);
-    const created = await graph.createObservation({
-      kind: "self-observation",
-      rawContext: richDocFromPlainText("A new personal observation"),
-    });
-    const second = await graph.createObservation({
-      kind: "observation",
-      title: "A manual formal draft",
-    });
-    const link = await graph.createConnection({
-      kind: "self-string",
-      memberIds: [created.id, second.id],
-      rationale: "A personal bridge",
-    });
+    const created = await graph.createObservation(
+      {
+        kind: "self-observation",
+        rawContext: richDocFromPlainText("A new personal observation"),
+      },
+      mutation(),
+    );
+    const second = await graph.createObservation(
+      {
+        kind: "observation",
+        title: "A manual formal draft",
+      },
+      mutation(),
+    );
+    const link = await graph.createConnection(
+      {
+        kind: "self-string",
+        memberIds: [created.id, second.id],
+        rationale: "A personal bridge",
+      },
+      mutation(),
+    );
 
     const snapshot = await new MockGraphRepository(graphOptions).getGraph();
     expect(snapshot.nodes.some((node) => node.id === created.id)).toBe(true);
@@ -61,22 +71,28 @@ describe("demo graph repository", () => {
   it("rejects duplicate self-string endpoints and invalid members", async () => {
     const graph = new MockGraphRepository(graphOptions);
     await expect(
-      graph.createConnection({
-        kind: "self-string",
-        memberIds: [demoIds.observations.light, demoIds.observations.light],
-        rationale: "invalid",
-      }),
+      graph.createConnection(
+        {
+          kind: "self-string",
+          memberIds: [demoIds.observations.light, demoIds.observations.light],
+          rationale: "invalid",
+        },
+        mutation(),
+      ),
     ).rejects.toMatchObject({ code: "validation" });
 
     await expect(
-      graph.createConnection({
-        kind: "connection",
-        title: "Cross workspace link",
-        memberIds: [
-          demoIds.observations.light,
-          "99999999-9999-4999-8999-999999999999",
-        ],
-      }),
+      graph.createConnection(
+        {
+          kind: "connection",
+          title: "Cross workspace link",
+          memberIds: [
+            demoIds.observations.light,
+            "99999999-9999-4999-8999-999999999999",
+          ],
+        },
+        mutation(),
+      ),
     ).rejects.toMatchObject({ code: "validation" });
   });
 
@@ -156,17 +172,20 @@ describe("learning and content contracts", () => {
   it("round-trips personal LaTeX without rewriting it", async () => {
     const research = new MockResearchRepository(graphOptions);
     const latex = "\\frac{d}{dx}x^2=2x";
-    const created = await research.createEntry({
-      entityRef: { type: "observation", id: demoIds.observations.light },
-      type: "hypothesis",
-      content: {
-        schemaVersion: 1,
-        doc: {
-          type: "doc",
-          content: [{ type: "blockMath", attrs: { latex } }],
+    const created = await research.createEntry(
+      {
+        entityRef: { type: "observation", id: demoIds.observations.light },
+        type: "hypothesis",
+        content: {
+          schemaVersion: 1,
+          doc: {
+            type: "doc",
+            content: [{ type: "blockMath", attrs: { latex } }],
+          },
         },
       },
-    });
+      mutation(),
+    );
 
     const entries = await new MockResearchRepository(graphOptions).listEntries({
       type: "observation",

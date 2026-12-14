@@ -20,7 +20,7 @@ import { toUserMessage } from "@/domain/contracts";
 import type { GraphSelection } from "@/domain/graph";
 
 import { Button } from "@/components/ui/button";
-import { useDemoSession } from "@/features/demo/app-providers";
+import { useApplicationSession } from "@/application/runtime/application-provider";
 import { DemoDataControls } from "@/features/demo/components/demo-data-controls";
 import {
   toFlowElements,
@@ -213,7 +213,7 @@ function PlaygroundSurface({
 
 function PlaygroundQueryView() {
   const query = usePlaygroundGraph();
-  const session = useDemoSession();
+  const session = useApplicationSession();
 
   let content: React.ReactNode;
   if (query.isPending) {
