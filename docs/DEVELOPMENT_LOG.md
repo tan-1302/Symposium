@@ -1,11 +1,11 @@
 # Symposium development log
 
-Status: Frontend Phase 03B-R1 complete — FE-03B corrections. Original
-Self-Observation RichDoc content is preserved through metadata edits, Self-String
-style changes refresh immediately, researched-history fixtures prove archive and
-membership preservation, retryable layout writes can be recovered explicitly, and
-the production build pins the application root. No production backend,
-authentication, AI provider or hosted database is implemented.
+Status: Frontend Phase 03B-R1 complete and **Codex-approved at `f10e14e`** —
+FE-03B corrections. Original Self-Observation RichDoc content is preserved through
+metadata edits, Self-String style changes refresh immediately, researched-history
+fixtures prove archive and membership preservation, retryable layout writes can be
+recovered explicitly, and the production build pins the application root. No
+production backend, authentication, AI provider or hosted database is implemented.
 
 ## Current milestone
 
@@ -135,6 +135,25 @@ and recovers via “Keep my edits”.
   version-checked and can surface a typed conflict rather than overwrite.
 - Version conflicts intentionally discard the failed layout patch; only retryable
   transport failures offer “Retry save”, and stale-version retry is refused.
+
+### Known low-severity issues (accepted at `f10e14e`, deferred)
+
+- **Inspector nudge bypasses the layout retry queue.** The position pad calls
+  `patchLayout` directly, so a transient failure there surfaces a typed error and
+  refetch but is not retained for “Retry save”. Canvas drag/viewport writes use
+  `LayoutWriteQueue`. Impact is low: local optimistic state is refreshed from the
+  committed layout, no data is lost, and the user can nudge again. A simultaneous
+  canvas/nudge write can produce a typed conflict; neither path overwrites newer
+  data. Future correction: route nudge through the same scoped writer.
+- **Intermittent browser-test timeout in the Self-String style check.**
+  `verify:fe03b` waits for the edited edge to render with new tone/weight/dash.
+  Because React Flow uses `onlyRenderVisibleElements` and the query refetch is
+  asynchronous, the edited edge can temporarily be culled or remounted under load.
+  The script now fits the graph and uses a predicate wait, but an occasional 30 s
+  `waitForFunction` timeout remains possible on a slow machine. A rerun succeeds;
+  no application defect has been reproduced outside this timing window. Future
+  correction: assert through a deterministic selected-edge handle rather than
+  viewport-dependent DOM.
 
 ### Shared contract changes
 
