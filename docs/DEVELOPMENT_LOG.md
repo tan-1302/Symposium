@@ -1,10 +1,10 @@
 # Symposium development log
 
 Status: Frontend Phase 03A complete — shared data/content architecture and
-versioned IndexedDB demo persistence. FE-03A-R1 corrections are applied on
-`frontend-dev`; the baseline is ready for owner review and System 2
-synchronization. No production backend, authentication, AI provider or hosted
-database is implemented.
+versioned IndexedDB demo persistence. FE-03A is merged into `main` (`76067af`)
+and System 2 has synchronized the BE-00 environment report on `backend-dev`.
+No production backend, authentication, AI provider or hosted database is
+implemented.
 
 ## Current milestone
 
@@ -12,7 +12,70 @@ FE-03A (shared contracts, asynchronous ports, IndexedDB mock, content/LaTeX and
 locked Stage 2 foundation) — **done and verified** on the FE-02 baseline. The
 full frontend-first sequence and contract baseline are recorded in ADR 0004.
 Next approved slice: FE-03B (entity management). Local PostgreSQL compatibility
-remains blocked on this machine and must be scheduled before FE-12.
+is now **verified on System 2's host** (BE-00 §15: PostgreSQL 17.12, Docker
+29.10.1, Supabase CLI 3.6.0); the FE-03A spike steps themselves remain
+unexecuted and must run before FE-12 acceptance.
+
+---
+
+## 2026-12-14 — BE-00 environment verification integrated (System 2)
+
+- **Task:** synchronize the BE-00 backend-environment report with the accepted
+  FE-03A baseline (`76067af`) and record the verified environment gate.
+- **Outcome:** the BE-00 environment gate **passed** on System 2's host — WSL 2
+  starts, `vmcompute` is running, Docker Desktop 4.102.0 serves engine 29.10.1
+  (`linux/amd64`), the Supabase CLI 3.6.0 ran local PostgreSQL **17.12** with
+  the Studio responding `200`, and UUID/JSONB/LaTeX/FK/transaction/RLS checks
+  all passed. Nothing beyond documentation changed in this repository.
+
+### Integration note — object format
+
+- The BE-00 work was committed in `https://github.com/Rizpal/Sympo1`, a **SHA-1**
+  repository with a nested layout. This repository is **SHA-256** with a flat
+  layout, and Git cannot fetch or merge across object formats
+  (`fatal: mismatched algorithms: client sha1; server sha256`).
+- The BE-00 commits `227b4a2` → `4b02da7` → **`9dba812`** remain intact and
+  unmodified in that checkout on branch `backup/be00-9dba812` and tag
+  `be00-9dba812`. They are not reachable from this repository's history and
+  cannot be, by design of the object format.
+- Integration here is documentation-only: `docs/BE-00-BACKEND_ENVIRONMENT_SETUP.md`
+  (new) and this entry, plus a System 2 status note appended to
+  `docs/FE-03A_POSTGRES_SPIKE.md`.
+- **No FE-02 file was restored.** FE-03A moved `src/features/playground/data/*`
+  to `src/application/ports/*` and `src/domain/contracts.ts`; the baseline's
+  frontend files, contracts and tests were left exactly as they are. The older
+  checkout's copy of the dev-kit folder was not re-introduced, because the same
+  guides already live in `docs/`.
+
+### Files changed
+
+```text
+docs/BE-00-BACKEND_ENVIRONMENT_SETUP.md  NEW: BE-00 report + §15 verification evidence
+docs/DEVELOPMENT_LOG.md                  this entry + status/milestone refresh
+docs/FE-03A_POSTGRES_SPIKE.md            appended System 2 status note
+```
+
+No source code, dependency, lockfile, contract, migration or schema changed.
+
+### Verification run on this branch
+
+Local run before the push, matching `.github/workflows/ci.yml` (Node 26 locally,
+Node 22 on CI):
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Install | `npm ci --no-audit --no-fund` | exit **0** (same ESLint-10 peer warnings as the baseline; no new ones) |
+| Lint | `npm run lint` | exit **0** |
+| Types | `npm run typecheck` | exit **0** |
+| Unit | `npm test` | exit **0** — **13 files / 67 tests passed**, 2.97 s |
+| Build | `npm run build` | exit **0** — Next.js 16.5.1 (Turbopack), 9 static routes (`/`, `/_not-found`, `/checklist`, `/icon.svg`, `/notes`, `/playground`, `/profile`, `/settings`) |
+
+
+### Boundaries
+
+BE-01 was not started: no PostgreSQL migration, no production table, no shared
+TypeScript contract edit and no frontend component edit. The FE-03A PostgreSQL
+spike still has to be executed and recorded before FE-12 acceptance.
 
 ---
 

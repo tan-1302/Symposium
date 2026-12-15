@@ -54,3 +54,19 @@ disposable local PostgreSQL/Supabase environment.
 Until this is executed, backend compatibility is **planned and mapped, not
 proven**. System 2 owns the SQL implementation and must run the spike against
 BE-01 migrations.
+
+## System 2 status update — 2026-12-14
+
+The earlier blocker recorded at the top of this file ("no local PostgreSQL,
+Docker or Supabase CLI on this machine") applied to the FE-03A authoring
+machine. On System 2's host the disposable environment is now **available and
+verified**: WSL 2 + Docker Desktop engine 29.10.1 (`linux/amd64`) + Supabase CLI
+3.6.0 ran local PostgreSQL **17.12** with REST/Auth/Studio responding, and
+UUID/JSONB/LaTeX/FK/transaction/RLS behaviour was exercised there. Evidence:
+`docs/BE-00-BACKEND_ENVIRONMENT_SETUP.md` §15.
+
+This does **not** execute the spike. Steps 1–7 above (schema skeleton,
+`UNIQUE(workspace_id, id)`, composite tenant foreign keys, membership
+transactions, idempotency, revision/reveal gating) remain **unexecuted** and stay
+inside the BE-01 boundary, which is still closed.
+
