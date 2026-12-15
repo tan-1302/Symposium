@@ -4,12 +4,21 @@ import type {
   VersionedDeleteOptions,
 } from "@/domain/contracts";
 import type {
+  ArchivePreview,
+  ArchiveResult,
+  GraphLayout,
   GraphProjection,
   GraphSnapshot,
+  GraphViewKey,
   Connection,
   CreateConnectionInput,
   CreateObservationInput,
+  KnowledgeSearchQuery,
+  KnowledgeSearchResult,
+  LayoutPatchInput,
   Observation,
+  UpdateConnectionInput,
+  UpdateObservationInput,
 } from "@/domain/graph";
 import {
   buildGraphProjection,
@@ -23,12 +32,12 @@ import type {
   UpdateResearchEntryInput,
 } from "@/domain/research";
 
-import type { GraphRepository } from "@/application/ports/graph-repository";
+import type { GraphManagementRepository } from "@/application/ports/graph-repository";
 import type { LearningRepository } from "@/application/ports/learning-repository";
 import type { ResearchRepository } from "@/application/ports/research-repository";
 
 export interface KnowledgePorts {
-  readonly graph: GraphRepository;
+  readonly graph: GraphManagementRepository;
   readonly learning: LearningRepository;
   readonly research: ResearchRepository;
   readonly session: AppSession;
@@ -39,11 +48,47 @@ export interface PlaygroundData {
   readonly projection: GraphProjection;
 }
 
+export interface PlaygroundDataOptions extends GraphProjectionOptions {
+  readonly viewKey?: GraphViewKey;
+  readonly signal?: AbortSignal;
+}
+
 export interface KnowledgeServiceApi {
   readonly session: AppSession;
-  getPlaygroundData(
-    options?: GraphProjectionOptions & { signal?: AbortSignal },
-  ): Promise<PlaygroundData>;
+  getPlaygroundData(options?: PlaygroundDataOptions): Promise<PlaygroundData>;
+  getObservation(id: string, signal?: AbortSignal): Promise<Observation>;
+  getConnection(id: string, signal?: AbortSignal): Promise<Connection>;
+  updateObservation(
+    id: string,
+    input: UpdateObservationInput,
+    signal?: AbortSignal,
+  ): Promise<Observation>;
+  updateConnection(
+    id: string,
+    input: UpdateConnectionInput,
+    signal?: AbortSignal,
+  ): Promise<Connection>;
+  previewArchive(
+    entityRef: EntityRef,
+    signal?: AbortSignal,
+  ): Promise<ArchivePreview>;
+  archive(
+    entityRef: EntityRef,
+    options: VersionedDeleteOptions,
+  ): Promise<ArchiveResult>;
+  search(
+    query: KnowledgeSearchQuery,
+    signal?: AbortSignal,
+  ): Promise<KnowledgeSearchResult[]>;
+  getLayout(
+    viewKey: GraphViewKey,
+    signal?: AbortSignal,
+  ): Promise<GraphLayout>;
+  patchLayout(
+    viewKey: GraphViewKey,
+    input: LayoutPatchInput,
+    signal?: AbortSignal,
+  ): Promise<GraphLayout>;
   getLearning(entityRef: EntityRef, signal?: AbortSignal): Promise<Learning>;
   reveal(
     entityRef: EntityRef,
@@ -90,18 +135,86 @@ export class KnowledgeService implements KnowledgeServiceApi {
   }
 
   async getPlaygroundData(
-    options: GraphProjectionOptions & { signal?: AbortSignal } = {},
+    options: PlaygroundDataOptions = {},
   ): Promise<PlaygroundData> {
-    const { signal, ...projectionOptions } = options;
-    const snapshot = await this.ports.graph.getGraph(
-      { viewKey: "canvas" },
+    const {
       signal,
-    );
+      viewKey = "canvas",
+      ...projectionOptions
+    } = options;
+    const snapshot = await this.ports.graph.getGraph({ viewKey }, signal);
 
     return {
       snapshot,
       projection: buildGraphProjection(snapshot, projectionOptions),
     };
+  }
+
+  async getObservation(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<Observation> {
+    return this.ports.graph.getObservation(id, signal);
+  }
+
+  async getConnection(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<Connection> {
+    return this.ports.graph.getConnection(id, signal);
+  }
+
+  async updateObservation(
+    id: string,
+    input: UpdateObservationInput,
+    signal?: AbortSignal,
+  ): Promise<Observation> {
+    return this.ports.graph.updateObservation(id, input, signal);
+  }
+
+  async updateConnection(
+    id: string,
+    input: UpdateConnectionInput,
+    signal?: AbortSignal,
+  ): Promise<Connection> {
+    return this.ports.graph.updateConnection(id, input, signal);
+  }
+
+  async previewArchive(
+    entityRef: EntityRef,
+    signal?: AbortSignal,
+  ): Promise<ArchivePreview> {
+    return entityRef.type === "observation"
+      ? this.ports.graph.previewObservationArchive(entityRef.id, signal)
+      : this.ports.graph.previewConnectionArchive(entityRef.id, signal);
+  }
+
+  async archive(
+    entityRef: EntityRef,
+    options: VersionedDeleteOptions,
+  ): Promise<ArchiveResult> {
+    return entityRef.type === "observation"
+      ? this.ports.graph.archiveObservation(entityRef.id, options)
+      : this.ports.graph.archiveConnection(entityRef.id, options);
+  }
+
+  async search(
+    query: KnowledgeSearchQuery,
+    signal?: AbortSignal,
+  ): Promise<KnowledgeSearchResult[]> {
+    return this.ports.graph.search(query, signal);
+  }
+
+  async getLayout(viewKey: GraphViewKey, signal?: AbortSignal) {
+    return this.ports.graph.getLayout(viewKey, signal);
+  }
+
+  async patchLayout(
+    viewKey: GraphViewKey,
+    input: LayoutPatchInput,
+    signal?: AbortSignal,
+  ) {
+    return this.ports.graph.patchLayout(viewKey, input, signal);
   }
 
   async getLearning(

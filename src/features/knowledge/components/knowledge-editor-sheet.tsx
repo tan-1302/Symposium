@@ -1,0 +1,162 @@
+"use client";
+
+import * as React from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from "@/components/ui/sheet";
+
+import { ArchiveEntityPanel } from "@/features/knowledge/components/archive-entity-panel";
+import { CreateEntityPanel } from "@/features/knowledge/components/create-entity-panel";
+import { EditEntityPanel } from "@/features/knowledge/components/edit-entity-panel";
+import { useKnowledgeEditorStore } from "@/features/knowledge/state/knowledge-editor-store";
+
+/**
+ * Single mounted drawer for creation, editing and archive preview. Toolbar and
+ * inspector only publish intent; no form state is shared through Zustand.
+ */
+export function KnowledgeEditorSheet() {
+  const intent = useKnowledgeEditorStore((state) => state.intent);
+  const archiveRef = useKnowledgeEditorStore((state) => state.archiveRef);
+  const close = useKnowledgeEditorStore((state) => state.close);
+  const closeArchive = useKnowledgeEditorStore((state) => state.closeArchive);
+
+  const guard = React.useRef<(() => boolean) | null>(null);
+  const intentKey = archiveRef
+    ? `archive:${archiveRef.type}:${archiveRef.id}`
+    : intent
+      ? intent.mode === "create"
+        ? `create:${intent.kind}`
+        : `edit:${intent.entityRef.type}:${intent.entityRef.id}`
+      : "closed";
+  const [promptFor, setPromptFor] = React.useState<string | null>(null);
+
+  const open = intent !== null || archiveRef !== null;
+  const discardPrompt = promptFor === intentKey;
+
+  const registerDirtyGuard = React.useCallback(
+    (next: (() => boolean) | null) => {
+      guard.current = next;
+    },
+    [],
+  );
+
+  const dismiss = React.useCallback(() => {
+    setPromptFor(null);
+    guard.current = null;
+    close();
+    closeArchive();
+  }, [close, closeArchive]);
+
+  const requestClose = React.useCallback(() => {
+    if (guard.current?.()) {
+      setPromptFor(intentKey);
+      return;
+    }
+    dismiss();
+  }, [dismiss, intentKey]);
+
+  const title = archiveRef
+    ? "Archive preview"
+    : intent?.mode === "edit"
+      ? "Edit knowledge"
+      : "Create knowledge";
+
+  const description = archiveRef
+    ? "Review affected relationships and preserved records before archiving."
+    : intent?.mode === "edit"
+      ? "Manual edits reuse the shared validation schemas and expected-version checks."
+      : "Manual knowledge capture. No AI provider is called in this milestone.";
+
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) requestClose();
+      }}
+    >
+      <SheetContent
+        side="right"
+        className="w-[380px] max-w-[94vw] gap-0 p-0"
+        aria-describedby="knowledge-editor-description"
+      >
+        <SheetTitle className="sr-only">{title}</SheetTitle>
+        <SheetDescription id="knowledge-editor-description" className="sr-only">
+          {description}
+        </SheetDescription>
+
+        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-hairline pr-10 pl-4">
+          <div className="min-w-0">
+            <p className="truncate text-[13px] font-medium text-foreground">
+              {title}
+            </p>
+            <p className="label-mono truncate text-subtle-foreground">
+              {intent?.mode === "create"
+                ? "Manual · no provider"
+                : archiveRef
+                  ? "Preserved history"
+                  : "Expected-version edit"}
+            </p>
+          </div>
+        </div>
+
+        {discardPrompt ? (
+          <div
+            role="alertdialog"
+            aria-label="Unsaved changes"
+            className="glass-inset m-3 rounded-xl px-2.5 py-2"
+          >
+            <p className="text-[12px] text-foreground">
+              Discard unsaved changes?
+            </p>
+            <div className="mt-2 flex gap-1">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={dismiss}
+              >
+                Discard
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setPromptFor(null)}
+              >
+                Keep editing
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {archiveRef ? (
+          <ArchiveEntityPanel
+            key={`${archiveRef.type}:${archiveRef.id}`}
+            entityRef={archiveRef}
+            onClose={dismiss}
+          />
+        ) : intent?.mode === "create" ? (
+          <CreateEntityPanel
+            key={`create:${intent.kind}:${intent.seedMemberIds.join(",")}`}
+            initialKind={intent.kind}
+            seedMemberIds={intent.seedMemberIds}
+            onClose={dismiss}
+            registerDirtyGuard={registerDirtyGuard}
+          />
+        ) : intent?.mode === "edit" ? (
+          <EditEntityPanel
+            key={`edit:${intent.entityRef.type}:${intent.entityRef.id}`}
+            entityRef={intent.entityRef}
+            onClose={dismiss}
+            registerDirtyGuard={registerDirtyGuard}
+          />
+        ) : null}
+      </SheetContent>
+    </Sheet>
+  );
+}

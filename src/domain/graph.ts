@@ -261,6 +261,180 @@ export type CreateConnectionInput = z.infer<
 >;
 
 /* ---------------------------------------------------------------------------
+   Edit, archive and search contracts (FE-03B, C05 semantics)
+   ------------------------------------------------------------------------- */
+
+/**
+ * Editable Observation fields only; server-owned `status`, `origin`, `version`
+ * and `activeRevisionId` are never accepted from a patch. `expectedVersion` is
+ * the loaded entity version and drives optimistic concurrency.
+ */
+export const updateObservationInputSchema = z
+  .object({
+    expectedVersion: versionSchema,
+    title: titleSchema.optional(),
+    safeSummary: safeSummarySchema.optional(),
+    dimension: dimensionSchema.optional(),
+    tags: tagsSchema.optional(),
+    rawContext: richDocSchema.nullable().optional(),
+  })
+  .strict()
+  .refine(
+    (value) =>
+      value.title !== undefined ||
+      value.safeSummary !== undefined ||
+      value.dimension !== undefined ||
+      value.tags !== undefined ||
+      value.rawContext !== undefined,
+    { message: "At least one editable field is required." },
+  );
+
+export type UpdateObservationInput = z.infer<
+  typeof updateObservationInputSchema
+>;
+
+/**
+ * Editable relationship fields. Membership replacement is atomic with the
+ * parent version; ordered members are preserved. `title: null` is valid only
+ * for a Self-String.
+ */
+export const updateConnectionInputSchema = z
+  .object({
+    expectedVersion: versionSchema,
+    title: titleSchema.nullable().optional(),
+    safeSummary: safeSummarySchema.optional(),
+    rationale: z
+      .string()
+      .refine((value) => value.trim().length > 0, "Rationale is required")
+      .refine(
+        (value) => value.length <= LIMITS.description,
+        `Rationale must be at most ${LIMITS.description} characters`,
+      )
+      .optional(),
+    style: linkStyleSchema.optional(),
+    memberIds: z.array(uuidSchema).min(2).max(LIMITS.members).optional(),
+  })
+  .strict()
+  .refine(
+    (value) =>
+      value.title !== undefined ||
+      value.safeSummary !== undefined ||
+      value.rationale !== undefined ||
+      value.style !== undefined ||
+      value.memberIds !== undefined,
+    { message: "At least one editable field is required." },
+  );
+
+export type UpdateConnectionInput = z.infer<
+  typeof updateConnectionInputSchema
+>;
+
+export const archiveEntityTypeSchema = z.enum(["observation", "connection"]);
+export type ArchiveEntityType = z.infer<typeof archiveEntityTypeSchema>;
+
+export const archiveRelationshipSummarySchema = z
+  .object({
+    id: uuidSchema,
+    kind: z.enum(relationshipKinds),
+    title: titleSchema.nullable(),
+    memberIds: z.array(uuidSchema).min(2).max(LIMITS.members),
+  })
+  .strict();
+
+export type ArchiveRelationshipSummary = z.infer<
+  typeof archiveRelationshipSummarySchema
+>;
+
+/**
+ * Archive preview (C05 `previewDelete`). Counts describe what is affected and
+ * what is retained: archival never permanently deletes knowledge, research,
+ * revisions, sources or historical membership.
+ */
+export const archivePreviewSchema = z
+  .object({
+    entityType: archiveEntityTypeSchema,
+    entityId: uuidSchema,
+    version: versionSchema,
+    affectedRelationships: z
+      .array(archiveRelationshipSummarySchema)
+      .max(200),
+    counts: z
+      .object({
+        affectedRelationships: z.number().int().nonnegative(),
+        preservedResearchEntries: z.number().int().nonnegative(),
+        preservedRevisions: z.number().int().nonnegative(),
+        preservedSourceLinks: z.number().int().nonnegative(),
+        preservedLayoutPositions: z.number().int().nonnegative(),
+      })
+      .strict(),
+  })
+  .strict();
+
+export type ArchivePreview = z.infer<typeof archivePreviewSchema>;
+
+export const archiveResultSchema = z
+  .object({
+    entityType: archiveEntityTypeSchema,
+    entityId: uuidSchema,
+    version: versionSchema,
+    archivedRelationshipIds: z.array(uuidSchema).max(200),
+  })
+  .strict();
+
+export type ArchiveResult = z.infer<typeof archiveResultSchema>;
+
+export const searchMatchFields = [
+  "title",
+  "safeSummary",
+  "dimension",
+  "tag",
+  "kind",
+] as const;
+export type SearchMatchField = (typeof searchMatchFields)[number];
+
+export const knowledgeEntityKinds = [
+  ...observationKinds,
+  ...relationshipKinds,
+] as const;
+export type KnowledgeEntityKind = (typeof knowledgeEntityKinds)[number];
+
+export const knowledgeSearchQuerySchema = z
+  .object({
+    /** Local lexical search text; never stored in a URL or the database. */
+    text: z
+      .string()
+      .trim()
+      .min(2, "Enter at least two characters")
+      .max(120, "Search text must be at most 120 characters"),
+  })
+  .strict();
+
+export type KnowledgeSearchQuery = z.infer<typeof knowledgeSearchQuerySchema>;
+
+/**
+ * Safe search result: titles, safe summaries, dimensions, tags and kind only.
+ * Raw personal context, revisions and Stage 2 content are never searchable.
+ */
+export const knowledgeSearchResultSchema = z
+  .object({
+    type: z.enum(["node", "relationship"]),
+    id: uuidSchema,
+    kind: z.enum(knowledgeEntityKinds),
+    title: titleSchema,
+    safeSummary: safeSummarySchema,
+    dimension: dimensionSchema,
+    tags: tagsSchema,
+    matchedFields: z.array(z.enum(searchMatchFields)).min(1),
+  })
+  .strict();
+
+export type KnowledgeSearchResult = z.infer<
+  typeof knowledgeSearchResultSchema
+>;
+
+export const KNOWLEDGE_SEARCH_LIMIT = 20;
+
+/* ---------------------------------------------------------------------------
    Layout, graph DTOs and safe snapshot
    ------------------------------------------------------------------------- */
 

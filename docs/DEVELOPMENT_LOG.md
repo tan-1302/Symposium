@@ -1,20 +1,344 @@
 # Symposium development log
 
-Status: Frontend Phase 03A complete — shared data/content architecture and
-versioned IndexedDB demo persistence. FE-03A is merged into `main` (`76067af`)
-and System 2 has synchronized the BE-00 environment report on `backend-dev`.
-No production backend, authentication, AI provider or hosted database is
-implemented.
+Status: Frontend Phase 03B-R1 complete and **Codex-approved at `f10e14e`** —
+FE-03B corrections. Original Self-Observation RichDoc content is preserved through
+metadata edits, Self-String style changes refresh immediately, researched-history
+fixtures prove archive and membership preservation, retryable layout writes can be
+recovered explicitly, and the production build pins the application root. No
+production backend, authentication, AI provider or hosted database is implemented.
 
 ## Current milestone
 
-FE-03A (shared contracts, asynchronous ports, IndexedDB mock, content/LaTeX and
-locked Stage 2 foundation) — **done and verified** on the FE-02 baseline. The
-full frontend-first sequence and contract baseline are recorded in ADR 0004.
-Next approved slice: FE-03B (entity management). Local PostgreSQL compatibility
-is now **verified on System 2's host** (BE-00 §15: PostgreSQL 17.12, Docker
-29.10.1, Supabase CLI 3.6.0); the FE-03A spike steps themselves remain
-unexecuted and must run before FE-12 acceptance.
+FE-03B-R1 (FE-03B corrections) — **done and verified** on `frontend-dev`. The
+additive contract is recorded in `docs/FE-03B_SHARED_CONTRACT_ADDITIONS.md`; ADR
+0004 still owns the sequence. Next approved slice: FE-04 (Observation and
+Self-Observation workspaces). The FE-03A PostgreSQL spike still needs execution
+before FE-12 acceptance.
+
+---
+
+## 2026-12-15 — FE-03B-R1: content integrity and regression corrections
+
+- **Task:** FE-03B-R1. **Branch:** `frontend-dev` from FE-03B (`ebe9721`).
+  Not pushed, merged or deployed.
+- **Scope:** resolve the four Codex findings plus the build-root warning without
+  rewriting FE-03B or changing the browser DTO contract.
+
+### Finding 1 — Self-Observation content preservation (high)
+
+- `valuesFromObservation` no longer converts `rawContext` to collapsed plain text
+  for edits. It keeps the canonical `RichDoc`, exposes exact text only when the
+  document is losslessly plain-text representable, and marks whether the user
+  actually changed it (`rawEditable`, `rawDirty`).
+- Metadata-only edits omit `rawContext` from the PATCH input entirely, so the
+  repository preserves line breaks, consecutive spaces, marks, math nodes and
+  document structure byte-for-byte.
+- Structured documents that the FE-03B textarea cannot reproduce are read-only in
+  the quick editor; a forced raw replacement is rejected with a typed field
+  error rather than destroying content. Full rich editing remains FE-04.
+- Explicit plain-text edits use `richDocFromPlainText` on the exact textarea
+  value (no trim/collapse) and remain intentionally destructive only when the
+  user actually types.
+- Conflict recovery keeps the draft `rawContext`/`rawDirty`; “discard” adopts the
+  latest canonical document; cancel and failed saves never write.
+- New helpers `exactPlainTextFromRichDoc` and `isPlainTextRichDoc` in
+  `src/domain/content.ts`.
+
+### Finding 2 — Self-String style synchronization (medium)
+
+- React Flow synchronization now uses `flowElementsSignature` (nodes: id, type,
+  position, aria label and full safe node data; edges: id, type, endpoints,
+  handles, label, alias, relationship kind, curved flag and full style).
+- `SelfStringEdge` actually renders the approved monochrome style: tone maps to
+  hairline/strong/foreground, weight 1–4 drives stroke width, dash controls
+  `stroke-dasharray`, and selection keeps the existing emphasis.
+- Style-only edits replace edge props without remounting the canvas, preserve
+  edge identity/selection, and keep node positions and viewport unchanged.
+
+### Finding 3 — historical-preservation contract tests (medium)
+
+- Added `researched-history-fixture.ts` with deterministic researched entities:
+  active + historical revisions, immutable member snapshots, Stage 1/Stage 2
+  content, personal research, per-revision reveals, and pre/post-reveal source
+  links. `RevisionRecord.memberSnapshot?` records the D04 snapshot without a
+  storage migration.
+- Extended the shared management harness with adapter-owned
+  `seedResearchedRelationship`, `seedResearchedObservation` and `inspectHistory`
+  hooks so the same assertions can run against HTTP/PostgreSQL later.
+- New tests prove membership edits clear `activeRevisionId`, return `draft`, keep
+  immutable revisions/member snapshots/research/reveals/source links, do not
+  transfer reveal authorization, and never expose the locked Stage 2 canary.
+- New archive test proves atomic incident archival, archived relationship
+  membership, and preservation of revisions, research, reveals, source links and
+  layout positions.
+
+### Finding 4 — failed layout-write recovery (low)
+
+- Added `LayoutWriteQueue` with merged pending writes, retryable failure
+  retention, explicit-only retry, newest-pending precedence, conflict discard and
+  stale-version retry refusal.
+- `useLayoutPersistence` keeps the failed write, shows a typed failure banner,
+  and exposes “Retry save”. No automatic retries. Queues are scoped by
+  workspace/actor/view; the surface remounts on session switch.
+- Demo runtime/controls gained a one-shot “Simulate layout write failure” fault
+  so the recovery path is browser-verifiable.
+
+### Finding 5 — build root warning
+
+- Parent `GenHacks/package-lock.json` caused Next.js to infer a workspace root
+  outside the Git repository. `next.config.ts` now pins
+  `turbopack.root`/`outputFileTracingRoot` to the application root. The production
+  build no longer emits the warning.
+
+### Regression tests added
+
+- `content-plain-doc.test.ts`: exact multiline/space round-trip, empty document,
+  block math, inline math, multiple paragraphs and marked text are not plain
+  editable.
+- `entity-form-models.test.ts`: title-only, summary-only, tags/dimension-only,
+  multiline, repeated spaces, block LaTeX, explicit edits, destructive structured
+  edits rejected, and conflict-baseline adoption retaining the draft document.
+- `flow-sync.test.ts`: tone, weight, dash, combined style, node metadata and
+  handle/position signatures.
+- `layout-write-queue.test.ts`: retryable retention, explicit retry, newer
+  pending precedence, stale retry refusal, conflict discard, multi-failure merge,
+  scope isolation.
+- `mock-management.contract.test.ts` / shared harness: researched membership and
+  archival preservation, reveal authorization isolation, locked Stage 2
+  non-exposure, historical layout retention.
+
+### Actual verification (Windows, Node 26.15.0)
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Lint | `npm run lint` | exit **0** |
+| Types | `npm run typecheck` | exit **0** |
+| Unit/contract | `npm test` | exit **0** — **19 files / 107 tests** |
+| Build | `npm run build` | exit **0**, no parent-lockfile warning, 9 static routes |
+| Browser | `npm run verify:fe03b` against production build on :3100 | exit **0** — **22 checks** |
+
+New browser checks beyond the FE-03B 16: metadata-only Self-Observation edit
+preserves multiline/consecutive-space content and reload; explicit plain edit
+preserves exact text; structured RichDoc stays read-only and unchanged; Self-String
+tone/weight/dash refresh immediately and after reload; failed layout write offers
+explicit retry and persists; cross-tab stale save shows conflict, retains the draft
+and recovers via “Keep my edits”.
+
+### Limitations and deferred access
+
+- FE-03B still does not implement the TipTap editor. Existing rich Self-Observation
+  documents are preserved read-only; structured editing is FE-04.
+- Historical revision/source *viewing* after membership invalidation remains
+  FE-04/FE-05/FE-06 work. FE-03B-R1 proves storage preservation, reveal isolation
+  and safe `listRevisions` metadata only.
+- The canvas layout queue and inspector nudge remain separate writers; both are
+  version-checked and can surface a typed conflict rather than overwrite.
+- Version conflicts intentionally discard the failed layout patch; only retryable
+  transport failures offer “Retry save”, and stale-version retry is refused.
+
+### Known low-severity issues (accepted at `f10e14e`, deferred)
+
+- **Inspector nudge bypasses the layout retry queue.** The position pad calls
+  `patchLayout` directly, so a transient failure there surfaces a typed error and
+  refetch but is not retained for “Retry save”. Canvas drag/viewport writes use
+  `LayoutWriteQueue`. Impact is low: local optimistic state is refreshed from the
+  committed layout, no data is lost, and the user can nudge again. A simultaneous
+  canvas/nudge write can produce a typed conflict; neither path overwrites newer
+  data. Future correction: route nudge through the same scoped writer.
+- **Intermittent browser-test timeout in the Self-String style check.**
+  `verify:fe03b` waits for the edited edge to render with new tone/weight/dash.
+  Because React Flow uses `onlyRenderVisibleElements` and the query refetch is
+  asynchronous, the edited edge can temporarily be culled or remounted under load.
+  The script now fits the graph and uses a predicate wait, but an occasional 30 s
+  `waitForFunction` timeout remains possible on a slow machine. A rerun succeeds;
+  no application defect has been reproduced outside this timing window. Future
+  correction: assert through a deterministic selected-edge handle rather than
+  viewport-dependent DOM.
+
+### Shared contract changes
+
+- No browser DTO, route, port method, UUID, idempotency or PostgreSQL mapping
+  changed. `GraphManagementRepository` is untouched.
+- Test harness only: the FE-03B management environment now requires adapter-owned
+  `seedResearchedRelationship`, `seedResearchedObservation` and `inspectHistory`.
+- Adapter-internal `RevisionRecord.memberSnapshot?` mirrors D04 for fixture
+  preservation; no IndexedDB version or migration change.
+
+### Next task
+
+FE-04 — Observation and Self-Observation workspaces and the content system. Do not
+start automatically.
+
+---
+
+## 2026-12-15 — FE-03B: knowledge entity management and graph persistence
+
+
+- **Task:** FE-03B. **Branch:** `frontend-dev` from the accepted FE-03A/BE-00
+  baseline. Not pushed, merged or deployed; owner approval required.
+- **Objective:** complete the manual knowledge milestone — four entity kinds,
+  expected-version editing, archive policy, safe local search, per-view layout
+  persistence — without breaking FE-02/FE-03A or BE-01 assumptions.
+
+### Implemented features
+
+- **Unified creation drawer** from the Playground toolbar (desktop and mobile)
+  for Observation, Self-Observation, Connection and Self-String. Required title
+  for formal entities, deterministic Self-Observation title fallback, optional
+  safe summary, open dimension, normalized tags, ordered member picker, pair-first
+  relationship flow, multi-member support to the shared limit, parallel-edge
+  warning, and monochrome Self-String tone/weight/dash.
+- **Editing** through the inspector with shared Zod validation, save/cancel,
+  loading states, unsaved-change guard, typed errors, expected-version checks,
+  conflict banner (“keep my edits” / “discard”), and drafts preserved after any
+  failed save. Membership edits clear the active research pointer and return the
+  relationship to draft without touching historical research/revisions.
+- **Archival** preview with incident-relationship list and retained-record counts,
+  explicit two-step confirmation, version checks, atomic archive of an
+  Observation plus all incident relationships, selection cleanup and reactive
+  graph refresh. Nothing is permanently deleted.
+- **Search** in the toolbar over titles, safe summaries, dimensions, tags and
+  kinds with debounced local queries, keyboard navigation, focus-in-Playground,
+  and hard exclusion of raw personal context, revisions, sources and Stage 2.
+- **Graph persistence:** drag-stop position writes, debounced viewport writes,
+  independent layouts per workspace/user/view, layout versioning without canvas
+  remount, viewport restore on reload, keyboard nudge pad, accurate relationship
+  counts, empty-graph create affordance, explicit demo reset, and no auto-reseed
+  of an intentionally empty workspace.
+- **AI restriction:** no Groq/Exa/generation; the only Generate control is
+  disabled and labelled FE-06. Self entities save immediately without AI.
+
+### Architecture and contract changes
+
+- `GraphRepository` remains unchanged. New additive
+  `GraphManagementRepository extends GraphRepository` owns update, archive
+  preview/archive and search; `KnowledgePorts.graph` and
+  `KnowledgeServiceApi` consume it. No UI component touches IndexedDB.
+- New pure domain schemas: update inputs, archive preview/result, search query and
+  safe result. No existing C03/C04 field, enum or table mapping changed.
+- `features/knowledge/` owns the drawer, forms, validation models, queries,
+  mutations, archive panel, inspector actions/nudge and transient Zustand editor
+  intent. TanStack Query remains the server-style state layer; Zustand only holds
+  transient intent/focus and graph selection.
+- `useLayoutPersistence` serialises batched layout patches per view and writes the
+  committed layout into the query cache (snapshot + projection) so a save cannot
+  be undone by a stale projection. `PlaygroundSurface` merges by ID/signature and
+  preserves selection instead of remounting on layout version changes.
+- Behavior change (authorised by FE-03B): the Playground now loads the layout of
+  the active shell view (`canvas`/`focus`/`cluster`/`sphere`) while projections
+  remain FE-07 work; view switching therefore restores separate layouts.
+
+### Shared contract additions
+
+Documented in `docs/FE-03B_SHARED_CONTRACT_ADDITIONS.md`: operation names map to
+C05 `observations/connections.update`, `previewDelete`, `archive` and local
+search; the new harness `runKnowledgeManagementContractTests` is separate from
+`runRepositoryContractTests` so FE-03A adapter factories still compile.
+
+### Files changed
+
+```text
+src/domain/graph.ts                                  update/archive/search schemas
+src/application/ports/graph-repository.ts            GraphManagementRepository
+src/application/services/knowledge-service.ts        management + layout methods
+src/adapters/mock/indexeddb/mock-graph-repository.ts edit/archive/search
+src/adapters/mock/indexeddb/mock-management.contract.test.ts NEW
+src/tests/contracts/knowledge-management-contract.ts NEW shared suite
+src/components/ui/textarea.tsx                       NEW primitive
+src/features/knowledge/**                            NEW drawer, forms, queries,
+                                                     mutations, archive, actions
+src/features/playground/components/playground-canvas.tsx    layout persistence,
+                                                     focus, selection, empty state
+src/features/playground/queries/use-playground-graph.ts     per-view query key
+src/features/playground/queries/use-layout-persistence.ts   NEW serial queue
+src/features/shell/components/app-toolbar.tsx        functional Create action
+src/features/shell/components/app-shell.tsx          mounts the editor drawer
+src/features/shell/components/command-search.tsx     safe local search
+src/features/shell/components/inspector-content.tsx  edit/archive/nudge
+src/features/demo/components/demo-data-controls.tsx  reset clears all scopes
+package.json                                         verify:fe03b script
+scripts/verify-fe03b.mjs                             NEW Playwright acceptance
+docs/DEVELOPMENT_LOG.md, README.md                   milestone documentation
+docs/FE-03B_SHARED_CONTRACT_ADDITIONS.md             NEW contract note
+docs/FE-03A_REPOSITORY_CONTRACT_TESTS.md             pointer to the new suite
+```
+
+No dependency or lockfile changed. No schema migration was needed (no new store).
+
+### Actual verification (Windows, Node 26.15.0)
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Lint | `npm run lint` | exit **0** |
+| Types | `npm run typecheck` | exit **0** |
+| Unit/contract | `npm test` | exit **0** — **16 files / 87 tests** (67 FE-03A + 20 FE-03B) |
+| Build | `npm run build` | exit **0** — 9 static routes |
+| Browser | `npm run build`, `npm run start -- -p 3100`, `npm run verify:fe03b` | exit **0** — **16 checks** in installed Chrome, 1440×900 then 390×844 |
+
+Browser checks executed by `scripts/verify-fe03b.mjs`:
+
+1. 14 nodes / 13 relationships load from IndexedDB;
+2. Observation create writes immediately, selects the node and updates counts;
+3. Self-Observation raw-only capture derives a deterministic title (no provider);
+4. Connection create with ordered multi-member selection;
+5. Self-String with exactly two endpoints and monochrome style;
+6. selection-seeded connection includes the graph-selected observation;
+7. parallel relationship warning appears and does not block creation;
+8. expected-version edit persists and the inspector updates;
+9. keyboard nudge persists across reload;
+10. archive preview lists the incident relationship; confirmation archives both;
+11. search never returns raw personal content or archived relationships;
+12. second demo workspace stays empty across reload;
+13. switching back restores the first workspace graph;
+14. pointer drag position persists through save and reload;
+15. debounced viewport pan is restored after reload;
+16. 390px responsive toolbar opens the creation drawer without horizontal overflow.
+
+### Decisions, limitations and outstanding risks
+
+- **Layout writes:** the canvas uses a serial, merged layout queue; the inspector
+  nudge writes directly. Both are version-checked, but a simultaneous drag/nudge
+  can surface a typed `conflict` and refetch rather than overwrite. Documented as
+  a known limitation.
+- **Viewport heuristic:** a saved viewport is restored when it differs from
+  `{0,0,1}`; a fresh/default layout uses `fitView`. Focus-from-search zoom is not
+  persisted as the workspace viewport.
+- **Archive visibility:** archived entities disappear from graph and search;
+  historical membership, research, revisions, source links and layout positions
+  remain stored and are counted in the preview. There is no restore UI yet.
+- **Parallel relationships:** allowed; the UI only warns about identical
+  membership. Duplicate members and self-loops remain validation errors.
+- Membership edits intentionally clear `activeRevisionId` and set `draft`.
+- Search is local/lexical over the safe graph projection, not a backend index.
+- Dark mode remains default; light tokens exist but appearance settings stay
+  FE-10. No shell redesign.
+- The FE-03A PostgreSQL spike remains a blocker for FE-12 acceptance; FE-03B did
+  not require or execute it.
+
+### Information required by System 2 (BE-01)
+
+- Implement the additive `GraphManagementRepository` methods with the C05 paths in
+  `docs/FE-03B_SHARED_CONTRACT_ADDITIONS.md`. DTO names, idempotency scope and
+  routes are unchanged.
+- `update*` and `archive*` must compare `expectedVersion` in the same transaction
+  as every write; stale versions are typed `conflict`.
+- Observation archival must archive all incident relationships atomically while
+  retaining ordered membership, research, revisions, source links and layout
+  rows. Relationship archival must leave endpoints active.
+- Membership replacement must validate distinct IDs, Self-String cardinality,
+  workspace membership and parent version atomically.
+- A future backend search endpoint must preserve the FE-03B exclusion of raw
+  context, rationale, revisions, sources and Stage 2 content.
+- Run `runKnowledgeManagementContractTests` from
+  `src/tests/contracts/knowledge-management-contract.ts` against the HTTP adapter
+  in addition to SQL/RLS/pgTAP suites. The FE-03A harness signature is unchanged.
+- No shared contract field, enum or table mapping was renamed; BE-01 can proceed
+  on the same baseline.
+
+### Next task
+
+FE-04 — Observation and Self-Observation workspaces and the content system. Do not
+start automatically.
 
 ---
 

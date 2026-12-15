@@ -53,6 +53,8 @@ export function DemoApplicationProvider({
           },
           resetDemoData: () => demoRuntime.resetDemoData(),
           simulateReadFailure: () => demoRuntime.failNextRead(),
+          simulateLayoutWriteFailure: () =>
+            demoRuntime.failNextLayoutWriteOnce(),
         },
       },
     };

@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "verify:fe03b": "node scripts/verify-fe03b.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.4",

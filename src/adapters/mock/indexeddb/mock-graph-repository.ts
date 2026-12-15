@@ -6,32 +6,49 @@ import {
   normalizeTags,
   parseContract,
   SymposiumError,
+  versionedDeleteInputSchema,
   type IdempotencyOperation,
   type IdempotencyRecord,
   type MutationOptions,
   type UUID,
+  type VersionedDeleteOptions,
 } from "@/domain/contracts";
 import { firstLineOfRichDoc, parseRichDoc } from "@/domain/content";
 import {
+  KNOWLEDGE_SEARCH_LIMIT,
+  archivePreviewSchema,
+  archiveResultSchema,
+  connectionSchema,
   createConnectionInputSchema,
   createObservationInputSchema,
   graphSnapshotSchema,
+  knowledgeSearchQuerySchema,
+  knowledgeSearchResultSchema,
   layoutPatchInputSchema,
   observationSchema,
-  connectionSchema,
+  relationshipFallbackLabel,
+  updateConnectionInputSchema,
+  updateObservationInputSchema,
+  type ArchivePreview,
+  type ArchiveResult,
   type Connection,
   type CreateConnectionInput,
   type CreateObservationInput,
   type GraphLayout,
   type GraphSnapshot,
   type GraphViewKey,
+  type KnowledgeSearchQuery,
+  type KnowledgeSearchResult,
   type LayoutPatchInput,
   type Observation,
+  type SearchMatchField,
+  type UpdateConnectionInput,
+  type UpdateObservationInput,
 } from "@/domain/graph";
 
 import type {
+  GraphManagementRepository,
   GraphQuery,
-  GraphRepository,
 } from "@/application/ports/graph-repository";
 import type { DemoDatabase } from "@/adapters/mock/indexeddb/demo-database";
 import {
@@ -58,6 +75,8 @@ export interface MockGraphRepositoryOptions {
   readonly createId?: () => UUID;
   readonly now?: () => string;
   readonly beforeRead?: () => void;
+  /** Demo-only fault injection for layout-write recovery tests. */
+  readonly beforeWrite?: () => void;
 }
 
 function abortIfNeeded(signal?: AbortSignal): void {
@@ -66,7 +85,61 @@ function abortIfNeeded(signal?: AbortSignal): void {
   }
 }
 
-export class MockGraphRepository implements GraphRepository {
+function includesText(value: string | null, needle: string): boolean {
+  return Boolean(value && value.toLocaleLowerCase().includes(needle));
+}
+
+function matchObservation(
+  record: ObservationRecord,
+  needle: string,
+): SearchMatchField[] {
+  const fields: SearchMatchField[] = [];
+  if (includesText(record.title, needle)) fields.push("title");
+  if (includesText(record.safeSummary, needle)) fields.push("safeSummary");
+  if (includesText(record.dimension, needle)) fields.push("dimension");
+  if (record.tags.some((tag) => includesText(tag, needle))) fields.push("tag");
+
+  const kindTokens =
+    record.kind === "observation"
+      ? ["observation"]
+      : ["self-observation", "self observation"];
+  if (kindTokens.some((token) => token.includes(needle))) {
+    fields.push("kind");
+  }
+
+  return fields;
+}
+
+function matchRelationship(
+  record: ConnectionRecord,
+  needle: string,
+): SearchMatchField[] {
+  const fields: SearchMatchField[] = [];
+  const title = record.title ?? relationshipFallbackLabel(record.kind);
+  if (includesText(title, needle)) fields.push("title");
+  if (includesText(record.safeSummary, needle)) fields.push("safeSummary");
+
+  const kindTokens =
+    record.kind === "connection"
+      ? ["connection"]
+      : ["self-string", "self string"];
+  if (kindTokens.some((token) => token.includes(needle))) {
+    fields.push("kind");
+  }
+
+  return fields;
+}
+
+/** Title-prefix matches rank first; other field matches follow. */
+function matchScore(title: string, needle: string): number {
+  const normalized = title.toLocaleLowerCase();
+  if (normalized.startsWith(needle)) return 0;
+  if (normalized.includes(needle)) return 1;
+  return 2;
+}
+
+
+export class MockGraphRepository implements GraphManagementRepository {
   private readonly createId: () => UUID;
   private readonly now: () => string;
 
@@ -169,6 +242,7 @@ export class MockGraphRepository implements GraphRepository {
     signal?: AbortSignal,
   ): Promise<GraphLayout> {
     abortIfNeeded(signal);
+    this.options.beforeWrite?.();
     const patch = parseContract(layoutPatchInputSchema, input, "layout patch");
     const db = await this.open();
 
@@ -567,6 +641,638 @@ export class MockGraphRepository implements GraphRepository {
       }
       throw error;
     }
+  }
+
+  async updateObservation(
+    id: UUID,
+    input: UpdateObservationInput,
+    signal?: AbortSignal,
+  ): Promise<Observation> {
+    abortIfNeeded(signal);
+    const patch = parseContract(
+      updateObservationInputSchema,
+      input,
+      "observation update",
+    );
+    const db = await this.open();
+    const tx = db.transaction("observations", "readwrite");
+
+    try {
+      const store = tx.objectStore("observations");
+      const record = await store.get(id);
+      if (!record || record.workspaceId !== this.options.workspaceId) {
+        throw new SymposiumError("not_found", "Observation was not found.");
+      }
+      if (record.status === "archived") {
+        throw new SymposiumError(
+          "validation",
+          "Archived knowledge cannot be edited.",
+        );
+      }
+      if (record.version !== patch.expectedVersion) {
+        throw new SymposiumError(
+          "conflict",
+          "The observation changed since it was loaded. Reload and try again.",
+        );
+      }
+      if (record.kind === "observation" && patch.rawContext !== undefined) {
+        throw new SymposiumError(
+          "validation",
+          "Only Self-Observations store raw personal context.",
+        );
+      }
+
+      const rawContext =
+        record.kind === "self-observation"
+          ? patch.rawContext === undefined
+            ? record.rawContext
+            : patch.rawContext === null
+              ? null
+              : parseRichDoc(patch.rawContext)
+          : null;
+
+      const base = {
+        id: record.id,
+        version: record.version + 1,
+        title: patch.title ?? record.title,
+        safeSummary: patch.safeSummary ?? record.safeSummary,
+        dimension:
+          patch.dimension === undefined ? record.dimension : patch.dimension,
+        tags:
+          patch.tags === undefined ? [...record.tags] : normalizeTags(patch.tags),
+        status: record.status,
+        activeRevisionId: record.activeRevisionId,
+        createdAt: record.createdAt,
+        updatedAt: this.now(),
+      };
+
+      const entity =
+        record.kind === "observation"
+          ? observationSchema.parse({
+              ...base,
+              kind: "observation",
+              origin: record.origin,
+            })
+          : observationSchema.parse({
+              ...base,
+              kind: "self-observation",
+              origin: "self_observation",
+              rawContext,
+            });
+
+      await store.put({
+        ...entity,
+        workspaceId: this.options.workspaceId,
+        createdBy: record.createdBy,
+      } as ObservationRecord);
+      await tx.done;
+      return entity;
+    } catch (error) {
+      await this.settleFailedTransaction(tx);
+      throw error;
+    }
+  }
+
+  async updateConnection(
+    id: UUID,
+    input: UpdateConnectionInput,
+    signal?: AbortSignal,
+  ): Promise<Connection> {
+    abortIfNeeded(signal);
+    const patch = parseContract(
+      updateConnectionInputSchema,
+      input,
+      "relationship update",
+    );
+    const db = await this.open();
+    const tx = db.transaction(
+      ["connections", "connectionMembers", "observations"],
+      "readwrite",
+    );
+
+    try {
+      const connectionStore = tx.objectStore("connections");
+      const record = await connectionStore.get(id);
+      if (!record || record.workspaceId !== this.options.workspaceId) {
+        throw new SymposiumError("not_found", "Relationship was not found.");
+      }
+      if (record.status === "archived") {
+        throw new SymposiumError(
+          "validation",
+          "Archived knowledge cannot be edited.",
+        );
+      }
+      if (record.version !== patch.expectedVersion) {
+        throw new SymposiumError(
+          "conflict",
+          "The relationship changed since it was loaded. Reload and try again.",
+        );
+      }
+      if (record.kind === "connection") {
+        if (patch.rationale !== undefined || patch.style !== undefined) {
+          throw new SymposiumError(
+            "validation",
+            "Only Self-Strings store a personal rationale and style.",
+          );
+        }
+        if (patch.title === null) {
+          throw new SymposiumError(
+            "validation",
+            "A formal Connection requires a title.",
+          );
+        }
+      }
+
+      const memberIds = patch.memberIds ?? record.memberIds;
+      if (new Set(memberIds).size !== memberIds.length) {
+        throw new SymposiumError(
+          "validation",
+          "Relationship members must be distinct.",
+        );
+      }
+      if (record.kind === "self-string" && memberIds.length !== 2) {
+        throw new SymposiumError(
+          "validation",
+          "A Self-String must connect exactly two nodes.",
+        );
+      }
+
+      const observationStore = tx.objectStore("observations");
+      for (const memberId of memberIds) {
+        const member = await observationStore.get(memberId);
+        if (
+          !member ||
+          member.workspaceId !== this.options.workspaceId ||
+          member.status === "archived"
+        ) {
+          throw new SymposiumError(
+            "validation",
+            "A relationship member was not found in this workspace.",
+          );
+        }
+      }
+
+      const membershipChanged =
+        memberIds.length !== record.memberIds.length ||
+        memberIds.some(
+          (memberId, index) => memberId !== record.memberIds[index],
+        );
+
+      const base = {
+        id: record.id,
+        version: record.version + 1,
+        safeSummary: patch.safeSummary ?? record.safeSummary,
+        memberIds: [...memberIds],
+        status: membershipChanged ? ("draft" as const) : record.status,
+        activeRevisionId: membershipChanged ? null : record.activeRevisionId,
+        createdAt: record.createdAt,
+        updatedAt: this.now(),
+      };
+
+      const entity =
+        record.kind === "connection"
+          ? connectionSchema.parse({
+              ...base,
+              kind: "connection",
+              title: patch.title ?? record.title,
+            })
+          : connectionSchema.parse({
+              ...base,
+              kind: "self-string",
+              title: patch.title === undefined ? record.title : patch.title,
+              rationale: patch.rationale ?? record.rationale,
+              style: patch.style ?? record.style,
+            });
+
+      if (membershipChanged) {
+        const memberStore = tx.objectStore("connectionMembers");
+        const keys = await memberStore
+          .index("by-connection")
+          .getAllKeys([this.options.workspaceId, record.id]);
+        for (const key of keys) {
+          await memberStore.delete(key);
+        }
+        for (const [ordinal, observationId] of memberIds.entries()) {
+          const member: ConnectionMemberRecord = {
+            key: `${record.id}:${observationId}`,
+            workspaceId: this.options.workspaceId,
+            connectionId: record.id,
+            observationId,
+            ordinal,
+          };
+          await memberStore.put(member);
+        }
+      }
+
+      await connectionStore.put({
+        ...entity,
+        workspaceId: this.options.workspaceId,
+        createdBy: record.createdBy,
+      } as ConnectionRecord);
+      await tx.done;
+      return entity;
+    } catch (error) {
+      await this.settleFailedTransaction(tx);
+      throw error;
+    }
+  }
+
+  async previewObservationArchive(
+    id: UUID,
+    signal?: AbortSignal,
+  ): Promise<ArchivePreview> {
+    abortIfNeeded(signal);
+    const db = await this.open();
+    const record = await db.get("observations", id);
+    if (!record || record.workspaceId !== this.options.workspaceId) {
+      throw new SymposiumError("not_found", "Observation was not found.");
+    }
+    if (record.status === "archived") {
+      throw new SymposiumError(
+        "validation",
+        "This observation is already archived.",
+      );
+    }
+
+    const incidents = await this.incidentRelationships(db, id);
+    const preserved = await this.preservedCounts(db, "observation", id);
+    const positions = await db.countFromIndex(
+      "layoutPositions",
+      "by-observation",
+      [this.options.workspaceId, id],
+    );
+
+    return parseContract(
+      archivePreviewSchema,
+      {
+        entityType: "observation",
+        entityId: record.id,
+        version: record.version,
+        affectedRelationships: incidents.map((incident) => ({
+          id: incident.id,
+          kind: incident.kind,
+          title: incident.title,
+          memberIds: [...incident.memberIds],
+        })),
+        counts: {
+          affectedRelationships: incidents.length,
+          preservedResearchEntries: preserved.researchEntries,
+          preservedRevisions: preserved.revisions,
+          preservedSourceLinks: preserved.sourceLinks,
+          preservedLayoutPositions: positions,
+        },
+      },
+      "archive preview",
+    );
+  }
+
+  async previewConnectionArchive(
+    id: UUID,
+    signal?: AbortSignal,
+  ): Promise<ArchivePreview> {
+    abortIfNeeded(signal);
+    const db = await this.open();
+    const record = await db.get("connections", id);
+    if (!record || record.workspaceId !== this.options.workspaceId) {
+      throw new SymposiumError("not_found", "Relationship was not found.");
+    }
+    if (record.status === "archived") {
+      throw new SymposiumError(
+        "validation",
+        "This relationship is already archived.",
+      );
+    }
+
+    const preserved = await this.preservedCounts(db, "connection", id);
+
+    return parseContract(
+      archivePreviewSchema,
+      {
+        entityType: "connection",
+        entityId: record.id,
+        version: record.version,
+        affectedRelationships: [],
+        counts: {
+          affectedRelationships: 0,
+          preservedResearchEntries: preserved.researchEntries,
+          preservedRevisions: preserved.revisions,
+          preservedSourceLinks: preserved.sourceLinks,
+          preservedLayoutPositions: 0,
+        },
+      },
+      "archive preview",
+    );
+  }
+
+  /**
+   * Archives an Observation and every incidence in one transaction. Ordered
+   * membership, research entries, revisions, sources and layout positions are
+   * retained; nothing is permanently deleted in this milestone.
+   */
+  async archiveObservation(
+    id: UUID,
+    options: VersionedDeleteOptions,
+  ): Promise<ArchiveResult> {
+    const parsed = parseContract(
+      versionedDeleteInputSchema,
+      {
+        expectedVersion: options.expectedVersion,
+        idempotencyKey: options.idempotencyKey,
+      },
+      "observation archive",
+    );
+    const db = await this.open();
+    const tx = db.transaction(
+      ["observations", "connections", "connectionMembers"],
+      "readwrite",
+    );
+
+    try {
+      const observationStore = tx.objectStore("observations");
+      const connectionStore = tx.objectStore("connections");
+      const record = await observationStore.get(id);
+      if (!record || record.workspaceId !== this.options.workspaceId) {
+        throw new SymposiumError("not_found", "Observation was not found.");
+      }
+      if (record.status === "archived") {
+        throw new SymposiumError(
+          "conflict",
+          "This observation was already archived.",
+        );
+      }
+      if (record.version !== parsed.expectedVersion) {
+        throw new SymposiumError(
+          "conflict",
+          "The observation changed since the preview was loaded. Reload and try again.",
+        );
+      }
+
+      const memberRows = await tx
+        .objectStore("connectionMembers")
+        .index("by-observation")
+        .getAll([this.options.workspaceId, id]);
+      const incidentIds = [
+        ...new Set(memberRows.map((row) => row.connectionId)),
+      ];
+      const archivedRelationshipIds: UUID[] = [];
+      const now = this.now();
+
+      for (const connectionId of incidentIds) {
+        const connection = await connectionStore.get(connectionId);
+        if (
+          !connection ||
+          connection.workspaceId !== this.options.workspaceId ||
+          connection.status === "archived"
+        ) {
+          continue;
+        }
+        await connectionStore.put({
+          ...connection,
+          status: "archived",
+          version: connection.version + 1,
+          updatedAt: now,
+        });
+        archivedRelationshipIds.push(connection.id);
+      }
+
+      await observationStore.put({
+        ...record,
+        status: "archived",
+        version: record.version + 1,
+        updatedAt: now,
+      });
+      await tx.done;
+
+      return parseContract(
+        archiveResultSchema,
+        {
+          entityType: "observation",
+          entityId: record.id,
+          version: record.version + 1,
+          archivedRelationshipIds,
+        },
+        "archive result",
+      );
+    } catch (error) {
+      await this.settleFailedTransaction(tx);
+      throw error;
+    }
+  }
+
+  async archiveConnection(
+    id: UUID,
+    options: VersionedDeleteOptions,
+  ): Promise<ArchiveResult> {
+    const parsed = parseContract(
+      versionedDeleteInputSchema,
+      {
+        expectedVersion: options.expectedVersion,
+        idempotencyKey: options.idempotencyKey,
+      },
+      "relationship archive",
+    );
+    const db = await this.open();
+    const tx = db.transaction("connections", "readwrite");
+
+    try {
+      const store = tx.objectStore("connections");
+      const record = await store.get(id);
+      if (!record || record.workspaceId !== this.options.workspaceId) {
+        throw new SymposiumError("not_found", "Relationship was not found.");
+      }
+      if (record.status === "archived") {
+        throw new SymposiumError(
+          "conflict",
+          "This relationship was already archived.",
+        );
+      }
+      if (record.version !== parsed.expectedVersion) {
+        throw new SymposiumError(
+          "conflict",
+          "The relationship changed since the preview was loaded. Reload and try again.",
+        );
+      }
+
+      await store.put({
+        ...record,
+        status: "archived",
+        version: record.version + 1,
+        updatedAt: this.now(),
+      });
+      await tx.done;
+
+      return parseContract(
+        archiveResultSchema,
+        {
+          entityType: "connection",
+          entityId: record.id,
+          version: record.version + 1,
+          archivedRelationshipIds: [],
+        },
+        "archive result",
+      );
+    } catch (error) {
+      await this.settleFailedTransaction(tx);
+      throw error;
+    }
+  }
+
+  /**
+   * Local lexical search over safe graph metadata. Raw personal context,
+   * revisions and Stage 2 content are never indexed or returned.
+   */
+  async search(
+    query: KnowledgeSearchQuery,
+    signal?: AbortSignal,
+  ): Promise<KnowledgeSearchResult[]> {
+    abortIfNeeded(signal);
+    const parsed = parseContract(
+      knowledgeSearchQuerySchema,
+      query,
+      "search query",
+    );
+    const needle = parsed.text.toLocaleLowerCase();
+    const db = await this.open();
+
+    const observations = (
+      await db.getAllFromIndex(
+        "observations",
+        "by-workspace",
+        this.options.workspaceId,
+      )
+    ).filter((record) => record.status !== "archived");
+    const connections = (
+      await db.getAllFromIndex(
+        "connections",
+        "by-workspace",
+        this.options.workspaceId,
+      )
+    ).filter((record) => record.status !== "archived");
+
+    const scored: { result: KnowledgeSearchResult; score: number }[] = [];
+
+    for (const record of observations) {
+      const matchedFields = matchObservation(record, needle);
+      if (matchedFields.length === 0) continue;
+
+      scored.push({
+        score: matchScore(record.title, needle),
+        result: parseContract(
+          knowledgeSearchResultSchema,
+          {
+            type: "node",
+            id: record.id,
+            kind: record.kind,
+            title: record.title,
+            safeSummary: record.safeSummary,
+            dimension: record.dimension,
+            tags: [...record.tags],
+            matchedFields,
+          },
+          "search result",
+        ),
+      });
+    }
+
+    for (const record of connections) {
+      const title = record.title ?? relationshipFallbackLabel(record.kind);
+      const matchedFields = matchRelationship(record, needle);
+      if (matchedFields.length === 0) continue;
+
+      scored.push({
+        score: matchScore(title, needle),
+        result: parseContract(
+          knowledgeSearchResultSchema,
+          {
+            type: "relationship",
+            id: record.id,
+            kind: record.kind,
+            title,
+            safeSummary: record.safeSummary,
+            dimension: null,
+            tags: [],
+            matchedFields,
+          },
+          "search result",
+        ),
+      });
+    }
+
+    const results = scored
+      .sort(
+        (a, b) =>
+          a.score - b.score || a.result.title.localeCompare(b.result.title),
+      )
+      .slice(0, KNOWLEDGE_SEARCH_LIMIT)
+      .map((entry) => entry.result);
+
+    abortIfNeeded(signal);
+    return results;
+  }
+
+  private async settleFailedTransaction(tx: {
+    abort(): void;
+    done: Promise<unknown>;
+  }): Promise<void> {
+    try {
+      tx.abort();
+    } catch {
+      // Already completed or aborted.
+    }
+    try {
+      await tx.done;
+    } catch {
+      // Expected AbortError; the caller re-throws the original failure.
+    }
+  }
+
+  private async incidentRelationships(
+    db: IDBPDatabase<DemoDB>,
+    observationId: UUID,
+  ): Promise<ConnectionRecord[]> {
+    const rows = await db.getAllFromIndex("connectionMembers", "by-observation", [
+      this.options.workspaceId,
+      observationId,
+    ]);
+    const incidents: ConnectionRecord[] = [];
+
+    for (const connectionId of new Set(rows.map((row) => row.connectionId))) {
+      const record = await db.get("connections", connectionId);
+      if (
+        record &&
+        record.workspaceId === this.options.workspaceId &&
+        record.status !== "archived"
+      ) {
+        incidents.push(record);
+      }
+    }
+
+    return incidents.sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  private async preservedCounts(
+    db: IDBPDatabase<DemoDB>,
+    entityType: "observation" | "connection",
+    entityId: UUID,
+  ): Promise<{
+    researchEntries: number;
+    revisions: number;
+    sourceLinks: number;
+  }> {
+    const scope: [string, string, string] = [
+      this.options.workspaceId,
+      entityType,
+      entityId,
+    ];
+    return {
+      researchEntries: await db.countFromIndex(
+        "researchEntries",
+        "by-entity",
+        scope,
+      ),
+      revisions: await db.countFromIndex("revisions", "by-entity", scope),
+      sourceLinks: await db.countFromIndex("sourceLinks", "by-entity", scope),
+    };
   }
 
   private async getLayoutRecord(

@@ -80,6 +80,14 @@ export interface RevisionRecord {
   readonly revisionNo: number;
   readonly stage1: Stage1 | null;
   readonly stage2: Stage2 | null;
+  /**
+   * Immutable membership at publication time (D04). FE-03B records preserve it;
+   * FE-05 membership editing never rewrites this snapshot.
+   */
+  readonly memberSnapshot?: {
+    readonly memberIds: readonly UUID[];
+    readonly inputVersions?: Readonly<Record<string, number>>;
+  } | null;
   readonly schemaVersion: number;
   readonly provenance: Readonly<Record<string, string>>;
   readonly createdBy: UUID;

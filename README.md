@@ -3,11 +3,13 @@
 **Learning Across Dimensions.** A private, cross-dimensional learning workstation
 for observations, relationships and research.
 
-> **Milestone status:** Frontend Phase 03A — shared data and content
-> architecture. The Playground now loads safe DTOs asynchronously through
-> application ports backed by a versioned IndexedDB demo, with canonical Zod
-> contracts, UUID fixtures, content/LaTeX schemas and locked Stage 2 projection.
-> No production backend, authentication or AI provider is wired up. See
+> **Milestone status:** Frontend Phase 03B-R1 — FE-03B corrections complete.
+> Manual Observation, Self-Observation, Connection and Self-String management
+> preserves original Self-Observation RichDoc content on metadata edits, refreshes
+> Self-String styling immediately, retains retryable layout writes for explicit
+> recovery, and is covered by researched-history contract fixtures. Persistence
+> remains the versioned IndexedDB demo; no production backend, authentication or
+> AI provider is wired up. See
 > [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md).
 
 ## Requirements
@@ -31,12 +33,18 @@ npm run dev        # http://localhost:3000 → redirects to /playground
 | `npm run start`     | Serve the production build                     |
 | `npm run lint`      | ESLint (flat config, `eslint-config-next`)     |
 | `npm run typecheck` | `tsc --noEmit` (TypeScript strict mode)        |
-| `npm test`          | Vitest unit suite (domain, adapter, dataset)   |
+| `npm test`          | Vitest unit and contract suites                |
+| `npm run verify:fe03b` | Playwright browser acceptance against `npm start` on port 3100 |
 
 CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, tests and the
 production build on Node.js 22. All gates (`lint`, `typecheck`, `test`, `build`
 and a browser interaction run) are executed for each milestone; results are
 recorded in the development log.
+
+`npm run verify:fe03b` drives an installed Chrome (`channel: "chrome"`) against a
+running production server, so run `npm run build`, then
+`npm run start -- -p 3100`, then the verification script. It never uses a real
+backend or provider.
 
 ## Structure
 
@@ -64,9 +72,11 @@ src/
   components/content/            # shared rich-block and KaTeX renderers
   features/
     demo/                        # demo providers and controls
+    knowledge/                   # FE-03B create/edit/archive UI, forms, queries
     shell/                       # sidebar, toolbar, inspector, shell provider
     playground/                  # canvas, entities, adapter, queries, store
   lib/utils.ts                   # cn()
+scripts/verify-fe03b.mjs         # Playwright browser acceptance
 docs/                            # dossier, master plan, guides, log, ADRs
 AGENTS.md                        # repository instructions for coding agents
 ```
@@ -124,25 +134,29 @@ AGENTS.md                        # repository instructions for coding agents
 | Route         | State in this milestone                            |
 | ------------- | -------------------------------------------------- |
 | `/`           | 307 redirect to `/playground`                      |
-| `/playground` | Interactive graph canvas, minimap, zoom, inspector |
+| `/playground` | Interactive canvas, manual create/edit/archive, search, persisted layouts |
 | `/notes`      | Scaffold: empty state and planned scope            |
 | `/checklist`  | Scaffold                                           |
 | `/profile`    | Scaffold                                           |
 | `/settings`   | Scaffold                                           |
 
 Shell keyboard behaviour: `[` collapses the sidebar, `]` toggles the inspector,
-`⌘K` / `Ctrl K` focuses workspace search. Playground behaviour: `F` fits the
+`⌘K` / `Ctrl K` focuses workspace search. Search results support `↑`/`↓` and
+`Enter` to focus an entity in the Playground. Playground behaviour: `F` fits the
 graph to the screen, `Escape` clears the selection. React Flow nodes and edges
-are keyboard-focusable; `Enter` selects a focused entity.
+are keyboard-focusable; `Enter` selects a focused entity. The inspector's
+position pad is a keyboard alternative to pointer dragging.
 
 ## Out of scope for this milestone
 
 AI providers, production persistence, authentication, hosted Supabase, entity
-workspace routes, graph mutation UI, notes editor, task management and secondary
-features. IndexedDB is development-only demo persistence, not a security
-boundary or a production shadow database. Toolbar actions and the inspector's
-“Open workspace” control that belong to later phases stay disabled and labelled
-with the milestone that delivers them.
+workspace routes (FE-04/FE-05), notes editor, task management, clusters and
+graph intelligence (FE-07) and secondary features. IndexedDB is development-only
+demo persistence, not a security boundary or a production shadow database.
+Toolbar filters/layout and the inspector's “Open workspace” control belong to
+later phases and stay disabled and labelled with the milestone that delivers
+them. No AI generation control is enabled; the disabled Generate control in the
+observation form is a placeholder for FE-06.
 
 ## Documentation
 
