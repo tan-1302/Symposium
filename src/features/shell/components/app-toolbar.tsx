@@ -20,6 +20,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { findNavItem } from "@/config/navigation";
+import { useKnowledgeEditorStore } from "@/features/knowledge/state/knowledge-editor-store";
+import { useGraphSelectionStore } from "@/features/playground/state/graph-selection-store";
 import { CommandSearch } from "@/features/shell/components/command-search";
 import { ToolbarAction } from "@/features/shell/components/toolbar-action";
 import { ViewSwitcher } from "@/features/shell/components/view-switcher";
@@ -34,6 +36,15 @@ export function AppToolbar() {
     setMobileNavOpen,
     setMobileInspectorOpen,
   } = useShell();
+  const openCreate = useKnowledgeEditorStore((state) => state.openCreate);
+  const selection = useGraphSelectionStore((state) => state.selection);
+  const isPlayground = pathname === "/playground";
+
+  const handleCreate = () => {
+    const seedMemberIds =
+      selection?.type === "node" ? [selection.entityId] : [];
+    openCreate("observation", seedMemberIds);
+  };
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b border-hairline bg-surface px-2 sm:px-3">
@@ -97,9 +108,10 @@ export function AppToolbar() {
               <Button
                 variant="secondary"
                 size="sm"
-                disabled
                 className="gap-1.5"
-                aria-label="Create observation"
+                onClick={handleCreate}
+                disabled={!isPlayground}
+                aria-label="Create knowledge"
               >
                 <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
                 Create
@@ -107,10 +119,24 @@ export function AppToolbar() {
             </span>
           </TooltipTrigger>
           <TooltipContent side="bottom" className="flex items-center gap-1.5">
-            <span>Create observation or relationship</span>
-            <span className="text-subtle-foreground">· M02</span>
+            <span>
+              {isPlayground
+                ? "Create an observation, self-observation or relationship"
+                : "Open the Playground to create knowledge"}
+            </span>
           </TooltipContent>
         </Tooltip>
+
+        <Button
+          variant="secondary"
+          size="icon-sm"
+          className="xl:hidden"
+          onClick={handleCreate}
+          disabled={!isPlayground}
+          aria-label="Create knowledge"
+        >
+          <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
+        </Button>
 
         <Separator orientation="vertical" className="mx-1 h-4" />
 

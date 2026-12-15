@@ -44,7 +44,9 @@ export function DemoDataControls() {
   async function resetDemo() {
     await demoCapabilities.resetDemoData();
     clearSelection();
-    await queryClient.invalidateQueries({ queryKey: ["graph"] });
+    // Drop every cached scope (graph views, entity details, archive previews
+    // and local search) so a reset can never show pre-reset data.
+    queryClient.clear();
     setConfirmingReset(false);
   }
 

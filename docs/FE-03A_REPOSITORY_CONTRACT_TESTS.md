@@ -55,6 +55,16 @@ Covered behaviour:
    backend test suites; the shared harness proves operation semantics, not
    production security.
 
+## FE-03B management suite
+
+`src/tests/contracts/knowledge-management-contract.ts` adds a second, separate
+harness: `runKnowledgeManagementContractTests`. It covers creation of all four
+entity kinds, expected-version editing, duplicate/self-loop rejection, ordered
+and atomic membership, archive preview/archival with preserved history, safe
+local search, per-view layout persistence and workspace isolation. It is kept
+separate so this FE-03A function signature and its adapter factories remain
+valid. See `docs/FE-03B_SHARED_CONTRACT_ADDITIONS.md`.
+
 IndexedDB-specific checks (migration v1→v2, reopen persistence, no auto-seed)
 remain in `src/adapters/mock/indexeddb/indexeddb-storage.test.ts` and
 `mock-repository.test.ts`.

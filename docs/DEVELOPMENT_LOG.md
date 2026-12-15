@@ -1,20 +1,188 @@
 # Symposium development log
 
-Status: Frontend Phase 03A complete — shared data/content architecture and
-versioned IndexedDB demo persistence. FE-03A is merged into `main` (`76067af`)
-and System 2 has synchronized the BE-00 environment report on `backend-dev`.
-No production backend, authentication, AI provider or hosted database is
-implemented.
+Status: Frontend Phase 03B complete — knowledge entity creation, editing,
+archival, safe local search and persisted Playground layouts. Manual Observation,
+Self-Observation, Connection and Self-String flows work end-to-end against the
+versioned IndexedDB demo. No production backend, authentication, AI provider or
+hosted database is implemented.
 
 ## Current milestone
 
-FE-03A (shared contracts, asynchronous ports, IndexedDB mock, content/LaTeX and
-locked Stage 2 foundation) — **done and verified** on the FE-02 baseline. The
-full frontend-first sequence and contract baseline are recorded in ADR 0004.
-Next approved slice: FE-03B (entity management). Local PostgreSQL compatibility
-is now **verified on System 2's host** (BE-00 §15: PostgreSQL 17.12, Docker
-29.10.1, Supabase CLI 3.6.0); the FE-03A spike steps themselves remain
-unexecuted and must run before FE-12 acceptance.
+FE-03B (manual knowledge management) — **done and verified** on the FE-03A
+baseline. The additive contract is recorded in
+`docs/FE-03B_SHARED_CONTRACT_ADDITIONS.md`; ADR 0004 still owns the sequence.
+Next approved slice: FE-04 (Observation and Self-Observation workspaces). The
+FE-03A PostgreSQL spike still needs to be executed before FE-12 acceptance.
+
+---
+
+## 2026-12-15 — FE-03B: knowledge entity management and graph persistence
+
+- **Task:** FE-03B. **Branch:** `frontend-dev` from the accepted FE-03A/BE-00
+  baseline. Not pushed, merged or deployed; owner approval required.
+- **Objective:** complete the manual knowledge milestone — four entity kinds,
+  expected-version editing, archive policy, safe local search, per-view layout
+  persistence — without breaking FE-02/FE-03A or BE-01 assumptions.
+
+### Implemented features
+
+- **Unified creation drawer** from the Playground toolbar (desktop and mobile)
+  for Observation, Self-Observation, Connection and Self-String. Required title
+  for formal entities, deterministic Self-Observation title fallback, optional
+  safe summary, open dimension, normalized tags, ordered member picker, pair-first
+  relationship flow, multi-member support to the shared limit, parallel-edge
+  warning, and monochrome Self-String tone/weight/dash.
+- **Editing** through the inspector with shared Zod validation, save/cancel,
+  loading states, unsaved-change guard, typed errors, expected-version checks,
+  conflict banner (“keep my edits” / “discard”), and drafts preserved after any
+  failed save. Membership edits clear the active research pointer and return the
+  relationship to draft without touching historical research/revisions.
+- **Archival** preview with incident-relationship list and retained-record counts,
+  explicit two-step confirmation, version checks, atomic archive of an
+  Observation plus all incident relationships, selection cleanup and reactive
+  graph refresh. Nothing is permanently deleted.
+- **Search** in the toolbar over titles, safe summaries, dimensions, tags and
+  kinds with debounced local queries, keyboard navigation, focus-in-Playground,
+  and hard exclusion of raw personal context, revisions, sources and Stage 2.
+- **Graph persistence:** drag-stop position writes, debounced viewport writes,
+  independent layouts per workspace/user/view, layout versioning without canvas
+  remount, viewport restore on reload, keyboard nudge pad, accurate relationship
+  counts, empty-graph create affordance, explicit demo reset, and no auto-reseed
+  of an intentionally empty workspace.
+- **AI restriction:** no Groq/Exa/generation; the only Generate control is
+  disabled and labelled FE-06. Self entities save immediately without AI.
+
+### Architecture and contract changes
+
+- `GraphRepository` remains unchanged. New additive
+  `GraphManagementRepository extends GraphRepository` owns update, archive
+  preview/archive and search; `KnowledgePorts.graph` and
+  `KnowledgeServiceApi` consume it. No UI component touches IndexedDB.
+- New pure domain schemas: update inputs, archive preview/result, search query and
+  safe result. No existing C03/C04 field, enum or table mapping changed.
+- `features/knowledge/` owns the drawer, forms, validation models, queries,
+  mutations, archive panel, inspector actions/nudge and transient Zustand editor
+  intent. TanStack Query remains the server-style state layer; Zustand only holds
+  transient intent/focus and graph selection.
+- `useLayoutPersistence` serialises batched layout patches per view and writes the
+  committed layout into the query cache (snapshot + projection) so a save cannot
+  be undone by a stale projection. `PlaygroundSurface` merges by ID/signature and
+  preserves selection instead of remounting on layout version changes.
+- Behavior change (authorised by FE-03B): the Playground now loads the layout of
+  the active shell view (`canvas`/`focus`/`cluster`/`sphere`) while projections
+  remain FE-07 work; view switching therefore restores separate layouts.
+
+### Shared contract additions
+
+Documented in `docs/FE-03B_SHARED_CONTRACT_ADDITIONS.md`: operation names map to
+C05 `observations/connections.update`, `previewDelete`, `archive` and local
+search; the new harness `runKnowledgeManagementContractTests` is separate from
+`runRepositoryContractTests` so FE-03A adapter factories still compile.
+
+### Files changed
+
+```text
+src/domain/graph.ts                                  update/archive/search schemas
+src/application/ports/graph-repository.ts            GraphManagementRepository
+src/application/services/knowledge-service.ts        management + layout methods
+src/adapters/mock/indexeddb/mock-graph-repository.ts edit/archive/search
+src/adapters/mock/indexeddb/mock-management.contract.test.ts NEW
+src/tests/contracts/knowledge-management-contract.ts NEW shared suite
+src/components/ui/textarea.tsx                       NEW primitive
+src/features/knowledge/**                            NEW drawer, forms, queries,
+                                                     mutations, archive, actions
+src/features/playground/components/playground-canvas.tsx    layout persistence,
+                                                     focus, selection, empty state
+src/features/playground/queries/use-playground-graph.ts     per-view query key
+src/features/playground/queries/use-layout-persistence.ts   NEW serial queue
+src/features/shell/components/app-toolbar.tsx        functional Create action
+src/features/shell/components/app-shell.tsx          mounts the editor drawer
+src/features/shell/components/command-search.tsx     safe local search
+src/features/shell/components/inspector-content.tsx  edit/archive/nudge
+src/features/demo/components/demo-data-controls.tsx  reset clears all scopes
+package.json                                         verify:fe03b script
+scripts/verify-fe03b.mjs                             NEW Playwright acceptance
+docs/DEVELOPMENT_LOG.md, README.md                   milestone documentation
+docs/FE-03B_SHARED_CONTRACT_ADDITIONS.md             NEW contract note
+docs/FE-03A_REPOSITORY_CONTRACT_TESTS.md             pointer to the new suite
+```
+
+No dependency or lockfile changed. No schema migration was needed (no new store).
+
+### Actual verification (Windows, Node 26.15.0)
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Lint | `npm run lint` | exit **0** |
+| Types | `npm run typecheck` | exit **0** |
+| Unit/contract | `npm test` | exit **0** — **16 files / 87 tests** (67 FE-03A + 20 FE-03B) |
+| Build | `npm run build` | exit **0** — 9 static routes |
+| Browser | `npm run build`, `npm run start -- -p 3100`, `npm run verify:fe03b` | exit **0** — **16 checks** in installed Chrome, 1440×900 then 390×844 |
+
+Browser checks executed by `scripts/verify-fe03b.mjs`:
+
+1. 14 nodes / 13 relationships load from IndexedDB;
+2. Observation create writes immediately, selects the node and updates counts;
+3. Self-Observation raw-only capture derives a deterministic title (no provider);
+4. Connection create with ordered multi-member selection;
+5. Self-String with exactly two endpoints and monochrome style;
+6. selection-seeded connection includes the graph-selected observation;
+7. parallel relationship warning appears and does not block creation;
+8. expected-version edit persists and the inspector updates;
+9. keyboard nudge persists across reload;
+10. archive preview lists the incident relationship; confirmation archives both;
+11. search never returns raw personal content or archived relationships;
+12. second demo workspace stays empty across reload;
+13. switching back restores the first workspace graph;
+14. pointer drag position persists through save and reload;
+15. debounced viewport pan is restored after reload;
+16. 390px responsive toolbar opens the creation drawer without horizontal overflow.
+
+### Decisions, limitations and outstanding risks
+
+- **Layout writes:** the canvas uses a serial, merged layout queue; the inspector
+  nudge writes directly. Both are version-checked, but a simultaneous drag/nudge
+  can surface a typed `conflict` and refetch rather than overwrite. Documented as
+  a known limitation.
+- **Viewport heuristic:** a saved viewport is restored when it differs from
+  `{0,0,1}`; a fresh/default layout uses `fitView`. Focus-from-search zoom is not
+  persisted as the workspace viewport.
+- **Archive visibility:** archived entities disappear from graph and search;
+  historical membership, research, revisions, source links and layout positions
+  remain stored and are counted in the preview. There is no restore UI yet.
+- **Parallel relationships:** allowed; the UI only warns about identical
+  membership. Duplicate members and self-loops remain validation errors.
+- Membership edits intentionally clear `activeRevisionId` and set `draft`.
+- Search is local/lexical over the safe graph projection, not a backend index.
+- Dark mode remains default; light tokens exist but appearance settings stay
+  FE-10. No shell redesign.
+- The FE-03A PostgreSQL spike remains a blocker for FE-12 acceptance; FE-03B did
+  not require or execute it.
+
+### Information required by System 2 (BE-01)
+
+- Implement the additive `GraphManagementRepository` methods with the C05 paths in
+  `docs/FE-03B_SHARED_CONTRACT_ADDITIONS.md`. DTO names, idempotency scope and
+  routes are unchanged.
+- `update*` and `archive*` must compare `expectedVersion` in the same transaction
+  as every write; stale versions are typed `conflict`.
+- Observation archival must archive all incident relationships atomically while
+  retaining ordered membership, research, revisions, source links and layout
+  rows. Relationship archival must leave endpoints active.
+- Membership replacement must validate distinct IDs, Self-String cardinality,
+  workspace membership and parent version atomically.
+- A future backend search endpoint must preserve the FE-03B exclusion of raw
+  context, rationale, revisions, sources and Stage 2 content.
+- Run `runKnowledgeManagementContractTests` from
+  `src/tests/contracts/knowledge-management-contract.ts` against the HTTP adapter
+  in addition to SQL/RLS/pgTAP suites. The FE-03A harness signature is unchanged.
+- No shared contract field, enum or table mapping was renamed; BE-01 can proceed
+  on the same baseline.
+
+### Next task
+
+FE-04 — Observation and Self-Observation workspaces and the content system. Do not
+start automatically.
 
 ---
 

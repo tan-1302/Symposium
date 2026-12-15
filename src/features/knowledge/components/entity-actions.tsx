@@ -1,0 +1,220 @@
+"use client";
+
+import * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  Archive,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Pencil,
+} from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { toUserMessage } from "@/domain/contracts";
+import type { EntityRef } from "@/domain/contracts";
+import type { GraphViewKey } from "@/domain/graph";
+import {
+  getFallbackPosition,
+  type SelectionDetails,
+} from "@/domain/graph-projection";
+
+import { useApplicationRuntime } from "@/application/runtime/application-provider";
+import { useKnowledgeEditorStore } from "@/features/knowledge/state/knowledge-editor-store";
+import {
+  graphQueryKey,
+  usePlaygroundGraph,
+} from "@/features/playground/queries/use-playground-graph";
+import { applyLayoutToCache } from "@/features/playground/queries/use-layout-persistence";
+import { useShell } from "@/features/shell/shell-provider";
+
+export function selectionEntityRef(details: SelectionDetails): EntityRef {
+  return details.type === "node"
+    ? { type: "observation", id: details.node.id }
+    : { type: "connection", id: details.link.id };
+}
+
+/** Edit/archive actions shared by the desktop and mobile inspector. */
+export function SelectionActions({ details }: { details: SelectionDetails }) {
+  const openEdit = useKnowledgeEditorStore((state) => state.openEdit);
+  const openArchive = useKnowledgeEditorStore((state) => state.openArchive);
+  const entityRef = selectionEntityRef(details);
+
+  return (
+    <div className="mt-3 flex gap-1">
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        className="flex-1"
+        onClick={() => openEdit(entityRef)}
+      >
+        <Pencil className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+        Edit
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="flex-1"
+        onClick={() => openArchive(entityRef)}
+      >
+        <Archive className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+        Archive
+      </Button>
+    </div>
+  );
+}
+
+const NUDGE = 16;
+
+/**
+ * Keyboard-accessible alternative to pointer dragging. Each press commits one
+ * batched layout patch and refreshes the authoritative layout version.
+ */
+export function NodeArrangeControls({ nodeId }: { nodeId: string }) {
+  const view = useShell().view as GraphViewKey;
+  const graph = usePlaygroundGraph(view);
+  const runtime = useApplicationRuntime();
+  const queryClient = useQueryClient();
+  const [pending, setPending] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  const data = graph.data;
+  if (!data) return null;
+
+  const index = data.snapshot.nodes.findIndex((node) => node.id === nodeId);
+  if (index < 0) return null;
+
+  const saved = data.snapshot.layout.positions[nodeId];
+  const position = saved ?? getFallbackPosition(index);
+  const key = graphQueryKey(
+    runtime.session.workspaceId,
+    runtime.session.userId,
+    view,
+  );
+
+  async function nudge(dx: number, dy: number) {
+    if (!data) return;
+    setPending(true);
+    setError(null);
+    try {
+      const layout = await runtime.knowledge.patchLayout(view, {
+        expectedVersion: data.snapshot.layout.version,
+        positions: [
+          {
+            observationId: nodeId,
+            x: position.x + dx,
+            y: position.y + dy,
+            pinned: saved?.pinned,
+          },
+        ],
+      });
+      applyLayoutToCache(queryClient, key, layout);
+    } catch (failure) {
+      setError(toUserMessage(failure));
+      await queryClient.invalidateQueries({ queryKey: key });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function direction(
+    label: string,
+    dx: number,
+    dy: number,
+    icon: React.ReactNode,
+  ) {
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={label}
+        title={label}
+        disabled={pending}
+        onClick={() => void nudge(dx, dy)}
+      >
+        {icon}
+      </Button>
+    );
+  }
+
+  return (
+    <section aria-labelledby="inspector-position" className="mt-5">
+      <h2 id="inspector-position" className="label-mono text-subtle-foreground">
+        Position
+      </h2>
+      <div className="glass-inset mt-2 flex items-center justify-between gap-2 rounded-xl px-2.5 py-2">
+        <div
+          role="group"
+          aria-label="Nudge node position"
+          className="grid grid-cols-3 gap-0.5"
+        >
+          <span />
+          {direction(
+            "Move node up",
+            0,
+            -NUDGE,
+            <ArrowUp
+              className="size-3.5"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />,
+          )}
+          <span />
+          {direction(
+            "Move node left",
+            -NUDGE,
+            0,
+            <ArrowLeft
+              className="size-3.5"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />,
+          )}
+          <span className="numeric flex items-center justify-center text-[9px] text-subtle-foreground">
+            {NUDGE}
+          </span>
+          {direction(
+            "Move node right",
+            NUDGE,
+            0,
+            <ArrowRight
+              className="size-3.5"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />,
+          )}
+          <span />
+          {direction(
+            "Move node down",
+            0,
+            NUDGE,
+            <ArrowDown
+              className="size-3.5"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />,
+          )}
+          <span />
+        </div>
+        <p className="numeric text-right text-[10px] text-subtle-foreground">
+          x {Math.round(position.x)}
+          <br />y {Math.round(position.y)}
+        </p>
+      </div>
+      {error ? (
+        <p role="alert" className="mt-1 text-[11px] text-foreground">
+          {error}
+        </p>
+      ) : (
+        <p className="mt-1 text-[11px] text-subtle-foreground">
+          Keyboard alternative to dragging. Saves on every press.
+        </p>
+      )}
+    </section>
+  );
+}
+
