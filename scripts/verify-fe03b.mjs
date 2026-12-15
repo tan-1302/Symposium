@@ -46,13 +46,69 @@ async function saveCreate(dialog, label) {
   await dialog.waitFor({ state: "detached", timeout: 15_000 });
 }
 
-async function searchAndSelect(text) {
-  const search = page.getByLabel("Search workspace");
+async function searchAndSelect(text, target = page) {
+  const search = target.getByLabel("Search workspace");
   await search.fill(text);
-  const option = page.getByRole("option").filter({ hasText: text }).first();
+  const option = target.getByRole("option").filter({ hasText: text }).first();
   await option.waitFor({ timeout: 15_000 });
   await option.click();
-  await page.waitForURL(/\/playground/);
+  await target.waitForURL(/\/playground/);
+}
+
+async function waitForGraph(target = page) {
+  await target.waitForFunction(
+    () => {
+      const element = document.querySelector('[aria-label="Graph counts"]');
+      return /^\d+ nodes · \d+ relationships$/.test(
+        element?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+      );
+    },
+    undefined,
+    { timeout: 15_000 },
+  );
+}
+
+async function readObservations(target = page) {
+  return target.evaluate(async () => {
+    const names = (await indexedDB.databases())
+      .map((item) => item.name)
+      .filter((name) => name && name.startsWith("symposium-demo"));
+    if (!names[0]) return [];
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(names[0]);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const rows = await new Promise((resolve, reject) => {
+      const tx = db.transaction("observations", "readonly");
+      const request = tx.objectStore("observations").getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return rows;
+  });
+}
+
+async function putObservation(target, record) {
+  await target.evaluate(async (value) => {
+    const names = (await indexedDB.databases())
+      .map((item) => item.name)
+      .filter((name) => name && name.startsWith("symposium-demo"));
+    if (!names[0]) throw new Error("demo database not found");
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(names[0]);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction("observations", "readwrite");
+      tx.objectStore("observations").put(value);
+      tx.oncomplete = () => resolve(undefined);
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, record);
 }
 
 try {
@@ -251,6 +307,301 @@ try {
   assert.ok(Math.abs(restoredTransform[0] - pannedTransform[0]) < 1.5);
   assert.ok(Math.abs(restoredTransform[1] - pannedTransform[1]) < 1.5);
   log("Debounced viewport pan is restored after reload");
+
+  const rawStamp = Date.now();
+  const rawText = `Line one\n\nLine   two\n  indented   tail ${rawStamp}`;
+  const derivedRawTitle = rawText.replace(/\s+/g, " ").trim();
+  dialog = await openCreate();
+  await dialog
+    .getByRole("button", { name: "Self-Observation", exact: true })
+    .click();
+  await dialog.locator("#create-raw-thought").fill(rawText);
+  await saveCreate(dialog, "Create Self-Observation");
+  await page.getByRole("heading", { name: derivedRawTitle }).waitFor();
+
+  let observations = await readObservations();
+  const selfRecord = observations.find(
+    (record) =>
+      record.kind === "self-observation" &&
+      record.rawContext?.doc?.content?.[0]?.content?.[0]?.text === rawText,
+  );
+  assert.ok(selfRecord, "self-observation raw record was not found");
+  const selfId = selfRecord.id;
+  const originalRawJson = JSON.stringify(selfRecord.rawContext);
+
+  await searchAndSelect(derivedRawTitle);
+  await page.getByRole("button", { name: "Edit" }).click();
+  const rawEditDialog = page.getByRole("dialog");
+  await rawEditDialog.waitFor();
+  await rawEditDialog
+    .locator("#edit-summary")
+    .fill("Metadata-only summary edit");
+  await rawEditDialog.getByRole("button", { name: "Save changes" }).click();
+  await rawEditDialog.waitFor({ state: "detached", timeout: 15_000 });
+
+  observations = await readObservations();
+  const afterMetadata = observations.find((record) => record.id === selfId);
+  assert.ok(afterMetadata);
+  assert.equal(JSON.stringify(afterMetadata.rawContext), originalRawJson);
+  assert.equal(afterMetadata.version, selfRecord.version + 1);
+
+  await page.reload({ waitUntil: "networkidle" });
+  await waitForGraph();
+  observations = await readObservations();
+  const afterReloadMetadata = observations.find(
+    (record) => record.id === selfId,
+  );
+  assert.ok(afterReloadMetadata);
+  assert.equal(
+    JSON.stringify(afterReloadMetadata.rawContext),
+    originalRawJson,
+  );
+  log("Metadata-only Self-Observation edit preserves multiline raw content and reload");
+
+  await searchAndSelect(derivedRawTitle);
+  await page.getByRole("button", { name: "Edit" }).click();
+  const explicitDialog = page.getByRole("dialog");
+  await explicitDialog.waitFor();
+  const editedRawText = `Edited   first\n\nsecond   line ${Date.now()}`;
+  await explicitDialog.locator("#edit-raw-thought").fill(editedRawText);
+  await explicitDialog.getByRole("button", { name: "Save changes" }).click();
+  await explicitDialog.waitFor({ state: "detached", timeout: 15_000 });
+
+  observations = await readObservations();
+  const explicitRecord = observations.find((record) => record.id === selfId);
+  assert.ok(explicitRecord);
+  assert.equal(
+    explicitRecord.rawContext?.doc?.content?.[0]?.content?.[0]?.text,
+    editedRawText,
+  );
+  log("Explicit plain-text Self-Observation edit preserves exact spaces and line breaks");
+
+  const structuredStamp = Date.now();
+  const structuredTitle = `Structured raw capture ${structuredStamp}`;
+  const structuredRaw = {
+    schemaVersion: 1,
+    doc: {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "Structured line" }],
+        },
+        { type: "blockMath", attrs: { latex: "E=mc^2" } },
+      ],
+    },
+  };
+  const nowIso = new Date().toISOString();
+  const structuredId = crypto.randomUUID();
+  await putObservation(page, {
+    id: structuredId,
+    workspaceId: selfRecord.workspaceId,
+    createdBy: selfRecord.createdBy,
+    kind: "self-observation",
+    origin: "self_observation",
+    title: structuredTitle,
+    safeSummary: "",
+    dimension: null,
+    tags: [],
+    status: "draft",
+    activeRevisionId: null,
+    rawContext: structuredRaw,
+    version: 1,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  });
+  await page.reload({ waitUntil: "networkidle" });
+  await waitForGraph();
+
+  await searchAndSelect(structuredTitle);
+  await page.getByRole("button", { name: "Edit" }).click();
+  const structuredDialog = page.getByRole("dialog");
+  await structuredDialog.waitFor();
+  assert.equal(
+    await structuredDialog.locator("#edit-raw-thought").isDisabled(),
+    true,
+  );
+  await structuredDialog
+    .locator("#edit-summary")
+    .fill("Structured metadata only");
+  await structuredDialog.getByRole("button", { name: "Save changes" }).click();
+  await structuredDialog.waitFor({ state: "detached", timeout: 15_000 });
+
+  observations = await readObservations();
+  const structuredAfter = observations.find(
+    (record) => record.id === structuredId,
+  );
+  assert.ok(structuredAfter);
+  assert.equal(
+    JSON.stringify(structuredAfter.rawContext),
+    JSON.stringify(structuredRaw),
+  );
+  log("Structured rich Self-Observation content is preserved and not editable in FE-03B");
+
+  const selfStringStyles = () =>
+    page
+      .locator(".react-flow__edge-self-string .react-flow__edge-path")
+      .evaluateAll((elements) =>
+        elements
+          .map((element) => element.getAttribute("style") ?? "")
+          .sort(),
+      );
+
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  const stylesBefore = await selfStringStyles();
+  assert.ok(stylesBefore.length > 0, "no Self-String edge paths rendered");
+
+  await searchAndSelect("Prism and chord");
+  await page.getByRole("button", { name: "Edit" }).click();
+  const styleDialog = page.getByRole("dialog");
+  await styleDialog.waitFor();
+  await styleDialog
+    .getByRole("button", { name: "Strong", exact: true })
+    .click();
+  await styleDialog
+    .getByRole("button", { name: "Edge weight 3", exact: true })
+    .click();
+  await styleDialog
+    .getByRole("button", { name: "Solid", exact: true })
+    .click();
+  await styleDialog.getByRole("button", { name: "Save changes" }).click();
+  await styleDialog.waitFor({ state: "detached", timeout: 15_000 });
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Fit graph to screen" }).click();
+  await page.waitForTimeout(500);
+  await page.waitForFunction(() => {
+    const paths = document.querySelectorAll(
+      ".react-flow__edge-self-string .react-flow__edge-path",
+    );
+    return [...paths].some((element) => {
+      const style = element.getAttribute("style") ?? "";
+      return (
+        style.includes("stroke-width: 3") &&
+        style.includes("var(--color-foreground)") &&
+        !style.includes("stroke-dasharray:")
+      );
+    });
+  });
+
+  const stylesAfter = await selfStringStyles();
+  assert.notDeepEqual(stylesAfter, stylesBefore);
+  assert.ok(
+    stylesAfter.some(
+      (style) =>
+        style.includes("stroke-width: 3") &&
+        style.includes("var(--color-foreground)") &&
+        !style.includes("stroke-dasharray:"),
+    ),
+    "Self-String style did not refresh immediately",
+  );
+
+  await page.reload({ waitUntil: "networkidle" });
+  await waitForGraph();
+  await page.getByRole("button", { name: "Fit graph to screen" }).click();
+  await page.waitForTimeout(500);
+  await page.waitForFunction(() => {
+    const paths = document.querySelectorAll(
+      ".react-flow__edge-self-string .react-flow__edge-path",
+    );
+    return [...paths].some((element) =>
+      (element.getAttribute("style") ?? "").includes("stroke-width: 3"),
+    );
+  });
+  assert.ok(
+    (await selfStringStyles()).some(
+      (style) =>
+        style.includes("stroke-width: 3") &&
+        style.includes("var(--color-foreground)") &&
+        !style.includes("stroke-dasharray:"),
+    ),
+  );
+  log("Self-String tone, weight and dash update immediately and persist after reload");
+
+  await page.getByRole("button", { name: "Fit graph to screen" }).click();
+  await page.getByText("Demo · IndexedDB").click();
+  await page
+    .getByRole("button", { name: "Simulate layout write failure" })
+    .click();
+  await page.getByText("Demo · IndexedDB").click();
+
+  const music = page.locator('[aria-label="Observation: Music"]').first();
+  await music.waitFor();
+  const musicBox = await music.boundingBox();
+  assert.ok(musicBox);
+  await page.mouse.move(
+    musicBox.x + musicBox.width / 2,
+    musicBox.y + musicBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    musicBox.x + musicBox.width / 2 + 48,
+    musicBox.y + musicBox.height / 2 + 24,
+    { steps: 8 },
+  );
+  await page.mouse.up();
+
+  const layoutFailure = page
+    .getByRole("alert")
+    .filter({ hasText: "Layout not saved" });
+  await layoutFailure.waitFor({ timeout: 8_000 });
+  await layoutFailure
+    .getByRole("button", { name: "Retry save" })
+    .click();
+  await layoutFailure.waitFor({ state: "detached", timeout: 10_000 });
+  await page.waitForTimeout(600);
+
+  await searchAndSelect("Music");
+  const positionAfterRetry = await position.innerText();
+  await page.reload({ waitUntil: "networkidle" });
+  await waitForGraph();
+  await searchAndSelect("Music");
+  assert.equal(await position.innerText(), positionAfterRetry);
+  log("Failed layout write is retained, retried explicitly and persists");
+
+  const crossTitle = `Cross tab ${Date.now()}`;
+  dialog = await openCreate();
+  await dialog.locator("#create-observation-title").fill(crossTitle);
+  await dialog.locator("#create-observation-summary").fill("Initial summary");
+  await saveCreate(dialog, "Create Observation");
+  await page.getByRole("heading", { name: crossTitle }).waitFor();
+
+  await searchAndSelect(crossTitle);
+  await page.getByRole("button", { name: "Edit" }).click();
+  const crossTabDialog = page.getByRole("dialog");
+  await crossTabDialog.waitFor();
+  await crossTabDialog.locator("#edit-summary").fill("Draft A");
+
+  const pageB = await context.newPage();
+  await pageB.goto(`${baseUrl}/playground`, { waitUntil: "networkidle" });
+  await waitForGraph(pageB);
+  await searchAndSelect(crossTitle, pageB);
+  await pageB.getByRole("button", { name: "Edit" }).click();
+  const pageBDialog = pageB.getByRole("dialog");
+  await pageBDialog.waitFor();
+  await pageBDialog.locator("#edit-summary").fill("Saved B");
+  await pageBDialog.getByRole("button", { name: "Save changes" }).click();
+  await pageBDialog.waitFor({ state: "detached", timeout: 15_000 });
+
+  await crossTabDialog.getByRole("button", { name: "Save changes" }).click();
+  const conflictAlert = crossTabDialog
+    .getByRole("alert")
+    .filter({ hasText: "changed since you opened" });
+  await conflictAlert.waitFor({ timeout: 10_000 });
+  assert.equal(
+    await crossTabDialog.locator("#edit-summary").inputValue(),
+    "Draft A",
+  );
+  await crossTabDialog.getByRole("button", { name: "Keep my edits" }).click();
+  await crossTabDialog.getByRole("button", { name: "Save changes" }).click();
+  await crossTabDialog.waitFor({ state: "detached", timeout: 15_000 });
+
+  await page.reload({ waitUntil: "networkidle" });
+  await waitForGraph();
+  await searchAndSelect(crossTitle);
+  await page.getByText("Draft A", { exact: true }).waitFor();
+  await pageB.close();
+  log("Cross-tab stale save shows conflict, preserves the draft and recovers explicitly");
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(500);

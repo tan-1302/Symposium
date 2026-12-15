@@ -75,6 +75,8 @@ export interface MockGraphRepositoryOptions {
   readonly createId?: () => UUID;
   readonly now?: () => string;
   readonly beforeRead?: () => void;
+  /** Demo-only fault injection for layout-write recovery tests. */
+  readonly beforeWrite?: () => void;
 }
 
 function abortIfNeeded(signal?: AbortSignal): void {
@@ -240,6 +242,7 @@ export class MockGraphRepository implements GraphManagementRepository {
     signal?: AbortSignal,
   ): Promise<GraphLayout> {
     abortIfNeeded(signal);
+    this.options.beforeWrite?.();
     const patch = parseContract(layoutPatchInputSchema, input, "layout patch");
     const db = await this.open();
 

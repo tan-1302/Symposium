@@ -6,6 +6,10 @@ import { AlertTriangle, LoaderCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  exactPlainTextFromRichDoc,
+  plainTextFromRichDoc,
+} from "@/domain/content";
 import { isSymposiumError, toUserMessage } from "@/domain/contracts";
 import {
   getObservationKindLabel,
@@ -248,6 +252,11 @@ export function EditEntityPanel({
         entity.id,
       )
     : undefined;
+  const originalRawText = values.rawContext
+    ? values.rawEditable
+      ? exactPlainTextFromRichDoc(values.rawContext) ?? ""
+      : plainTextFromRichDoc(values.rawContext)
+    : "";
 
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
@@ -369,14 +378,25 @@ export function EditEntityPanel({
           <Field
             label="Raw thought"
             htmlFor="edit-raw-thought"
-            hint="Private. Never shown on the graph or in search; clearing it keeps your title and safe summary."
+            hint={
+              values.rawEditable
+                ? "Private. Line breaks and consecutive spaces are preserved exactly in the original document."
+                : "This rich personal document is preserved as-is. Structured editing arrives in FE-04; metadata edits never alter it."
+            }
             error={errors.rawThought}
           >
             <Textarea
               id="edit-raw-thought"
               value={values.rawThought}
-              onChange={(event) => update({ rawThought: event.target.value })}
-              disabled={pending}
+              onChange={(event) =>
+                update({
+                  rawThought: event.target.value,
+                  rawDirty: event.target.value !== originalRawText,
+                })
+              }
+              disabled={pending || !values.rawEditable}
+              readOnly={!values.rawEditable}
+              aria-readonly={!values.rawEditable}
               aria-invalid={Boolean(errors.rawThought)}
             />
           </Field>

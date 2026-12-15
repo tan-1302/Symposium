@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { EntityRef } from "@/domain/contracts";
 import { richDocFromPlainText } from "@/domain/content";
 import type { GraphManagementRepository } from "@/application/ports/graph-repository";
 import type { LearningRepository } from "@/application/ports/learning-repository";
@@ -19,12 +20,56 @@ export interface ManagementContractFixture {
   readonly canary: string;
 }
 
+/** Deterministic researched-history fixture returned by the adapter setup. */
+export interface ResearchedHistoryFixture {
+  readonly entityRef: EntityRef;
+  readonly activeRevisionId: string;
+  readonly historicalRevisionId: string;
+  readonly allRevisionIds: readonly string[];
+  readonly researchEntryIds: readonly string[];
+  readonly sourceLinkIds: readonly string[];
+  readonly revealRevisionIds: readonly string[];
+  readonly canary: string;
+}
+
+export interface RelationshipHistoryFixture extends ResearchedHistoryFixture {
+  readonly memberIds: readonly string[];
+}
+
+export type ObservationHistoryFixture = ResearchedHistoryFixture;
+
+export interface HistoryInspection {
+  readonly revisionIds: readonly string[];
+  readonly memberSnapshots: readonly (readonly string[] | null)[];
+  readonly stage1RevisionIds: readonly string[];
+  readonly stage2RevisionIds: readonly string[];
+  readonly researchEntryIds: readonly string[];
+  readonly revealKeys: readonly string[];
+  readonly sourceLinkIds: readonly string[];
+  readonly sourceLinkVisibilities: Readonly<Record<string, string>>;
+  readonly layoutPositionCount: number;
+}
+
 export interface KnowledgeManagementContractEnvironment {
   readonly name: string;
   readonly fixture: ManagementContractFixture;
   graph(session: ManagementContractSession): GraphManagementRepository;
   research(session: ManagementContractSession): ResearchRepository;
   learning(session: ManagementContractSession): LearningRepository;
+  /**
+   * Adapter-owned setup for researched entities. The same shape can be seeded in
+   * PostgreSQL (private revisions, reveals, sources, membership snapshots).
+   */
+  seedResearchedRelationship(
+    session: ManagementContractSession,
+  ): Promise<RelationshipHistoryFixture>;
+  seedResearchedObservation(
+    session: ManagementContractSession,
+  ): Promise<ObservationHistoryFixture>;
+  inspectHistory(
+    session: ManagementContractSession,
+    entityRef: EntityRef,
+  ): Promise<HistoryInspection>;
 }
 
 /**
@@ -710,6 +755,169 @@ export function runKnowledgeManagementContractTests(
         .graph(fixture.primary)
         .getObservation(created.id);
       expect(final.version).toBe(created.version + 1);
+    });
+    it("invalidates active research on membership change while preserving history", async () => {
+      const primary = fixture.primary;
+      const graph = env.graph(primary);
+      const learning = env.learning(primary);
+      const research = env.research(primary);
+      const researched = await env.seedResearchedRelationship(primary);
+
+      const before = await env.inspectHistory(primary, researched.entityRef);
+      expect([...before.revisionIds].sort()).toEqual(
+        [...researched.allRevisionIds].sort(),
+      );
+      expect(before.memberSnapshots).toEqual([
+        researched.memberIds,
+        researched.memberIds,
+      ]);
+      expect([...before.sourceLinkIds].sort()).toEqual(
+        [...researched.sourceLinkIds].sort(),
+      );
+      expect(before.revealKeys).toHaveLength(1);
+      expect(before.researchEntryIds).toEqual(
+        expect.arrayContaining([researched.researchEntryIds[0]]),
+      );
+
+      const locked = await learning.getLearning(researched.entityRef);
+      expect(locked.stage2.state).toBe("locked");
+      expect(JSON.stringify(locked)).not.toContain(researched.canary);
+
+      const summariesBefore = await learning.listRevisions(
+        researched.entityRef,
+      );
+      const statesBefore = Object.fromEntries(
+        summariesBefore.map((summary) => [summary.id, summary.stage2State]),
+      );
+      expect(statesBefore[researched.historicalRevisionId]).toBe("revealed");
+      expect(statesBefore[researched.activeRevisionId]).toBe("locked");
+
+      const third = await graph.createObservation(
+        { kind: "observation", title: unique("Membership addition") },
+        mutation(),
+      );
+      const current = await graph.getConnection(researched.entityRef.id);
+      const updated = await graph.updateConnection(researched.entityRef.id, {
+        expectedVersion: current.version,
+        memberIds: [...researched.memberIds, third.id],
+      });
+
+      expect(updated.activeRevisionId).toBeNull();
+      expect(updated.status).toBe("draft");
+      expect(updated.memberIds).toEqual([...researched.memberIds, third.id]);
+
+      const afterLearning = await learning.getLearning(researched.entityRef);
+      expect(afterLearning.revisionId).toBeNull();
+      expect(afterLearning.stage2.state).toBe("not_generated");
+      expect(JSON.stringify(afterLearning)).not.toContain(researched.canary);
+
+      const summariesAfter = await learning.listRevisions(
+        researched.entityRef,
+      );
+      expect(
+        Object.fromEntries(
+          summariesAfter.map((summary) => [summary.id, summary.stage2State]),
+        ),
+      ).toEqual(statesBefore);
+
+      const after = await env.inspectHistory(primary, researched.entityRef);
+      expect([...after.revisionIds].sort()).toEqual(
+        [...before.revisionIds].sort(),
+      );
+      expect(after.memberSnapshots).toEqual(before.memberSnapshots);
+      expect(after.sourceLinkVisibilities).toEqual(
+        before.sourceLinkVisibilities,
+      );
+      expect([...after.stage1RevisionIds].sort()).toEqual(
+        [...before.stage1RevisionIds].sort(),
+      );
+      expect([...after.stage2RevisionIds].sort()).toEqual(
+        [...before.stage2RevisionIds].sort(),
+      );
+      expect([...after.revealKeys].sort()).toEqual(
+        [...before.revealKeys].sort(),
+      );
+      expect([...after.sourceLinkIds].sort()).toEqual(
+        [...before.sourceLinkIds].sort(),
+      );
+      expect([...after.researchEntryIds].sort()).toEqual(
+        [...before.researchEntryIds].sort(),
+      );
+
+      const entries = await research.listEntries(researched.entityRef);
+      expect(entries.map((entry) => entry.id)).toContain(
+        researched.researchEntryIds[0],
+      );
+      expect(await graph.search({ text: researched.canary })).toEqual([]);
+    });
+
+    it("archives a researched observation atomically and preserves its history", async () => {
+      const primary = fixture.primary;
+      const graph = env.graph(primary);
+      const researched = await env.seedResearchedObservation(primary);
+      const before = await env.inspectHistory(primary, researched.entityRef);
+      expect(before.layoutPositionCount).toBeGreaterThan(0);
+
+      const incidentNode = await graph.createObservation(
+        { kind: "observation", title: unique("Incident archive target") },
+        mutation(),
+      );
+      const incident = await graph.createConnection(
+        {
+          kind: "connection",
+          title: unique("Incident with researched observation"),
+          memberIds: [researched.entityRef.id, incidentNode.id],
+        },
+        mutation(),
+      );
+
+      const current = await graph.getObservation(researched.entityRef.id);
+      const result = await graph.archiveObservation(
+        researched.entityRef.id,
+        { expectedVersion: current.version },
+      );
+      expect(result.archivedRelationshipIds).toContain(incident.id);
+
+      const snapshot = await graph.getGraph();
+      expect(
+        snapshot.nodes.some((node) => node.id === researched.entityRef.id),
+      ).toBe(false);
+      expect(
+        snapshot.relationships.some((link) => link.id === incident.id),
+      ).toBe(false);
+
+      const archivedIncident = await graph.getConnection(incident.id);
+      expect(archivedIncident.status).toBe("archived");
+      expect(archivedIncident.memberIds).toContain(researched.entityRef.id);
+
+      const after = await env.inspectHistory(primary, researched.entityRef);
+      expect([...after.revisionIds].sort()).toEqual(
+        [...before.revisionIds].sort(),
+      );
+      expect([...after.stage1RevisionIds].sort()).toEqual(
+        [...before.stage1RevisionIds].sort(),
+      );
+      expect([...after.stage2RevisionIds].sort()).toEqual(
+        [...before.stage2RevisionIds].sort(),
+      );
+      expect([...after.revealKeys].sort()).toEqual(
+        [...before.revealKeys].sort(),
+      );
+      expect([...after.sourceLinkIds].sort()).toEqual(
+        [...before.sourceLinkIds].sort(),
+      );
+      expect([...after.researchEntryIds].sort()).toEqual(
+        [...before.researchEntryIds].sort(),
+      );
+      expect(after.layoutPositionCount).toBe(before.layoutPositionCount);
+      expect(after.sourceLinkVisibilities).toEqual(
+        before.sourceLinkVisibilities,
+      );
+
+      const learning = await env
+        .learning(primary)
+        .getLearning(researched.entityRef);
+      expect(JSON.stringify(learning)).not.toContain(researched.canary);
     });
   });
 }

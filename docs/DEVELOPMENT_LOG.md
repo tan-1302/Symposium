@@ -1,22 +1,159 @@
 # Symposium development log
 
-Status: Frontend Phase 03B complete — knowledge entity creation, editing,
-archival, safe local search and persisted Playground layouts. Manual Observation,
-Self-Observation, Connection and Self-String flows work end-to-end against the
-versioned IndexedDB demo. No production backend, authentication, AI provider or
-hosted database is implemented.
+Status: Frontend Phase 03B-R1 complete — FE-03B corrections. Original
+Self-Observation RichDoc content is preserved through metadata edits, Self-String
+style changes refresh immediately, researched-history fixtures prove archive and
+membership preservation, retryable layout writes can be recovered explicitly, and
+the production build pins the application root. No production backend,
+authentication, AI provider or hosted database is implemented.
 
 ## Current milestone
 
-FE-03B (manual knowledge management) — **done and verified** on the FE-03A
-baseline. The additive contract is recorded in
-`docs/FE-03B_SHARED_CONTRACT_ADDITIONS.md`; ADR 0004 still owns the sequence.
-Next approved slice: FE-04 (Observation and Self-Observation workspaces). The
-FE-03A PostgreSQL spike still needs to be executed before FE-12 acceptance.
+FE-03B-R1 (FE-03B corrections) — **done and verified** on `frontend-dev`. The
+additive contract is recorded in `docs/FE-03B_SHARED_CONTRACT_ADDITIONS.md`; ADR
+0004 still owns the sequence. Next approved slice: FE-04 (Observation and
+Self-Observation workspaces). The FE-03A PostgreSQL spike still needs execution
+before FE-12 acceptance.
+
+---
+
+## 2026-12-15 — FE-03B-R1: content integrity and regression corrections
+
+- **Task:** FE-03B-R1. **Branch:** `frontend-dev` from FE-03B (`ebe9721`).
+  Not pushed, merged or deployed.
+- **Scope:** resolve the four Codex findings plus the build-root warning without
+  rewriting FE-03B or changing the browser DTO contract.
+
+### Finding 1 — Self-Observation content preservation (high)
+
+- `valuesFromObservation` no longer converts `rawContext` to collapsed plain text
+  for edits. It keeps the canonical `RichDoc`, exposes exact text only when the
+  document is losslessly plain-text representable, and marks whether the user
+  actually changed it (`rawEditable`, `rawDirty`).
+- Metadata-only edits omit `rawContext` from the PATCH input entirely, so the
+  repository preserves line breaks, consecutive spaces, marks, math nodes and
+  document structure byte-for-byte.
+- Structured documents that the FE-03B textarea cannot reproduce are read-only in
+  the quick editor; a forced raw replacement is rejected with a typed field
+  error rather than destroying content. Full rich editing remains FE-04.
+- Explicit plain-text edits use `richDocFromPlainText` on the exact textarea
+  value (no trim/collapse) and remain intentionally destructive only when the
+  user actually types.
+- Conflict recovery keeps the draft `rawContext`/`rawDirty`; “discard” adopts the
+  latest canonical document; cancel and failed saves never write.
+- New helpers `exactPlainTextFromRichDoc` and `isPlainTextRichDoc` in
+  `src/domain/content.ts`.
+
+### Finding 2 — Self-String style synchronization (medium)
+
+- React Flow synchronization now uses `flowElementsSignature` (nodes: id, type,
+  position, aria label and full safe node data; edges: id, type, endpoints,
+  handles, label, alias, relationship kind, curved flag and full style).
+- `SelfStringEdge` actually renders the approved monochrome style: tone maps to
+  hairline/strong/foreground, weight 1–4 drives stroke width, dash controls
+  `stroke-dasharray`, and selection keeps the existing emphasis.
+- Style-only edits replace edge props without remounting the canvas, preserve
+  edge identity/selection, and keep node positions and viewport unchanged.
+
+### Finding 3 — historical-preservation contract tests (medium)
+
+- Added `researched-history-fixture.ts` with deterministic researched entities:
+  active + historical revisions, immutable member snapshots, Stage 1/Stage 2
+  content, personal research, per-revision reveals, and pre/post-reveal source
+  links. `RevisionRecord.memberSnapshot?` records the D04 snapshot without a
+  storage migration.
+- Extended the shared management harness with adapter-owned
+  `seedResearchedRelationship`, `seedResearchedObservation` and `inspectHistory`
+  hooks so the same assertions can run against HTTP/PostgreSQL later.
+- New tests prove membership edits clear `activeRevisionId`, return `draft`, keep
+  immutable revisions/member snapshots/research/reveals/source links, do not
+  transfer reveal authorization, and never expose the locked Stage 2 canary.
+- New archive test proves atomic incident archival, archived relationship
+  membership, and preservation of revisions, research, reveals, source links and
+  layout positions.
+
+### Finding 4 — failed layout-write recovery (low)
+
+- Added `LayoutWriteQueue` with merged pending writes, retryable failure
+  retention, explicit-only retry, newest-pending precedence, conflict discard and
+  stale-version retry refusal.
+- `useLayoutPersistence` keeps the failed write, shows a typed failure banner,
+  and exposes “Retry save”. No automatic retries. Queues are scoped by
+  workspace/actor/view; the surface remounts on session switch.
+- Demo runtime/controls gained a one-shot “Simulate layout write failure” fault
+  so the recovery path is browser-verifiable.
+
+### Finding 5 — build root warning
+
+- Parent `GenHacks/package-lock.json` caused Next.js to infer a workspace root
+  outside the Git repository. `next.config.ts` now pins
+  `turbopack.root`/`outputFileTracingRoot` to the application root. The production
+  build no longer emits the warning.
+
+### Regression tests added
+
+- `content-plain-doc.test.ts`: exact multiline/space round-trip, empty document,
+  block math, inline math, multiple paragraphs and marked text are not plain
+  editable.
+- `entity-form-models.test.ts`: title-only, summary-only, tags/dimension-only,
+  multiline, repeated spaces, block LaTeX, explicit edits, destructive structured
+  edits rejected, and conflict-baseline adoption retaining the draft document.
+- `flow-sync.test.ts`: tone, weight, dash, combined style, node metadata and
+  handle/position signatures.
+- `layout-write-queue.test.ts`: retryable retention, explicit retry, newer
+  pending precedence, stale retry refusal, conflict discard, multi-failure merge,
+  scope isolation.
+- `mock-management.contract.test.ts` / shared harness: researched membership and
+  archival preservation, reveal authorization isolation, locked Stage 2
+  non-exposure, historical layout retention.
+
+### Actual verification (Windows, Node 26.15.0)
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Lint | `npm run lint` | exit **0** |
+| Types | `npm run typecheck` | exit **0** |
+| Unit/contract | `npm test` | exit **0** — **19 files / 107 tests** |
+| Build | `npm run build` | exit **0**, no parent-lockfile warning, 9 static routes |
+| Browser | `npm run verify:fe03b` against production build on :3100 | exit **0** — **22 checks** |
+
+New browser checks beyond the FE-03B 16: metadata-only Self-Observation edit
+preserves multiline/consecutive-space content and reload; explicit plain edit
+preserves exact text; structured RichDoc stays read-only and unchanged; Self-String
+tone/weight/dash refresh immediately and after reload; failed layout write offers
+explicit retry and persists; cross-tab stale save shows conflict, retains the draft
+and recovers via “Keep my edits”.
+
+### Limitations and deferred access
+
+- FE-03B still does not implement the TipTap editor. Existing rich Self-Observation
+  documents are preserved read-only; structured editing is FE-04.
+- Historical revision/source *viewing* after membership invalidation remains
+  FE-04/FE-05/FE-06 work. FE-03B-R1 proves storage preservation, reveal isolation
+  and safe `listRevisions` metadata only.
+- The canvas layout queue and inspector nudge remain separate writers; both are
+  version-checked and can surface a typed conflict rather than overwrite.
+- Version conflicts intentionally discard the failed layout patch; only retryable
+  transport failures offer “Retry save”, and stale-version retry is refused.
+
+### Shared contract changes
+
+- No browser DTO, route, port method, UUID, idempotency or PostgreSQL mapping
+  changed. `GraphManagementRepository` is untouched.
+- Test harness only: the FE-03B management environment now requires adapter-owned
+  `seedResearchedRelationship`, `seedResearchedObservation` and `inspectHistory`.
+- Adapter-internal `RevisionRecord.memberSnapshot?` mirrors D04 for fixture
+  preservation; no IndexedDB version or migration change.
+
+### Next task
+
+FE-04 — Observation and Self-Observation workspaces and the content system. Do not
+start automatically.
 
 ---
 
 ## 2026-12-15 — FE-03B: knowledge entity management and graph persistence
+
 
 - **Task:** FE-03B. **Branch:** `frontend-dev` from the accepted FE-03A/BE-00
   baseline. Not pushed, merged or deployed; owner approval required.

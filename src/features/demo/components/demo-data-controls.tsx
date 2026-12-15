@@ -55,6 +55,10 @@ export function DemoDataControls() {
     queryClient.invalidateQueries({ queryKey: ["graph"] });
   }
 
+  function simulateLayoutFailure() {
+    demoCapabilities.simulateLayoutWriteFailure();
+  }
+
   return (
     <details className="pointer-events-auto group w-full max-w-[260px]">
       <summary className="glass flex cursor-pointer list-none items-center justify-between gap-2 rounded-full px-2.5 py-1">
@@ -115,6 +119,14 @@ export function DemoDataControls() {
             onClick={simulateFailure}
           >
             Simulate read failure
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full justify-start"
+            onClick={simulateLayoutFailure}
+          >
+            Simulate layout write failure
           </Button>
         </div>
       </div>

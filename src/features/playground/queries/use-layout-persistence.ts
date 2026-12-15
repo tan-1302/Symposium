@@ -5,23 +5,18 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import type { PlaygroundData } from "@/application/services/knowledge-service";
+import { isSymposiumError, toUserMessage } from "@/domain/contracts";
 import type { GraphLayout, GraphViewKey, GraphViewport } from "@/domain/graph";
 
 import { graphQueryKey } from "@/features/playground/queries/use-playground-graph";
+import {
+  LayoutWriteQueue,
+  type LayoutWrite,
+} from "@/features/playground/queries/layout-write-queue";
 
-interface PositionWrite {
-  x: number;
-  y: number;
-  pinned?: boolean;
-}
-
-interface LayoutWrite {
-  positions: Map<string, PositionWrite>;
-  viewport?: GraphViewport;
-}
-
-function emptyWrite(): LayoutWrite {
-  return { positions: new Map() };
+export interface LayoutFailureState {
+  readonly message: string;
+  readonly retryable: boolean;
 }
 
 /**
@@ -53,35 +48,41 @@ export function applyLayoutToCache(
 /**
  * Serialises batched layout patches for one workspace + actor + view.
  *
- * Writes are queued, merged and applied one at a time with the latest cached
- * layout version, so drag-stop positions and a debounced viewport save can
- * never race each other into a 409. The returned layout is written straight
- * into the graph cache: no refetch, so the canvas keeps its local drag state.
+ * - Writes are merged and applied with the latest cached layout version.
+ * - Retryable failures keep the attempted write for an explicit retry.
+ * - Retry is refused once the layout version advanced, so a stale retry can
+ *   never overwrite newer committed layouts.
+ * - A version conflict drops the stale patch and asks the caller to reload.
+ * - No automatic retries are performed.
  */
 export function useLayoutPersistence(viewKey: GraphViewKey) {
   const runtime = useApplicationRuntime();
   const session = runtime.session;
   const queryClient = useQueryClient();
-  const pending = React.useRef<LayoutWrite>(emptyWrite());
+  const scope = `${session.workspaceId}:${session.userId}:${viewKey}`;
+  const queue = React.useMemo(() => new LayoutWriteQueue(scope), [scope]);
   const chain = React.useRef<Promise<void> | null>(null);
-  const [error, setError] = React.useState<unknown>(null);
+  const [failureState, setFailureState] = React.useState<
+    (LayoutFailureState & { scope: string }) | null
+  >(null);
 
-  const flush = React.useCallback(async () => {
-    const key = graphQueryKey(session.workspaceId, session.userId, viewKey);
+  const failure =
+    failureState?.scope === scope
+      ? { message: failureState.message, retryable: failureState.retryable }
+      : null;
 
-    for (;;) {
-      const hasPositions = pending.current.positions.size > 0;
-      if (!hasPositions && !pending.current.viewport) return;
+  const key = graphQueryKey(session.workspaceId, session.userId, viewKey);
 
+  const commit = React.useCallback(
+    async (write: LayoutWrite): Promise<boolean> => {
       const data = queryClient.getQueryData<PlaygroundData>(key);
-      if (!data) return;
+      if (!data) return false;
 
-      const write = pending.current;
-      pending.current = emptyWrite();
+      const expectedVersion = data.snapshot.layout.version;
 
       try {
         const layout = await runtime.knowledge.patchLayout(viewKey, {
-          expectedVersion: data.snapshot.layout.version,
+          expectedVersion,
           positions: [...write.positions.entries()].map(
             ([observationId, position]) => ({
               observationId,
@@ -94,38 +95,54 @@ export function useLayoutPersistence(viewKey: GraphViewKey) {
         });
 
         applyLayoutToCache(queryClient, key, layout);
-        setError(null);
-      } catch (failure) {
-        // A stale version means another writer committed first. Refresh the
-        // authoritative layout and surface a typed error; never overwrite.
-        setError(failure);
+        queue.discardFailure();
+        setFailureState(null);
+        return true;
+      } catch (error) {
+        const conflict = isSymposiumError(error) && error.code === "conflict";
+        queue.recordFailure(
+          write,
+          expectedVersion,
+          conflict ? "conflict" : "retryable",
+          error,
+        );
+        setFailureState({
+          scope,
+          message: conflict
+            ? "The layout changed elsewhere. The failed change was not re-applied; reload the canvas before moving it again."
+            : toUserMessage(error),
+          retryable: queue.canRetry(expectedVersion),
+        });
         await queryClient.invalidateQueries({ queryKey: key });
-        return;
+        return false;
       }
+    },
+    [key, queryClient, queue, runtime, scope, viewKey],
+  );
+
+  const flush = React.useCallback(async () => {
+    for (;;) {
+      const write = queue.takePending();
+      if (!write) return;
+      const committed = await commit(write);
+      if (!committed) return;
     }
-  }, [
-    queryClient,
-    runtime,
-    session.userId,
-    session.workspaceId,
-    viewKey,
-  ]);
+  }, [commit, queue]);
+
+  const start = React.useCallback((): Promise<void> => {
+    if (chain.current) return chain.current;
+    chain.current = flush().finally(() => {
+      chain.current = null;
+    });
+    return chain.current;
+  }, [flush]);
 
   const enqueue = React.useCallback(
     (write: LayoutWrite): Promise<void> => {
-      for (const [id, position] of write.positions) {
-        pending.current.positions.set(id, position);
-      }
-      if (write.viewport) pending.current.viewport = write.viewport;
-
-      if (!chain.current) {
-        chain.current = flush().finally(() => {
-          chain.current = null;
-        });
-      }
-      return chain.current;
+      queue.enqueue(write);
+      return start();
     },
-    [flush],
+    [queue, start],
   );
 
   const savePositions = React.useCallback(
@@ -157,5 +174,32 @@ export function useLayoutPersistence(viewKey: GraphViewKey) {
     [enqueue],
   );
 
-  return { savePositions, saveViewport, error };
+  const retry = React.useCallback(async (): Promise<void> => {
+    if (chain.current) return;
+
+    const data = queryClient.getQueryData<PlaygroundData>(key);
+    if (!data) return;
+
+    const write = queue.takeRetry(data.snapshot.layout.version);
+    if (!write) {
+      setFailureState({
+        scope,
+        message:
+          "The layout changed since the failed save. The failed change was not re-applied.",
+        retryable: false,
+      });
+      return;
+    }
+
+    setFailureState(null);
+    chain.current = (async () => {
+      const committed = await commit(write);
+      if (committed) await flush();
+    })().finally(() => {
+      chain.current = null;
+    });
+    await chain.current;
+  }, [commit, flush, key, queryClient, queue, scope]);
+
+  return { savePositions, saveViewport, failure, retry };
 }

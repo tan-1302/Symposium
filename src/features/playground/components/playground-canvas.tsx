@@ -32,6 +32,7 @@ import {
   type KnowledgeFlowNode,
   type RelationshipFlowEdge,
 } from "@/features/playground/adapters/flow-adapter";
+import { flowElementsSignature } from "@/features/playground/adapters/flow-sync";
 import { GraphControls } from "@/features/playground/components/graph-controls";
 import {
   edgeTypes,
@@ -161,25 +162,14 @@ function PlaygroundSurface({
   const clearFocusRequest = useKnowledgeEditorStore(
     (state) => state.clearFocusRequest,
   );
-  const { savePositions, saveViewport, error: layoutError } =
+  const { savePositions, saveViewport, failure, retry } =
     useLayoutPersistence(view);
   const lastSignature = React.useRef("");
   const userMoved = React.useRef(false);
   const viewportTimer = React.useRef<number | null>(null);
 
   const signature = React.useMemo(
-    () =>
-      `${initialNodes
-        .map(
-          (node) =>
-            `${node.id}:${node.position.x}:${node.position.y}:${JSON.stringify(node.data.node)}`,
-        )
-        .join(";")}#${initialEdges
-        .map(
-          (edge) =>
-            `${edge.id}:${edge.source}:${edge.target}:${edge.data?.edge.label ?? ""}`,
-        )
-        .join(";")}`,
+    () => flowElementsSignature(initialNodes, initialEdges),
     [initialNodes, initialEdges],
   );
 
@@ -381,13 +371,26 @@ function PlaygroundSurface({
         >
           {nodeCount} nodes · {relationshipCount} relationships
         </p>
-        {layoutError ? (
-          <p
+        {failure ? (
+          <div
             role="alert"
-            className="glass w-fit rounded-full px-2.5 py-1 text-[10px] text-foreground"
+            className="glass pointer-events-auto flex w-fit max-w-[280px] items-center gap-2 rounded-full px-2.5 py-1 text-[10px] text-foreground"
           >
-            Layout not saved: {toUserMessage(layoutError)}
-          </p>
+            <span className="min-w-0 truncate" title={failure.message}>
+              Layout not saved: {failure.message}
+            </span>
+            {failure.retryable ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="h-6 shrink-0 px-2 text-[10px]"
+                onClick={() => void retry()}
+              >
+                Retry save
+              </Button>
+            ) : null}
+          </div>
         ) : null}
         <GraphControls className="w-fit" />
       </div>

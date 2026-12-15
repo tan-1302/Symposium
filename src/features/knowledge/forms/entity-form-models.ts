@@ -6,7 +6,13 @@
  * are presentation-adjacent but pure, so they are unit-testable without React.
  */
 import { normalizeTags } from "@/domain/contracts";
-import { plainTextFromRichDoc, richDocFromPlainText } from "@/domain/content";
+import {
+  exactPlainTextFromRichDoc,
+  isPlainTextRichDoc,
+  plainTextFromRichDoc,
+  richDocFromPlainText,
+  type RichDoc,
+} from "@/domain/content";
 import {
   createConnectionInputSchema,
   createObservationInputSchema,
@@ -29,6 +35,15 @@ export interface EntityFormValues {
   readonly dimension: string;
   readonly tags: readonly string[];
   readonly rawThought: string;
+  /**
+   * Canonical server document as loaded. Metadata-only edits must send this
+   * unchanged through omission, never reconstruct it from `rawThought`.
+   */
+  readonly rawContext: RichDoc | null;
+  /** True only when the textarea can reproduce the canonical doc losslessly. */
+  readonly rawEditable: boolean;
+  /** True only after the user actually changed the raw textarea or cleared it. */
+  readonly rawDirty: boolean;
   readonly memberIds: readonly string[];
   readonly rationale: string;
   readonly style: LinkStyle;
@@ -57,6 +72,9 @@ export function defaultFormValues(
     dimension: "",
     tags: [],
     rawThought: "",
+    rawContext: null,
+    rawEditable: true,
+    rawDirty: false,
     memberIds: [...seedMemberIds],
     rationale: "",
     style: defaultLinkStyle,
@@ -64,16 +82,24 @@ export function defaultFormValues(
 }
 
 export function valuesFromObservation(entity: Observation): EntityFormValues {
+  const rawContext =
+    entity.kind === "self-observation" ? entity.rawContext : null;
+  const rawEditable = rawContext ? isPlainTextRichDoc(rawContext) : true;
+
   return {
     ...defaultFormValues(entity.kind),
     title: entity.title,
     safeSummary: entity.safeSummary,
     dimension: entity.dimension ?? "",
     tags: [...entity.tags],
-    rawThought:
-      entity.kind === "self-observation" && entity.rawContext
-        ? plainTextFromRichDoc(entity.rawContext)
-        : "",
+    rawContext,
+    rawEditable,
+    rawDirty: false,
+    rawThought: rawContext
+      ? rawEditable
+        ? exactPlainTextFromRichDoc(rawContext) ?? ""
+        : plainTextFromRichDoc(rawContext)
+      : "",
   };
 }
 
@@ -95,6 +121,9 @@ export function formSignature(values: EntityFormValues): string {
     dimension: values.dimension,
     tags: values.tags,
     rawThought: values.rawThought,
+    rawContext: values.rawContext,
+    rawEditable: values.rawEditable,
+    rawDirty: values.rawDirty,
     memberIds: values.memberIds,
     rationale: values.rationale,
     style: values.style,
@@ -250,27 +279,50 @@ export function validateObservationUpdate(
     };
   }
 
-  const input =
-    entity.kind === "self-observation"
-      ? {
-          expectedVersion,
-          title: values.title.trim(),
-          safeSummary: values.safeSummary,
-          dimension: cleanedDimension(values.dimension),
-          tags: cleanedTags(values.tags),
-          rawContext: values.rawThought.trim()
-            ? richDocFromPlainText(values.rawThought)
-            : null,
-        }
-      : {
-          expectedVersion,
-          title: values.title.trim(),
-          safeSummary: values.safeSummary,
-          dimension: cleanedDimension(values.dimension),
-          tags: cleanedTags(values.tags),
-        };
+  const base = {
+    expectedVersion,
+    title: values.title.trim(),
+    safeSummary: values.safeSummary,
+    dimension: cleanedDimension(values.dimension),
+    tags: cleanedTags(values.tags),
+  };
 
-  const parsed = updateObservationInputSchema.safeParse(input);
+  if (entity.kind === "self-observation" && values.rawDirty) {
+    if (!values.rawEditable) {
+      return {
+        ok: false,
+        message:
+          "This personal document uses rich content that the quick-capture editor cannot edit without losing structure. Your content is preserved; metadata edits are safe.",
+        fieldErrors: {
+          rawThought:
+            "Rich personal content is preserved and cannot be replaced here.",
+        },
+      };
+    }
+
+    // Explicit user edit: the textarea is lossless for this document, so the
+    // exact text (including line breaks and consecutive spaces) is canonical.
+    const parsed = updateObservationInputSchema.safeParse({
+      ...base,
+      rawContext:
+        values.rawThought.length > 0
+          ? richDocFromPlainText(values.rawThought)
+          : null,
+    });
+    if (!parsed.success) {
+      const fieldErrors = fieldErrorsFrom(parsed.error);
+      return {
+        ok: false,
+        message: firstMessage(fieldErrors, "Check the observation fields."),
+        fieldErrors,
+      };
+    }
+    return { ok: true, input: parsed.data };
+  }
+
+  // Metadata-only edit: omit rawContext entirely so the repository preserves
+  // the original canonical document byte-for-byte.
+  const parsed = updateObservationInputSchema.safeParse(base);
   if (!parsed.success) {
     const fieldErrors = fieldErrorsFrom(parsed.error);
     return {

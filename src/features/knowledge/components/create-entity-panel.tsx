@@ -322,13 +322,18 @@ export function CreateEntityPanel({
           <Field
             label="Raw thought"
             htmlFor="create-raw-thought"
-            hint="Private raw context. It is never shown on the graph or matched by search."
+            hint="Private raw context. Line breaks and consecutive spaces are preserved. It is never shown on the graph or matched by search."
             error={errors.rawThought}
           >
             <Textarea
               id="create-raw-thought"
               value={values.rawThought}
-              onChange={(event) => update({ rawThought: event.target.value })}
+              onChange={(event) =>
+                update({
+                  rawThought: event.target.value,
+                  rawDirty: event.target.value.length > 0,
+                })
+              }
               placeholder="Capture the thought exactly as it arrived…"
               disabled={pending}
               aria-invalid={Boolean(errors.rawThought)}

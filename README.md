@@ -3,12 +3,13 @@
 **Learning Across Dimensions.** A private, cross-dimensional learning workstation
 for observations, relationships and research.
 
-> **Milestone status:** Frontend Phase 03B — knowledge entity creation and
-> management. The Playground supports manual Observation, Self-Observation,
-> Connection and Self-String creation, expected-version editing, archive preview
-> and atomic archival, safe local search, drag/viewport layout persistence and a
-> keyboard alternative to dragging. Persistence remains the versioned IndexedDB
-> demo; no production backend, authentication or AI provider is wired up. See
+> **Milestone status:** Frontend Phase 03B-R1 — FE-03B corrections complete.
+> Manual Observation, Self-Observation, Connection and Self-String management
+> preserves original Self-Observation RichDoc content on metadata edits, refreshes
+> Self-String styling immediately, retains retryable layout writes for explicit
+> recovery, and is covered by researched-history contract fixtures. Persistence
+> remains the versioned IndexedDB demo; no production backend, authentication or
+> AI provider is wired up. See
 > [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md).
 
 ## Requirements

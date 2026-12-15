@@ -33,6 +33,7 @@ export class DemoRuntime implements IdentityPort {
   private activeSessionId: string | null = null;
   private initPromise: Promise<void> | null = null;
   private failNextGraphRead = false;
+  private failNextLayoutWrite = false;
 
   getSnapshot = (): DemoSession => {
     if (!this.activeSessionId) {
@@ -82,6 +83,14 @@ export class DemoRuntime implements IdentityPort {
           "Simulated demo read failure. Retry to recover.",
         );
       },
+      beforeWrite: () => {
+        if (!this.failNextLayoutWrite) return;
+        this.failNextLayoutWrite = false;
+        throw new SymposiumError(
+          "transient",
+          "Simulated layout write failure. Retry to recover.",
+        );
+      },
     });
 
     return new KnowledgeService({
@@ -102,6 +111,10 @@ export class DemoRuntime implements IdentityPort {
 
   failNextRead(): void {
     this.failNextGraphRead = true;
+  }
+
+  failNextLayoutWriteOnce(): void {
+    this.failNextLayoutWrite = true;
   }
 
   /** Presentation alias seam; never a key and absent in a real backend. */

@@ -93,7 +93,10 @@ that only implement `GraphRepository`.
 
 `src/adapters/mock/indexeddb/mock-management.contract.test.ts` runs it against
 IndexedDB. System 2 should run the same suite against the HTTP/PostgreSQL
-adapter once the management methods exist. Covered behaviour:
+adapter once the management methods exist. The environment also supplies
+adapter-owned history setup (`seedResearchedRelationship`,
+`seedResearchedObservation`, `inspectHistory`) so preservation assertions are
+reusable; these are test fixtures, not application ports. Covered behaviour:
 
 - creation of all four kinds and reload persistence;
 - observation edit, stale-version conflict with no overwrite, cross-workspace
@@ -124,4 +127,22 @@ adapter once the management methods exist. Covered behaviour:
 
 T05–T07 and T11–T15 belong to later milestones (reveal, rich editor, uploads,
 generation, credentials, performance).
+
+## FE-03B-R1 corrections (2026-12-15)
+
+No port, DTO, route or storage mapping changed.
+
+- Self-Observation edits retain the canonical `richDoc` and omit `rawContext`
+  from PATCH unless the losslessly plain-text document was explicitly changed.
+  Structured documents are preserved read-only until FE-04.
+- React Flow synchronization includes full edge style and node render fields, and
+  the Self-String renderer applies the stored monochrome tone/weight/dash.
+- The shared management harness now seeds and inspects researched history:
+  revisions, member snapshots, reveals, research, Stage 1/2 and source links.
+  Backend implementations must provide equivalent fixture setup to run the suite.
+- Layout writes retain retryable failures for explicit retry; version conflicts
+  discard the stale patch. No automatic retries.
+- The application root is pinned in `next.config.ts` because a parent-directory
+  lockfile exists outside this Git repository.
+
 

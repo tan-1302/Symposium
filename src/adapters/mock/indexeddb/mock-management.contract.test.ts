@@ -8,6 +8,11 @@ import { MockGraphRepository } from "@/adapters/mock/indexeddb/mock-graph-reposi
 import { MockLearningRepository } from "@/adapters/mock/indexeddb/mock-learning-repository";
 import { MockResearchRepository } from "@/adapters/mock/indexeddb/mock-research-repository";
 import {
+  inspectHistory,
+  seedResearchedObservation,
+  seedResearchedRelationship,
+} from "@/adapters/mock/indexeddb/researched-history-fixture";
+import {
   runKnowledgeManagementContractTests,
   type ManagementContractSession,
 } from "@/tests/contracts/knowledge-management-contract";
@@ -44,4 +49,20 @@ runKnowledgeManagementContractTests({
   graph: (session) => new MockGraphRepository(repositories(session)),
   research: (session) => new MockResearchRepository(repositories(session)),
   learning: (session) => new MockLearningRepository(repositories(session)),
+  seedResearchedRelationship: (session) =>
+    seedResearchedRelationship(database, {
+      workspaceId: session.workspaceId,
+      userId: session.userId,
+    }),
+  seedResearchedObservation: (session) =>
+    seedResearchedObservation(database, {
+      workspaceId: session.workspaceId,
+      userId: session.userId,
+    }),
+  inspectHistory: (session, entityRef) =>
+    inspectHistory(
+      database,
+      { workspaceId: session.workspaceId, userId: session.userId },
+      entityRef,
+    ),
 });

@@ -16,6 +16,7 @@ export interface DemoCapabilities {
   switchSession(sessionId: string): Promise<void>;
   resetDemoData(): Promise<void>;
   simulateReadFailure(): void;
+  simulateLayoutWriteFailure(): void;
 }
 
 export interface ApplicationCapabilities {
