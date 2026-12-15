@@ -1,20 +1,138 @@
 # Symposium development log
 
-Status: Frontend Phase 03A complete — shared data/content architecture and
-versioned IndexedDB demo persistence. FE-03A is merged into `main` (`76067af`)
-and System 2 has synchronized the BE-00 environment report on `backend-dev`.
-No production backend, authentication, AI provider or hosted database is
-implemented.
+Status: Frontend Phase 03A complete and **backend BE-01 complete** — a local
+PostgreSQL foundation now exists with migrations, a deterministic seed, 161 pgTAP
+assertions, generated types and a server-side mapping layer. FE-03A is merged into
+`main` (`76067af`); BE-00 and BE-01 are recorded on `backend-dev`. The running
+frontend still uses the IndexedDB demo adapter: no production backend,
+authentication, AI provider or hosted database is wired up.
 
 ## Current milestone
 
 FE-03A (shared contracts, asynchronous ports, IndexedDB mock, content/LaTeX and
-locked Stage 2 foundation) — **done and verified** on the FE-02 baseline. The
-full frontend-first sequence and contract baseline are recorded in ADR 0004.
-Next approved slice: FE-03B (entity management). Local PostgreSQL compatibility
-is now **verified on System 2's host** (BE-00 §15: PostgreSQL 17.12, Docker
-29.10.1, Supabase CLI 3.6.0); the FE-03A spike steps themselves remain
-unexecuted and must run before FE-12 acceptance.
+locked Stage 2 foundation) — **done and verified** on the FE-02 baseline. BE-01
+(database schema and migrations) — **done and verified on `backend-dev`**; the
+FE-03A PostgreSQL spike is now executed rather than pending. The full
+frontend-first sequence and contract baseline are recorded in ADR 0004.
+
+Next slices: FE-03B (entity management, System 1) and BE-02 (Auth SSR, signup
+bootstrap wiring, session context, workspace policy/grants).
+
+---
+
+## 2026-12-15 — BE-01: PostgreSQL schema and contract compatibility foundation
+
+- **Task:** BE-01. **Branch:** `backend-dev`. No push, merge or deploy.
+- **Environment re-verified:** Docker Desktop 4.102.0 / engine 29.10.1
+  (`linux/amd64`), Supabase CLI `npx supabase@3.6.0`, local PostgreSQL **17.12**,
+  pgTAP 1.3.3. Repository confirmed as `https://github.com/tan-1302/Symposium.git`
+  on `backend-dev` at the FE-03A-synchronised baseline. The BE-00 disposable
+  project was left untouched; BE-01 created its **own** local project
+  (`supabase/`, `project_id = symposium`).
+
+### What was implemented
+
+| Group | Contents |
+| --- | --- |
+| 001 identity | `public.profiles`, `public.workspaces` (unique owner = one workspace per account), `private.workspace_members` (one owner per workspace), `private.is_workspace_member`, `private.provision_account`, `api.bootstrap_account` |
+| 002 graph | `public.observations`, `public.connections`, `public.connection_members`, composite tenant FKs, deferred membership/cardinality guard, shared validators, C08 personal-document guard |
+| 003 research | private `observation_revisions`, `connection_revisions`, `observation_reveals`, `connection_reveals`, `sources`, `observation_sources`, `connection_sources`; `public.research_entries`; active-revision pointer FKs; `api.get_learning`, `api.reveal_learning` |
+| 004 idempotency | `private.idempotency_records`, `begin_idempotent`, retention purge, `api.create_observation`, `api.create_connection`, `api.create_research_entry`, `api.update_research_entry`, `api.delete_research_entry` |
+| 005 layout | `public.graph_layouts`, `public.graph_layout_positions`, `api.get_layout`, `api.patch_layout`, `api.get_graph_snapshot` |
+
+Also: `supabase/seed.sql` (two isolated users, all four entity kinds, a
+three-member Connection, locked + revealed revisions, LaTeX documents, layouts),
+7 pgTAP suites, `scripts/db/*` runners, `src/server/{config, database/{errors,
+mappers, types.generated}}`, and the documentation set listed below.
+
+### Commands and actual results
+
+| Command | Result |
+| --- | --- |
+| `npx supabase@3.6.0 start` | stack ready; PostgreSQL 17.12 on 127.0.0.1:54322 |
+| `npx supabase@3.6.0 db reset` | exit 0 — 5/5 migrations + seed from an empty DB, repeated after each edit |
+| `npx supabase@3.6.0 test db` | **7 files / 161 assertions, all successful** |
+| `node scripts/db/verify-mapping.mjs` | **12/12** mapping, DTO-key and canary checks |
+| `node scripts/db/concurrency-probe.mjs` | **4/4** two-session scenarios (idempotent create, member ordinal, layout version, edit-vs-delete) |
+| `npm run lint` | exit 0 |
+| `npm run typecheck` | exit 0 |
+| `npm test` | exit 0 — **16 files / 87 tests** |
+| `npm run build` | exit 0 — same 8 static routes; no frontend change |
+
+### Decisions recorded
+
+1. `api.auto_expose_new_tables = false` plus an explicit revoke-then-grant in every
+   migration: deny by default is structural, not conventional.
+2. Every RPC is `SECURITY DEFINER` with `search_path = ''`; it verifies membership
+   through `private.require_workspace_member` and derives the actor from
+   `auth.uid()`. The `api` schema is **not** exposed through PostgREST, so BE-01
+   cannot accidentally become a public write surface.
+3. Browser roles hold **SELECT only**; every write is an RPC. A direct Data API
+   write is refused by privilege as well as by RLS.
+4. Relationship cardinality is a deferrable constraint trigger that takes
+   `FOR SHARE` on the parent row; the primary key makes duplicate members
+   structurally impossible. No React Flow geometry is stored.
+5. The C08 personal-document profile is enforced in SQL as well as in Zod, so a
+   privileged path cannot store a document the app would refuse to render.
+6. The idempotency ledger stores a hash and a result reference only; the entity
+   and the ledger row share one identifier, so a replay returns the original row.
+7. One additive, database-only value `delete:research` makes a retried versioned
+   delete idempotent. No browser type changed (recorded in the BE-01 schema
+   reference §8 and flagged for the owner rather than edited unilaterally).
+8. pgTAP runs as a restricted role (`set local role authenticated` + JWT claims)
+   because `postgres` bypasses RLS. `dblink` is unusable on this stack (trust auth
+   on 127.0.0.1 plus a non-superuser caller), so concurrency uses independent psql
+   sessions instead of claiming a dblink proof.
+
+### Outstanding risks and open items
+
+- **Archive policy (D03 vs Master Plan §5.2)** is still an owner decision; BE-01
+  implements no archive semantics beyond excluding `status = 'archived'` from the
+  graph projection.
+- **How the server calls `api.*`** (forward the user JWT vs a privileged
+  connection) must be decided in BE-02, because the RPCs derive the actor from
+  `auth.uid()`.
+- **Purge/export ordering** (clear pointer → purge revisions under the
+  `symposium.allow_revision_purge` flag → delete entities) is documented, not
+  implemented; it belongs with BE-06/BE-07.
+- Transport-level leakage tests (RSC, prefetch, cache, search, export canaries)
+  still require the HTTP API; only the database-level locked projection is proven.
+- The local stack binds `0.0.0.0` with shared development keys. Never expose it.
+
+### Files changed
+
+```text
+supabase/config.jsonc                                   NEW (supabase init + hardening)
+supabase/README.md                                      NEW (local project guide)
+supabase/migrations/20261215120000_be01_001_…sql        NEW
+supabase/migrations/20261215120100_be01_002_…sql        NEW
+supabase/migrations/20261215120200_be01_003_…sql        NEW
+supabase/migrations/20261215120300_be01_004_…sql        NEW
+supabase/migrations/20261215120400_be01_005_…sql        NEW
+supabase/seed.sql                                       NEW
+supabase/tests/01_identity_test.sql … 07_layout_test.sql NEW (7 files)
+scripts/db/psql.mjs                                     NEW
+scripts/db/generate-types.mjs                            NEW
+scripts/db/verify-mapping.mjs                           NEW
+scripts/db/concurrency-probe.mjs                        NEW
+src/server/config.ts + config.test.ts                   NEW
+src/server/database/errors.ts + errors.test.ts          NEW
+src/server/database/mappers.ts + mappers.test.ts        NEW
+src/server/database/types.generated.ts                  NEW (generated)
+docs/BE-01-DATABASE_SCHEMA.md                           NEW
+docs/BE-01-POSTGRES-COMPATIBILITY.md                    NEW
+docs/FE-03A_POSTGRES_SPIKE.md                           rewritten: executed
+docs/SYMPOSIUM_DATABASE_GUIDE.md                        status note only
+docs/DEVELOPMENT_LOG.md                                 this entry
+README.md, .env.example, package.json (scripts only)    updated
+```
+
+### Boundaries respected
+
+No FE-03B or BE-02 work, no production authentication, no hosted project, no
+provider integration, no frontend↔PostgreSQL connection, no change to
+`src/domain/*` or to the normative text of the contract documents, no destructive
+operation outside the disposable local database, no push/merge/deploy.
 
 ---
 

@@ -4,6 +4,17 @@
 
 Companions: `SYMPOSIUM_INTEGRATION_CONTRACT.md` (C01–C07) and `SYMPOSIUM_FRONTEND_GUIDE.md` (F01–F09). C03 is the only browser-to-DB naming map; C04 owns content schema; C05 owns API/port semantics. This document specifies logical physical schema, constraints, transactions, RLS, storage, worker, migrations and integration plan. It is not a tested SQL migration set. Implement and test SQL incrementally; do not paste this specification into the Supabase SQL editor. No hosted connection or infrastructure provisioning performed by the author.
 
+> **Implementation status — BE-01 (2026-12-15).** Migration groups 001–003 plus the
+> idempotency and graph-layout foundations are **implemented and executed** against
+> local PostgreSQL 17.12 (Supabase CLI 3.6.0), with 161 pgTAP assertions, 12
+> mapping/projection checks and 4 two-session concurrency scenarios passing. What
+> exists, what differs from this blueprint and what is deferred is recorded in
+> [`BE-01-DATABASE_SCHEMA.md`](BE-01-DATABASE_SCHEMA.md); the executed spike is
+> [`BE-01-POSTGRES-COMPATIBILITY.md`](BE-01-POSTGRES-COMPATIBILITY.md). D08/D09/D11
+> tables (jobs, cache, quota, credentials, admin, audit, notes, tasks, attachments,
+> activity) are **not** created yet and remain with BE-05/BE-06/AI-01. The archive
+> policy question in D03 is still an open owner decision.
+
 ## D01 — Platform and data design
 
 One production PostgreSQL database managed by Supabase; Auth is identity, Storage private file bytes, Queues durable delivery in PostgreSQL. Next.js server services (versioned API) + durable Node worker hosted separately when AI is introduced. No Cloudflare D1/R2, separate graph database, external vector DB or production IndexedDB. pgvector optional later, lexical search first. SQL migrations in `supabase/migrations/`, pgTAP tests `supabase/tests/`, synthetic seed `supabase/seed.sql`, separate generated DB types in server adapter, no dashboard-only schema changes. Keep server credentials in secret management. Browser uses Supabase Auth session flow and app HTTP endpoints, never raw PostgreSQL connection string. Normal data access user-scoped and RLS; private content through narrow server-only services/RPC. Use service-role only for explicitly authorized server/worker tasks. Confirm installed Supabase CLI/DB version, extensions and plan before implementation; never assume all hosted features are in local stack.
