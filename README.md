@@ -99,31 +99,41 @@ AGENTS.md                        # repository instructions for coding agents
   operation; research deletion requires `expectedVersion`. See
   `docs/SYMPOSIUM_INTEGRATION_CONTRACT.md` C08.
 
-## Local database (BE-01)
+## Local database and authentication (BE-01 / BE-02)
 
-The PostgreSQL foundation lives in `supabase/` and is **not** connected to the
-running frontend: the Playground still uses the IndexedDB demo adapter, and API
-mode fails closed rather than falling back.
+The PostgreSQL and Supabase Auth foundation lives in `supabase/` and is **not**
+connected to the running frontend: the Playground still uses the IndexedDB demo
+adapter, and API mode fails closed rather than falling back.
 
 ```powershell
 npm run db:start        # local Supabase stack (PostgreSQL 17.12) — needs Docker
-npm run db:reset        # apply the 6 migrations + the deterministic seed
-npm run db:test         # pgTAP: 7 suites / 177 assertions
+npm run db:reset        # apply the 7 migrations + the deterministic seed
+npm run db:test         # pgTAP: 8 suites / 226 assertions
 npm run db:types        # regenerate src/server/database/types.generated.ts
 npm run db:types:check  # clean-schema type drift check (no test artifacts)
 npm run db:verify       # C03 mapping, DTO key-set, Stage 2 and FE-03B compatibility checks
-npm run db:concurrency  # two independent sessions: idempotency, ordinal, layout, delete
+npm run db:concurrency  # five two-session races (incl. concurrent provisioning)
+npm run verify:be02     # authenticated auth/isolation/stage-2 acceptance (needs running api-mode server)
 ```
 
 * `public` holds scoped resources (profiles, workspaces, observations,
   connections, connection_members, research_entries, layouts) and is read-only
-  for `authenticated`, filtered by RLS.
+  for `authenticated`, filtered by RLS (self profile columns are updateable).
 * `private` holds membership, revisions, sources, reveals and the idempotency
-  ledger. It is not exposed to the Data API and has no browser grants.
-* `api` holds the narrow security-definer RPCs every write goes through.
+  ledger. It is never in `api.schemas` and has no browser grants.
+* `api` holds the narrow security-definer RPCs. BE-02 exposes the `api` schema
+  to PostgREST so the server can call RPCs with the verified user JWT; anonymous
+  execute is revoked and every function derives the actor from `auth.uid()` and
+  verifies workspace membership.
+* Supabase Auth uses email/password with email confirmation (local Mailpit at
+  `http://127.0.0.1:54324`), PKCE SSR cookies (HttpOnly, SameSite=Lax, Secure in
+  production), and server-side `getUser()` verification. See
+  [`docs/BE-02-AUTHENTICATION.md`](docs/BE-02-AUTHENTICATION.md) and
+  [`docs/BE-02-HANDOFF.md`](docs/BE-02-HANDOFF.md).
 
 Schema, RPC and security reference: [`docs/BE-01-DATABASE_SCHEMA.md`](docs/BE-01-DATABASE_SCHEMA.md).
 Executed compatibility spike: [`docs/BE-01-POSTGRES-COMPATIBILITY.md`](docs/BE-01-POSTGRES-COMPATIBILITY.md).
+Auth architecture: [`docs/BE-02-AUTHENTICATION.md`](docs/BE-02-AUTHENTICATION.md).
 
 
 ## Design system

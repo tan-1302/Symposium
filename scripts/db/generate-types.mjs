@@ -92,8 +92,12 @@ async function main() {
   const banner =
     "// AUTO-GENERATED — do not edit.\n" +
     "// Source: npx supabase@3.6.0 gen types typescript --local\n" +
-    "// Schema: public (the private schema is deliberately not exposed to any client).\n\n";
-  const rendered = banner + output.replace(/\r\n/g, "\n");
+    "// Schemas: public + api (private is deliberately not exposed to any client).\n\n";
+  const rendered =
+    banner +
+    output
+      .replace(/\r\n/g, "\n")
+      .replace(/[ \t]+$/gm, "");
 
   if (process.argv.includes("--check")) {
     const existing = (await readFile(target, "utf8")).replace(/\r\n/g, "\n");

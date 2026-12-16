@@ -41,10 +41,10 @@ Commands (all run from the repository root):
 
 ```powershell
 npx --yes supabase@3.6.0 start        # local stack, PostgreSQL 17.12
-npx --yes supabase@3.6.0 db reset     # 6 migration groups + seed from empty DB
-npx --yes supabase@3.6.0 test db      # pgTAP: 7 files / 177 assertions
+npx --yes supabase@3.6.0 db reset     # 7 migration groups + seed from empty DB
+npx --yes supabase@3.6.0 test db      # pgTAP: 8 files / 226 assertions
 node scripts/db/verify-mapping.mjs    # 18 mapping / compatibility checks
-node scripts/db/concurrency-probe.mjs # 4 two-session scenarios
+node scripts/db/concurrency-probe.mjs # 5 two-session scenarios
 npm run db:types:check                # clean-schema generated type drift check
 ```
 
@@ -71,7 +71,7 @@ Restarting containers...
 Finished supabase db reset on branch backend-dev.
 ```
 
-Result: **6/6 migration groups and the seed apply from empty, in order, with no manual
+Result: **7/7 migration groups and the seed apply from empty, in order, with no manual
 step** (exit code 0). The reset was repeated after every migration edit during
 development, so the chain is proven from scratch, not just incrementally.
 
@@ -96,7 +96,7 @@ development, so the chain is proven from scratch, not just incrementally.
 ### 3.1 Observed totals (this run)
 
 ```text
-supabase test db  ->  7 files, 177 assertions, all successful
+supabase test db  ->  8 files, 226 assertions, all successful
                       01_identity_test.sql         19
                       02_graph_test.sql            26
                       03_research_test.sql         29
@@ -104,9 +104,10 @@ supabase test db  ->  7 files, 177 assertions, all successful
                       05_rls_test.sql              28
                       06_content_test.sql          30
                       07_layout_test.sql           18
+                      08_auth_security_test.sql    49
 db:verify         ->  18/18 mapping compatibility checks passed (13 C03 + 5 FE-03B)
-db:concurrency    ->  4/4 scenarios passed
-npm test          ->  16 files, 87 unit tests passed
+db:concurrency    ->  5/5 scenarios passed
+npm test          ->  181 unit/contract tests passed (29 files)
 ```
 
 ---
@@ -257,7 +258,7 @@ missing image attachment (`invalid_attachment_id`), 2100 nodes
 | --- | --- | --- |
 | HTTP requests to `/api/v1/...` | No route handler exists yet; BE-01 explicitly must not connect the frontend | BE-02/BE-03 |
 | Supabase Auth signup/sign-in, cookies, SSR session | BE-02 scope; only the bootstrap transaction was built and tested | BE-02 |
-| PostgREST access to `api.*` | `api` is intentionally not in `api.schemas`; the call path is a BE-02 decision | BE-02 |
+| PostgREST access to `api.*` | Resolved in BE-02: `api` is exposed for narrow security-definer RPCs with the verified user JWT; `private` remains unexposed | BE-02 |
 | Browser network assertions, RSC/prefetch/cache canary scans | Needs a running API; the database-level locked projection is proven, the transport is not | FE-12/BE-04 |
 | Notes, tasks, collections, attachments, jobs, quota, credentials | Later migration groups | BE-05/BE-06/AI-01 |
 | Archive/restore semantics of incident relationships | Open owner decision (D03 vs Master Plan §5.2) | FE-03B/BE-03 |
@@ -310,7 +311,9 @@ node scripts/db/concurrency-probe.mjs -> 4/4 scenarios passed
 ```
 
 No write RPC is exposed through HTTP (`api` remains outside `api.schemas`), no
-contract or frontend source changed, and BE-03 has not started.
+contract or frontend source changed, and BE-03 has not started. *(Superseded by
+BE-02: the narrow `api` schema is now exposed for authenticated/service-role
+RPCs; `private` remains unexposed.)*
 
 ---
 
@@ -350,3 +353,35 @@ transaction, bump `version`/`updated_at`, replace membership atomically, archive
 incident relationships atomically without deleting history, and keep search
 projections limited to safe fields (with the `Connection`/`Self-String` title
 fallback for NULL relationship titles).
+
+---
+
+## 11. BE-02 authentication and authorization verification (2026-12-16)
+
+Migration group `007` adds `api.get_session_context()`, recoverable provisioning
+plus the workspace identity guard, stricter layout RLS and explicit function
+privileges. Supabase Auth local config now enables email confirmation, minimum
+8-character letters+digits passwords and `secure_password_change`, and exposes
+the narrow `api` schema in `api.schemas` so the server forwards user JWTs.
+
+Actual results after a clean reset (production build in api mode, local
+Supabase Auth/PostgREST + Mailpit):
+
+- `npx --yes supabase@3.6.0 db reset` → 7/7 migration groups + seed, exit 0.
+- `npm run db:types:check` → Up to date (no drift).
+- `npx --yes supabase@3.6.0 test db` → **8 files / 226 assertions, PASS**.
+- `node scripts/db/verify-mapping.mjs` → **18/18**.
+- `node scripts/db/concurrency-probe.mjs` → **5/5** (adds concurrent provisioning).
+- `npm run verify:be02` → **55 checks passed** (registration, email
+  verification via Mailpit, login/logout, session restore/refresh, tampered
+  cookie rejection, password reset/update, profile concurrency, CSRF/origin,
+  direct PostgREST isolation for observations/profiles/workspaces/layouts/
+  research/connections, private-schema denial, RPC cross-workspace denial and
+  locked Stage 2 canary checks).
+- `npm run lint` / `npm run typecheck` → exit 0; `npm test` → 29 files / 181
+  tests; `npm run build` → exit 0 with the auth/profile routes dynamic.
+- `npm run verify:fe03b` → **22/22 browser checks passed** against the production
+  build in demo mode (Playground/IndexedDB experience preserved).
+
+No write RPC was added for graph/research management in BE-02; those remain
+BE-03/BE-04 work. The `private` schema remains outside the Data API.

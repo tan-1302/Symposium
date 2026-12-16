@@ -6,12 +6,13 @@ Companions: `SYMPOSIUM_INTEGRATION_CONTRACT.md` (C01–C07) and `SYMPOSIUM_FRONT
 
 > **Implementation status — BE-01 (2026-12-15), corrected by BE-01-R1 (2026-12-16).**
 > Migration groups 001–003 plus the idempotency and graph-layout foundations, and
-> the forward-only review-correction group 006, are **implemented and executed**
-> against local PostgreSQL 17.12 (Supabase CLI 3.6.0), with 177 pgTAP assertions,
-> 18 mapping/projection/compatibility checks and 4 two-session concurrency
+> the forward-only review-correction group 006 and BE-02 authentication/
+> authorization group 007, are **implemented and executed** against local
+> PostgreSQL 17.12 (Supabase CLI 3.6.0), with 226 pgTAP assertions,
+> 18 mapping/projection/compatibility checks and 5 two-session concurrency
 > scenarios passing (17 application tables: 8 `public`, 9 `private`). The
-> backend is synchronized with FE-03B/FE-03B-R1 and checked against the additive
-> `GraphManagementRepository` contracts. What
+> backend is synchronized with FE-03B/FE-03B-R1 and includes Supabase Auth SSR,
+> recoverable private workspace provisioning and hardened RLS/grants. What
 > exists, what differs from this blueprint and what is deferred is recorded in
 > [`BE-01-DATABASE_SCHEMA.md`](BE-01-DATABASE_SCHEMA.md); the executed spike is
 > [`BE-01-POSTGRES-COMPATIBILITY.md`](BE-01-POSTGRES-COMPATIBILITY.md). D08/D09/D11

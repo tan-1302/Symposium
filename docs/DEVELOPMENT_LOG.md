@@ -1,30 +1,164 @@
 # Symposium development log
 
-Status: Frontend Phase 03B-R1 complete and **backend BE-01 + BE-01-R1 complete** — the
-versioned IndexedDB demo now includes manual knowledge management, imperative
-layout persistence, safe local search and archive/membership preservation, and
-the local PostgreSQL foundation exists with 6 forward-only migration groups, a
-deterministic seed, **177 pgTAP assertions**, 18 mapping compatibility checks, generated types
-and a server-side mapping layer (17 application tables: 8 `public`, 9 `private`).
-FE-03B and FE-03B-R1 are merged into `main` (`ae6ea10`, `ff96686`); BE-00, BE-01
-and BE-01-R1 are recorded on `backend-dev` and synchronized with that `main`
-baseline. The running frontend still uses the IndexedDB demo adapter: no
+Status: Frontend Phase 03B-R1 complete and **backend BE-01 + BE-01-R1 + BE-02
+complete** — the versioned IndexedDB demo includes manual knowledge management,
+imperative layout persistence, safe local search and archive/membership
+preservation. The local PostgreSQL/Auth foundation now has 7 forward-only
+migration groups, a deterministic seed, **226 pgTAP assertions**, 18 mapping
+compatibility checks, generated types and a server-side auth/mapping layer
+(17 application tables: 8 `public`, 9 `private`). FE-03B and FE-03B-R1 are
+merged into `main` (`ae6ea10`, `ff96686`); BE-00, BE-01, BE-01-R1 and BE-02 are
+recorded on `backend-dev` (BE-02 is local awaiting independent review; not
+pushed/merged). The running frontend still uses the IndexedDB demo adapter: no
 production backend, authentication, AI provider or hosted database is wired up.
 
 ## Current milestone
 
 FE-03A shared architecture, FE-03B manual knowledge management and FE-03B-R1
-content-integrity corrections — **done and verified** on the FE-02/FE-03A
-baseline. BE-01 (database schema and migrations) and the independent-review
-corrections **BE-01-R1** — **done and verified on `backend-dev`**, now
-synchronized with FE-03B and checked against the additive
-`GraphManagementRepository` contracts. The FE-03A PostgreSQL spike is executed
-rather than pending. The frontend-first sequence and contract baseline are
-recorded in ADR 0004.
+content-integrity corrections — **done and verified**. BE-01 (database schema and
+migrations), the independent-review corrections **BE-01-R1** and **BE-02
+(authentication, workspace isolation and security)** — **done and verified on
+`backend-dev`**; BE-02 awaits independent review before any push/merge. The
+FE-03A PostgreSQL spike is executed rather than pending. The frontend-first
+sequence and contract baseline are recorded in ADR 0004; ADR 0006 records the
+BE-02 auth/server-RPC decisions.
 
 Next slices: FE-04 (Observation and Self-Observation workspaces and the content
-system) and BE-02 (Auth SSR, signup bootstrap wiring, session context, workspace
-policy/grants).
+system), FE-11 auth interfaces and BE-03 (graph services; not started).
+
+---
+
+## 2026-12-16 — BE-02: secure authentication, workspace isolation and security
+
+- **Task:** BE-02. **Branch:** `backend-dev`, fast-forwarded to the approved
+  `main` baseline `2275213` before implementation. **No push, merge or deploy;
+  no frontend source changed; BE-03 not started.** Commit is local pending
+  independent review.
+- **Dependencies:** `@supabase/supabase-js@2.120.1` and `@supabase/ssr@0.12.7`
+  (exact versions; official Supabase Auth/SSR mechanisms; no other auth
+  provider/framework).
+
+### Implemented
+
+- **Authentication (email/password only):** registration, email verification
+  (confirmation link/PKCE callback and OTP endpoint), resend verification, login,
+  local-scope logout, session restoration, forced/automatic session refresh,
+  password reset, authenticated password update and verified identity retrieval.
+  Passwords live only in Supabase Auth; no OAuth/MFA/social login.
+- **SSR session layer:** per-request `createServerClient` with PKCE; `HttpOnly`,
+  `SameSite=Lax`, `Path=/` cookies; `Secure` only for production deployments;
+  identity always verified with `auth.getUser()`; typed 401 on
+  missing/tampered sessions; no tokens in response bodies or logs;
+  `private, no-store` responses.
+- **CSRF/origin & redirects:** exact `Origin` enforcement on all cookie-auth
+  mutations; same-origin browser flows work; missing/cross-site origins 403;
+  safe site-relative `next` handling rejecting external/protocol-relative/
+  backslash/control-character redirects; `APP_ORIGIN` required in production api.
+- **Profile & workspace provisioning:** additive identity schemas (existing
+  `AppSession` unchanged); `api.get_session_context()`; idempotent
+  `ensureAccountProvisioned` after verification/session restore/login;
+  migration 007 hardens `private.provision_account` to skip an existing profile
+  and repair a missing owner membership; concurrent provisioning verified;
+  deterministic UUID-derived username fallback on metadata collision.
+- **Authorization layer:** `AuthService.requireSessionContext`,
+  `createAuthorizedContext`, role permissions, `resolveAuthorizedWorkspace`,
+  `requireEntityAccess` helpers; client-supplied user/workspace ids are never
+  trusted; profile API enforces `expectedVersion`, reject extra `userId` and
+  returns typed conflict/not_found.
+- **Migration 007 (`20261216120000_be02_authentication_and_authorization.sql`):**
+  recoverable provisioning, `api.get_session_context`, layout RLS membership
+  strengthening, workspace identity immutability trigger, revoke default PUBLIC
+  execute on private functions + preserve narrow `is_workspace_member` grant,
+  lock future `private`/`api` function defaults.
+- **Supabase config:** `api` schema exposed for narrow RPCs with user JWT;
+  generated types now include public + api RPC signatures; email confirmations
+  enabled; min password 8 `letters_digits`;
+  `secure_password_change` enabled; local redirect allowlist and local email
+  rate limit raised for deterministic tests; `seed.sql` supplies GoTrue token
+  columns so seeded auth users can sign in.
+- **Stage 2 security:** existing locked projection/reveal gates preserved and
+  tested with canary assertions under authenticated direct RPC access; private
+  tables remain unexposed and ungranted for browser roles.
+- **Docs/handoff:** ADR 0006, `docs/BE-02-AUTHENTICATION.md`,
+  `docs/BE-02-HANDOFF.md`, updated BE-01 schema/compatibility docs, README,
+  supabase README, `.env.example` placeholders, `DEVELOPMENT_LOG.md`.
+
+### Commands and actual results
+
+| Command | Result |
+| --- | --- |
+| `npx --yes supabase@3.6.0 start` / `db reset` | stack ready; **7/7 migrations + seed**, exit 0 |
+| `npm run db:types:check` | exit 0 — Up to date (no drift) |
+| `npx --yes supabase@3.6.0 test db` | **8 files / 226 assertions, PASS** |
+| `node scripts/db/verify-mapping.mjs` | **18/18** |
+| `node scripts/db/concurrency-probe.mjs` | **5/5** (incl. concurrent provisioning) |
+| `npm run verify:be02` (production server in api mode, Supabase Auth/PostgREST + Mailpit) | **55/55 checks passed** |
+| `npm run lint` | exit 0 |
+| `npm run typecheck` | exit 0 |
+| `npm test` | **29 files / 181 tests passed** |
+| `npm run build` | exit 0 — auth/profile routes dynamic, existing static routes unchanged |
+| `npm run verify:fe03b` | **22/22 browser checks passed** (demo/IndexedDB Playground preserved) |
+
+### Decisions recorded
+
+- ADR 0006: Supabase Auth/SSR is the sole auth mechanism; `api` is exposed for
+  narrow security-definer RPCs with the verified user JWT (never the service
+  role for normal auth); `private` remains unexposed; cookies are HttpOnly/
+  SameSite=Lax/Secure-in-production; CSRF Origin checks and safe relative
+  redirects; recoverable database provisioning; demo mode never composes real
+  auth and API mode fails closed.
+- Local Auth policy is stricter for development tests (confirmations enabled,
+  8-char letters+digits, `secure_password_change`, raised local email rate
+  limit for deterministic Mailpit tests); production keeps stricter limits and
+  requires `APP_ORIGIN`.
+- Seeded synthetic auth users include GoTrue's required empty token columns so
+  real local Supabase Auth sign-in works for isolation tests.
+
+### Files changed
+
+```text
+package.json / package-lock.json                      @supabase/ssr, @supabase/supabase-js; verify:be02
+supabase/config.jsonc                                 api schema exposure; email/password/rate-limit auth policy
+supabase/seed.sql                                     GoTrue token columns for synthetic seed users
+supabase/migrations/20261216120000_be02_authentication_and_authorization.sql NEW
+supabase/tests/08_auth_security_test.sql              NEW (49 assertions)
+scripts/db/concurrency-probe.mjs                      concurrent provisioning scenario
+scripts/auth/verify-be02.mjs                          NEW authenticated acceptance (55 checks)
+src/domain/identity.ts + identity.test.ts             additive auth/profile/session schemas
+src/server/config.ts + config.test.ts                 fail-closed Supabase Auth config
+src/server/auth/*                                     server client, service, provisioning, authorization,
+                                                      redirect, errors, route-support + unit tests
+src/server/http/{csrf,responses}.ts + responses.test.ts envelope/CSRF/body helpers
+src/app/api/v1/auth/{register,login,logout,session,refresh,verify-email,resend-verification,password-reset,password-update,callback}/route.ts NEW
+src/app/api/v1/profile/route.ts                       NEW
+docs/adr/0006-supabase-auth-ssr-and-authorization.md  NEW
+docs/BE-02-AUTHENTICATION.md, docs/BE-02-HANDOFF.md   NEW
+docs/BE-01-DATABASE_SCHEMA.md, docs/BE-01-POSTGRES-COMPATIBILITY.md,
+docs/SYMPOSIUM_DATABASE_GUIDE.md, README.md, supabase/README.md, .env.example updated
+docs/DEVELOPMENT_LOG.md                               this entry
+```
+
+### Outstanding risks and limitations
+
+- FE-11 auth pages/proxy are not implemented; the demo frontend is untouched and
+  still uses IndexedDB. No graph/research HTTP endpoints or management RPCs.
+- OTP `verify-email` success path depends on email template including a code;
+  local default template uses the tested confirmation link/PKCE flow.
+- Session expiry is delegated to Supabase `getUser`/refresh (tampered/expired
+  rejection + forced refresh tested); no wall-clock 1-hour wait in CI.
+- Supabase Auth rate limits are the primary throttle (local email limit raised
+  for tests); no custom limiter/CAPTCHA.
+- Pre-existing BE-01-R1 NULL validation findings (`link_style_is_valid`,
+  `tiptap_attrs_violation` entityRef) remain a follow-up migration before HTTP
+  write exposure.
+- Local stack binds `0.0.0.0` with shared development keys; no hosted project,
+  production email/provider infrastructure, export/deletion or admin roles.
+
+### Next task
+
+Independent review/approval of the local BE-02 commit. **Do not push or merge
+and do not begin BE-03** until owner approval; FE-11 can consume
+`docs/BE-02-HANDOFF.md` after approval.
 
 ---
 

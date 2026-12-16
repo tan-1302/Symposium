@@ -1,13 +1,64 @@
 // AUTO-GENERATED — do not edit.
 // Source: npx supabase@3.6.0 gen types typescript --local
-// Schema: public (the private schema is deliberately not exposed to any client).
+// Schemas: public + api (private is deliberately not exposed to any client).
 
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
-  
-  "graphql_public": {
+
+  "api": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "bootstrap_account":
+{ Args: { "p_username": string,"p_workspace_name": string }; Returns: string
+                           },
+"create_connection":
+{ Args: { "p_idempotency_key": string,"p_input": Json,"p_request_hash": string,"p_workspace_id": string }; Returns: Json
+                           },
+"create_observation":
+{ Args: { "p_idempotency_key": string,"p_input": Json,"p_request_hash": string,"p_workspace_id": string }; Returns: Json
+                           },
+"create_research_entry":
+{ Args: { "p_idempotency_key": string,"p_input": Json,"p_request_hash": string,"p_workspace_id": string }; Returns: Json
+                           },
+"delete_research_entry":
+{ Args: { "p_entry_id": string,"p_expected_version": number,"p_idempotency_key"?: string,"p_request_hash"?: string }; Returns: Json
+                           },
+"get_graph_snapshot":
+{ Args: { "p_view_key"?: string,"p_workspace_id": string }; Returns: Json
+                           },
+"get_layout":
+{ Args: { "p_view_key": string,"p_workspace_id": string }; Returns: Json
+                           },
+"get_learning":
+{ Args: { "p_entity_id": string,"p_entity_type": string,"p_workspace_id": string }; Returns: Json
+                           },
+"get_session_context":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"patch_layout":
+{ Args: { "p_expected_version": number,"p_positions": Json,"p_view_key": string,"p_viewport"?: Json,"p_workspace_id": string }; Returns: Json
+                           },
+"reveal_learning":
+{ Args: { "p_entity_id": string,"p_entity_type": string,"p_revision_id": string,"p_workspace_id": string }; Returns: Json
+                           },
+"update_research_entry":
+{ Args: { "p_entry_id": string,"p_expected_version": number,"p_input": Json }; Returns: Json
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        },"graphql_public": {
           Tables: {
             [_ in never]: never
           }
@@ -151,7 +202,7 @@ isOneToOne: false
                     "avatar_path"?: string | null,"bio"?: string,"created_at"?: string,"preferences"?: NonNullable<Json>,"updated_at"?: string,"user_id"?: string,"username"?: string,"version"?: number
                   }
                   Relationships: [
-                    
+
                   ]
                 },"research_entries": {
                   Row: {
@@ -197,7 +248,7 @@ isOneToOne: false
                     "created_at"?: string,"id"?: string,"name"?: string,"owner_id"?: string,"updated_at"?: string,"version"?: number
                   }
                   Relationships: [
-                    
+
                   ]
                 }
           }
@@ -322,13 +373,17 @@ export type CompositeTypes<
   : never
 
 export const Constants = {
-  "graphql_public": {
+  "api": {
           Enums: {
-            
+
+          }
+        },"graphql_public": {
+          Enums: {
+
           }
         },"public": {
           Enums: {
-            
+
           }
         }
 } as const
