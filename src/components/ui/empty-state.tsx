@@ -30,27 +30,27 @@ export function EmptyState({
     <div
       data-slot="empty-state"
       className={cn(
-        "flex flex-col items-center rounded-lg border border-dashed border-hairline bg-surface/40 px-6 py-10 text-center",
+        "flex flex-col items-center rounded-2xl border border-dashed border-hairline bg-surface/50 px-8 py-12 text-center",
         className,
       )}
     >
       <span
         aria-hidden="true"
         data-glass=""
-        className="glass mb-4 flex size-9 items-center justify-center rounded-full text-muted-foreground"
+        className="glass mb-5 flex size-12 items-center justify-center rounded-full text-muted-foreground"
       >
-        <Icon className="size-4" strokeWidth={1.5} />
+        <Icon className="size-5" strokeWidth={1.5} />
       </span>
       {label ? (
         <p className="label-mono text-subtle-foreground">{label}</p>
       ) : null}
-      <h2 className="mt-2 text-[15px] font-medium tracking-[-0.01em] text-foreground">
+      <h2 className="mt-2.5 text-title-lg font-medium tracking-[-0.015em] text-foreground">
         {title}
       </h2>
-      <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-muted-foreground">
+      <p className="mt-2 max-w-md text-ui leading-relaxed text-muted-foreground">
         {description}
       </p>
-      {children ? <div className="mt-5 w-full">{children}</div> : null}
+      {children ? <div className="mt-6 w-full">{children}</div> : null}
     </div>
   );
 }

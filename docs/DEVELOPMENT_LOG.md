@@ -1,19 +1,235 @@
 # Symposium development log
 
-Status: Frontend Phase 03B-R1 complete and **Codex-approved at `f10e14e`** —
-FE-03B corrections. Original Self-Observation RichDoc content is preserved through
-metadata edits, Self-String style changes refresh immediately, researched-history
-fixtures prove archive and membership preservation, retryable layout writes can be
-recovered explicitly, and the production build pins the application root. No
-production backend, authentication, AI provider or hosted database is implemented.
+Status: Frontend Phase 03C complete on `frontend-dev` — premium liquid glass
+themes and interaction refinement. Three application-wide themes (Obsidian
+Glass default, Pearl Glass, Sand Glass), a reusable glass material and motion
+system, larger readable typography and controls, refined Playground
+nodes/edges/labels, a persisted accessible theme selector with pre-paint
+bootstrap, and measured browser performance. FE-03B behaviour and its 107-test
+regression suite are preserved (112 total tests). The previously accepted FE-03B
+limitations remain outstanding (inspector nudge bypasses the layout retry queue;
+intermittent Self-String style browser timing timeout). No production backend,
+authentication, AI provider or hosted database is implemented.
 
 ## Current milestone
 
-FE-03B-R1 (FE-03B corrections) — **done and verified** on `frontend-dev`. The
-additive contract is recorded in `docs/FE-03B_SHARED_CONTRACT_ADDITIONS.md`; ADR
-0004 still owns the sequence. Next approved slice: FE-04 (Observation and
-Self-Observation workspaces). The FE-03A PostgreSQL spike still needs execution
-before FE-12 acceptance.
+FE-03C — **done and verified** on `frontend-dev`; not pushed or merged. ADR 0006
+owns the themed design system; ADR 0004 still owns the sequence. Next approved
+slice: FE-04 (Observation and Self-Observation workspaces) — not started. The
+FE-03A PostgreSQL spike still needs execution before FE-12 acceptance.
+
+---
+
+## 2026-12-16 — FE-03C: premium liquid glass themes and interaction refinement
+
+- **Task:** FE-03C. **Branch:** `frontend-dev` from FE-03B-R1 (`ff96686`). Not
+  pushed, merged or deployed.
+- **Objective:** visual and interaction refinement only — three themes, liquid
+  glass material system, typography/readability scale, refined Playground,
+  spring motion and smooth performance — with all functionality, data contracts
+  and architecture preserved.
+
+### Implemented
+
+- **Three complete themes** selected by `<html data-theme="obsidian|pearl|sand">`
+  with complete semantic token blocks in `src/app/globals.css`: Obsidian Glass
+  (default dark, `#101012`/`#272729`/`#F4F4F5`), Pearl Glass (cool light,
+  `#F4F5F7`/`#FFFFFF`/`#D6D9DF`/`#272930`) and Sand Glass (warm light,
+  `#EEE5D6`/`#FBF5EB`/`#D5C6AE`/`#493C2F`). Sand Glass is the approved
+  warm-neutral exception recorded in ADR 0006.
+- **Theme infrastructure:** `src/features/theme/theme.ts` (registry, storage key
+  `symposium.theme.v1`, defensive parsing), `theme-provider.tsx` (external store
+  via `useSyncExternalStore`, cross-tab `storage` sync, one-shot 240ms
+  `data-theme-transition`), accessible `ThemeSwitcher` (segmented sidebar,
+  collapsed rail, Settings preview cards, mobile nav sheet) using nested
+  `data-theme` swatches so previews are token-driven. `layout.tsx` ships an
+  inline pre-paint bootstrap script and `ThemeProvider`; no wrong-theme flash.
+- **Liquid glass family:** `glass-chrome` (sidebar, toolbar, inspector),
+  `glass-floating`/`glass-panel` (search results, demo panel, tooltips,
+  notifications), `glass-drawer` (all sheets), `glass-float` (graph controls,
+  counts/minimap), plus themed `glass`, `glass-interactive`, `glass-primary`,
+  `glass-inset`, `glass-track`, `glass-thumb`. Translucency is 76–96% opaque for
+  readability; blur is limited to panel-level surfaces (never nodes/buttons);
+  opaque fallbacks use `@supports not (backdrop-filter …)` and
+  `prefers-reduced-transparency`. Unprefixed `backdrop-filter` is declared last
+  so Lightning CSS does not reduce it to the unsupported `-webkit-` alias.
+- **Typography and sizing:** scale tokens 13/14/15/16/17/18/22/26/32px;
+  interface text 15–16px, navigation 15px, node titles 16.5px, research prose
+  17px, section headings 22px, page headings 32px, icons 20–24px, buttons
+  40–44px, touch targets ~40–44px, drawers 440px / inspector 360px / sidebar
+  288px (76px rail). Geist/Geist Mono retained; `--font-serif` Source Serif 4
+  stack declared and used on scaffold descriptions.
+- **Playground:** 288px nodes with larger internal padding (solid rectangular
+  Observations, rounded dashed Self-Observations, stronger borders and selected
+  ring); Connections 2.25px (3px selected); Self-Strings map weight 1–4 to
+  2/2.5/3/3.75px dashed strokes (weight 3 remains 3px for the FE-03B browser
+  contract); relationship labels full detail at working zoom and identifier-only
+  below 0.6 zoom; themed dot grid (`--xy-background-pattern-color`), minimap via
+  CSS variables, glass controls/counts/failure banner; fit padding 0.22/maxZoom
+  1.05 without overwriting saved positions or viewports.
+- **Motion:** press 100ms, hover 160ms, menus/tooltips 210ms, drawers 300ms,
+  theme 240ms; spring return on glass buttons, sliding segmented thumb,
+  tooltip/sheet keyframes, reduced-motion overrides. No node mount animations
+  and no animations during drag/pan; existing `onlyRenderVisibleElements` and
+  memoisation preserved. No new dependency was added.
+- **Application-wide consistency:** shell, navigation, toolbar/search, inspector,
+  knowledge creation/editing/archive drawers, member/style pickers, demo
+  controls, placeholders, Settings, 404, empty/error/loading states, mobile
+  sheets and toasts/banners all use the same tokens and glass utilities.
+
+### Files changed
+
+```text
+src/app/globals.css                                  three themes, glass, motion, RF bridge
+src/app/layout.tsx                                   pre-paint theme script + ThemeProvider
+src/features/theme/theme.ts                          NEW theme registry/helpers
+src/features/theme/theme-provider.tsx                NEW persisted theme store/provider
+src/features/theme/theme-switcher.tsx                NEW accessible selector variants
+src/features/theme/theme.test.ts                     NEW 5 theme regression tests
+src/features/shell/components/app-shell.tsx          skip link scale
+src/features/shell/components/app-sidebar.tsx        glass chrome, 288/76px, theme selector
+src/features/shell/components/sidebar-nav.tsx        44px nav rows, 15px text, 20px icons
+src/features/shell/components/app-toolbar.tsx        56px glass toolbar, z-30 stacking
+src/features/shell/components/toolbar-action.tsx     20px icons
+src/features/shell/components/brand-mark.tsx         36px glass mark
+src/features/shell/components/view-switcher.tsx      324px glass segmented control
+src/features/shell/components/command-search.tsx     40px input, glass popover, larger results
+src/features/shell/components/inspector-panel.tsx    360px glass inspector, 300ms motion
+src/features/shell/components/inspector-content.tsx  typography/spacing refresh
+src/features/shell/components/mobile-inspector-sheet.tsx  360px drawer
+src/features/shell/components/mobile-nav-sheet.tsx   308px drawer + theme selector
+src/components/ui/button.tsx                         40–44px sizes, spring motion
+src/components/ui/input.tsx, textarea.tsx            40px / 96px, 15px text
+src/components/ui/badge.tsx, kbd.tsx, tooltip.tsx    scale + tooltip motion
+src/components/ui/sheet.tsx                          glass drawer, 300ms slide keyframes
+src/components/ui/empty-state.tsx                    larger empty/loading presentation
+src/components/layout/page-placeholder.tsx          32px headings, serif prose, larger scope
+src/app/not-found.tsx                                themed error surface
+src/app/(workstation)/settings/page.tsx              real Appearance theme cards
+src/components/content/content-renderer.tsx          17px research text, 22px headings
+src/components/content/math-renderer.tsx             scale sync
+src/features/playground/components/playground-canvas.tsx  theme bridge, grid, minimap, banner
+src/features/playground/components/entity-node-frame.tsx  288px node tokens, readability
+src/features/playground/components/connection-edge.tsx   2.25px/3px solid edges
+src/features/playground/components/self-string-edge.tsx  visible dashed weight mapping
+src/features/playground/components/relationship-label.tsx 180px labels, 0.6 zoom compaction
+src/features/playground/components/graph-controls.tsx    glass-float, 40px controls
+src/features/playground/components/graph-entity-inspector.tsx  typography refresh
+src/features/playground/adapters/flow-adapter.ts      FLOW_NODE_SIZE 288×132
+src/features/knowledge/components/*.tsx              drawers, forms, pickers, actions scale
+src/features/demo/components/demo-data-controls.tsx  glass floating panel, larger controls
+src/config/site.ts, src/config/navigation.ts         milestone label/icon note
+scripts/verify-fe03c.mjs                             NEW browser acceptance + screenshots
+package.json                                         verify:fe03c script
+docs/adr/0006-themed-liquid-glass-design-system.md   NEW design decision
+docs/adr/0001-monochrome-visual-system.md            amendment pointer
+docs/adr/0002-achromatic-glass-material.md           amendment pointer
+docs/screenshots/fe-03c/*.png                        Playground/drawer/inspector/mobile
+README.md                                            design system, scripts, structure
+docs/DEVELOPMENT_LOG.md                              this entry
+```
+
+### Preserved architecture
+
+No change to PostgreSQL contracts, repository interfaces, IndexedDB schema,
+UUIDs, idempotency, optimistic concurrency, research schemas, Stage 2 contracts,
+entity creation/edit/archival behaviour or historical preservation. No new
+dependency or lockfile change. BE-01/backend work untouched.
+
+### Actual verification (Windows, Node 26.15.0, installed Chrome headless)
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Lint | `npm run lint` | exit **0** |
+| Types | `npm run typecheck` | exit **0** |
+| Unit/contract | `npm test` | exit **0** — **20 files / 112 tests** (107 + 5 theme tests) |
+| Build | `npm run build` | exit **0** — 9 static routes |
+| FE-03B browser regression | `npm run verify:fe03b` | exit **0** — **22 checks** |
+| FE-03C browser acceptance | `npm run verify:fe03c` | exit **0** — **13 checks** |
+
+`verify:fe03c` checks (all passed, zero console errors): SSR pre-paint theme
+bootstrap; persisted Pearl applied before hydration with no wrong-theme frame;
+288px nodes with 16.5px titles and solid/dashed geometry; 2.25px Connections and
+>=2px dashed Self-Strings with 13px full labels at working zoom; Obsidian/Pearl/
+Sand applied, stored, `aria-pressed` correct, glass blur present, screenshots
+captured; reload persistence; Settings cards; hover/press transforms and theme
+transition attribute; `prefers-reduced-motion` (no transitions/transforms, drawer
+works); keyboard focus ring 2px on nav, Enter/Space theme switching, search
+Arrow+Enter selection; 390px no-overflow mobile navigation/theme/drawer; synthetic
+120-node/110-relationship workspace renders and stays interactive.
+
+Measured contrast (theme tokens): Obsidian foreground/canvas 17.29, muted/surface
+9.04, edge/canvas 6.83, node border/canvas 3.77; Pearl 13.31 / 7.94 / 4.30 /
+3.31; Sand 8.53 / 6.18 / 3.56 / 3.19 — all WCAG AA for text and >=3:1 for node
+borders/edges. Initial fitted graph zoom is 0.521 (identifier-only labels at the
+overview; full labels return >=0.6 zoom or on selection).
+
+Measured interaction frame cadence (Playwright rAF sampling, 1440×900, production
+build; headless Chrome reported an ~120–144Hz cadence across runs):
+
+| Scenario | Dataset | FPS | p95 frame | Max frame |
+| --- | --- | --- | --- | --- |
+| Pan | 14 nodes / 13 rel | 125.8 | 8.4ms | 8.5ms |
+| Node drag | 14 nodes / 13 rel | 125.7 | 8.1ms | 8.1ms |
+| Wheel zoom | 14 nodes / 13 rel | 125.3 | 8.3ms | 8.3ms |
+| Pan | 120 nodes / 110 rel | 123.5 | 8.2ms | 16.3ms |
+| Node drag | 120 nodes / 110 rel | 125.3 | 8.1ms | 8.1ms |
+
+Second demo workspace load+first paint with 120/110 synthetic data: 485ms;
+120-node graph fit and interactions stayed above 120 FPS with one 16.3ms pan
+frame gap. Raw measurement output is in `perf-fe03c.json` (not committed —
+values recorded here).
+
+Screenshots committed under `docs/screenshots/fe-03c/`: Obsidian/Pearl/Sand
+Playground, creation drawer and inspector captures (9), Pearl Settings,
+120-node overview, mobile nav sheet and mobile Sand drawer.
+
+### Decisions / ADR references
+
+- **ADR 0006 — themed liquid glass design system.** Records the three themes,
+  Sand warm-neutral exception, glass material family, typography/motion scales,
+  pre-paint persistence and Playground readability rules. ADRs 0001/0002 carry
+  amendment pointers without rewriting history.
+- **`backdrop-filter` emission:** unprefixed declaration must be last in
+  utilities; otherwise Lightning CSS keeps only `-webkit-backdrop-filter`, which
+  Chromium ignores.
+- **Toolbar stacking:** `glass-chrome` creates a stacking context, so the toolbar
+  is `relative z-30` to keep search results above the React Flow canvas while
+  Radix dialogs remain `z-50`.
+- **Failure banner:** the layout retry banner deliberately has no mount animation;
+  animating it caused the FE-03B retry-click acceptance test to observe an
+  unstable/detached node.
+- **No new motion dependency:** CSS keyframes/tokens cover every required motion.
+
+### Limitations and preserved FE-03B defects
+
+- **FE-03B layout retry defect still outstanding:** the inspector nudge pad still
+  calls `patchLayout` directly rather than the shared `LayoutWriteQueue`, so a
+  transient nudge failure surfaces a typed error/refetch instead of "Retry save".
+  Accepted as low severity at `f10e14e`; unchanged in FE-03C.
+- **FE-03B browser timing limitation still outstanding:** `verify:fe03b`'s
+  Self-String style assertion remains viewport/remount dependent and can time out
+  on a slow machine (rerun passes). Both FE-03B and FE-03C browser suites passed
+  on this run.
+- Relationship labels are HTML overlays that do not scale with viewport zoom;
+  at high zoom over tightly spaced seeded nodes they can overlap node edges. They
+  are width-capped (180px) and collapse to identifiers in overview.
+- The `--font-serif` stack names Source Serif 4 but no webfont package was added
+  (system serif fallback until long-form research content arrives); no new
+  dependency was justified for this milestone.
+- Headless Chrome frame sampling is not a substitute for profiling on target
+  hardware; the ~120–144Hz cadence reflects the headless display cadence rather
+  than a capped 60Hz panel.
+- Light theme glass/contrast relies on CSS `backdrop-filter`; on browsers
+  without it the opaque fallbacks preserve readability (verified by CSS review,
+  not by an old-browser run).
+- No theme sync across devices (local storage only); appearance remains a local
+  preference until FE-10 settings persistence.
+
+### Next task
+
+FE-04 — Observation and Self-Observation workspaces and the content system. Do
+not start automatically.
 
 ---
 

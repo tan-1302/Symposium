@@ -3,6 +3,12 @@ import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 
 import { siteConfig } from "@/config/site";
+import { ThemeProvider } from "@/features/theme/theme-provider";
+import {
+  DEFAULT_THEME,
+  THEMES,
+  THEME_STORAGE_KEY,
+} from "@/features/theme/theme";
 
 import "./globals.css";
 
@@ -16,9 +22,21 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  colorScheme: "dark",
-  themeColor: "#0b0b0b",
+  colorScheme: "light dark",
+  themeColor: "#101012",
 };
+
+/**
+ * Applies the persisted theme before first paint. Without this, a Pearl or
+ * Sand user would see an Obsidian frame until React hydrated.
+ */
+const themeInitScript = `(function(){try{var d=document.documentElement;var k=${JSON.stringify(
+  THEME_STORAGE_KEY,
+)};var v=localStorage.getItem(k);var allowed=${JSON.stringify(
+  THEMES.map((theme) => theme.value),
+)};if(allowed.indexOf(v)<0){v=${JSON.stringify(
+  DEFAULT_THEME,
+)};}d.dataset.theme=v;d.style.colorScheme=v==="obsidian"?"dark":"light";}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -28,12 +46,17 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`dark ${GeistSans.variable} ${GeistMono.variable}`}
+      data-theme={DEFAULT_THEME}
+      className={`${GeistSans.variable} ${GeistMono.variable}`}
       suppressHydrationWarning
     >
-      <body className="h-full bg-canvas font-sans text-foreground antialiased">
-        {children}
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="h-full bg-canvas font-sans text-ui text-foreground antialiased">
+        <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>
   );
 }
+

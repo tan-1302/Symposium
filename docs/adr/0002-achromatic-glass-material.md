@@ -1,3 +1,9 @@
+> **Amendment (FE-03C, 2026-12-16):** the achromatic specular model below is
+> preserved, but glass is now a themed material family (`glass-chrome`,
+> `glass-drawer`, `glass-floating`, `glass-float`, plus controls/wells). Panel
+> fills and blur are limited to panel-level surfaces with opaque fallbacks. See
+> ADR 0006.
+
 # ADR 0002 — Achromatic glass material for interactive controls
 
 - **Status:** Accepted (owner directive: glass-style buttons and interactions,

@@ -47,8 +47,8 @@ export function AppToolbar() {
   };
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-hairline bg-surface px-2 sm:px-3">
-      <div className="flex min-w-0 items-center gap-2">
+    <header className="glass-chrome relative z-30 flex h-14 shrink-0 items-center gap-2 border-b border-hairline px-3 sm:px-4">
+      <div className="flex min-w-0 items-center gap-2.5">
         <Button
           variant="secondary"
           size="icon-sm"
@@ -56,35 +56,35 @@ export function AppToolbar() {
           onClick={() => setMobileNavOpen(true)}
           aria-label="Open navigation"
         >
-          <Menu className="size-4" strokeWidth={1.75} aria-hidden="true" />
+          <Menu className="size-5" strokeWidth={1.75} aria-hidden="true" />
         </Button>
 
-        <div className="flex min-w-0 items-baseline gap-2">
+        <div className="flex min-w-0 items-baseline gap-2.5">
           <span className="label-mono hidden text-subtle-foreground lg:inline">
             Workspace
           </span>
           <span
             aria-hidden="true"
-            className="hidden text-xs text-hairline-strong lg:inline"
+            className="hidden text-ui-sm text-hairline-strong lg:inline"
           >
             /
           </span>
-          <span className="truncate text-[13px] font-medium tracking-[-0.01em] text-foreground">
+          <span className="truncate text-ui font-medium tracking-[-0.01em] text-foreground">
             {activeItem?.label ?? "Playground"}
           </span>
         </div>
       </div>
 
-      <div className="ml-1 hidden min-w-0 flex-1 items-center sm:ml-3 sm:flex">
+      <div className="ml-2 hidden min-w-0 flex-1 items-center sm:ml-4 sm:flex">
         <CommandSearch />
       </div>
 
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex items-center gap-1.5">
         <ViewSwitcher />
 
         <Separator
           orientation="vertical"
-          className="mx-1 hidden h-4 lg:block"
+          className="mx-1 hidden h-5 lg:block"
         />
 
         <ToolbarAction
@@ -113,7 +113,7 @@ export function AppToolbar() {
                 disabled={!isPlayground}
                 aria-label="Create knowledge"
               >
-                <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
+                <Plus className="size-4" strokeWidth={2} aria-hidden="true" />
                 Create
               </Button>
             </span>
@@ -135,10 +135,10 @@ export function AppToolbar() {
           disabled={!isPlayground}
           aria-label="Create knowledge"
         >
-          <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
+          <Plus className="size-5" strokeWidth={1.75} aria-hidden="true" />
         </Button>
 
-        <Separator orientation="vertical" className="mx-1 h-4" />
+        <Separator orientation="vertical" className="mx-1 h-5" />
 
         <Tooltip>
           <TooltipTrigger asChild>
@@ -152,13 +152,13 @@ export function AppToolbar() {
             >
               {inspectorOpen ? (
                 <PanelRightClose
-                  className="size-4"
+                  className="size-5"
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
               ) : (
                 <PanelRightOpen
-                  className="size-4"
+                  className="size-5"
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
@@ -177,7 +177,7 @@ export function AppToolbar() {
           onClick={() => setMobileInspectorOpen(true)}
           aria-label="Open inspector"
         >
-          <PanelRight className="size-4" strokeWidth={1.75} aria-hidden="true" />
+          <PanelRight className="size-5" strokeWidth={1.75} aria-hidden="true" />
         </Button>
       </div>
     </header>

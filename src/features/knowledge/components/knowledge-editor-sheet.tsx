@@ -81,7 +81,7 @@ export function KnowledgeEditorSheet() {
     >
       <SheetContent
         side="right"
-        className="w-[380px] max-w-[94vw] gap-0 p-0"
+        className="w-[440px] max-w-[94vw] gap-0 p-0"
         aria-describedby="knowledge-editor-description"
       >
         <SheetTitle className="sr-only">{title}</SheetTitle>
@@ -89,9 +89,9 @@ export function KnowledgeEditorSheet() {
           {description}
         </SheetDescription>
 
-        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-hairline pr-10 pl-4">
+        <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-hairline pr-14 pl-5">
           <div className="min-w-0">
-            <p className="truncate text-[13px] font-medium text-foreground">
+            <p className="truncate text-ui-lg font-medium tracking-[-0.01em] text-foreground">
               {title}
             </p>
             <p className="label-mono truncate text-subtle-foreground">
@@ -108,12 +108,12 @@ export function KnowledgeEditorSheet() {
           <div
             role="alertdialog"
             aria-label="Unsaved changes"
-            className="glass-inset m-3 rounded-xl px-2.5 py-2"
+            className="glass-inset m-4 rounded-2xl px-3.5 py-3"
           >
-            <p className="text-[12px] text-foreground">
+            <p className="text-ui-sm text-foreground">
               Discard unsaved changes?
             </p>
-            <div className="mt-2 flex gap-1">
+            <div className="mt-2.5 flex gap-2">
               <Button
                 type="button"
                 variant="secondary"

@@ -4,7 +4,7 @@ import { InspectorContent } from "@/features/shell/components/inspector-content"
 import { useShell } from "@/features/shell/shell-provider";
 import { cn } from "@/lib/utils";
 
-const INSPECTOR_WIDTH = "w-[320px]";
+const INSPECTOR_WIDTH = "w-[360px]";
 
 /**
  * Inline inspector for xl+ screens. The outer element animates its width while
@@ -18,8 +18,8 @@ export function InspectorPanel() {
       aria-label="Inspector"
       data-state={inspectorOpen ? "open" : "closed"}
       className={cn(
-        "hidden shrink-0 overflow-hidden bg-surface xl:flex",
-        "transition-[width] duration-200 ease-out motion-reduce:transition-none",
+        "glass-chrome hidden shrink-0 overflow-hidden xl:flex",
+        "transition-[width] duration-300 ease-[var(--ease-out-soft)] motion-reduce:transition-none",
         inspectorOpen
           ? cn(INSPECTOR_WIDTH, "border-l border-hairline")
           : "w-0 border-l-0",

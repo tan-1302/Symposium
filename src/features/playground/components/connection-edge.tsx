@@ -36,7 +36,7 @@ function ConnectionEdgeComponent({
     targetX,
     targetY,
     targetPosition,
-    borderRadius: 14,
+    borderRadius: 16,
   });
 
   const selectEdge = React.useCallback(() => {
@@ -50,13 +50,12 @@ function ConnectionEdgeComponent({
       <BaseEdge
         id={id}
         path={path}
-        interactionWidth={28}
+        interactionWidth={32}
         style={{
-          stroke: selected
-            ? "var(--color-foreground)"
-            : "var(--color-hairline-strong)",
-          strokeWidth: selected ? 1.75 : 1.25,
-          transition: "stroke 150ms ease, stroke-width 150ms ease",
+          stroke: selected ? "var(--edge-selected)" : "var(--edge-stroke)",
+          strokeWidth: selected ? 3 : 2.25,
+          strokeLinecap: "round",
+          transition: "stroke 160ms ease, stroke-width 160ms ease",
         }}
       />
       <EdgeLabelRenderer>

@@ -51,26 +51,33 @@ function SelfStringEdgeComponent({
     weight: 1,
     dash: "dashed" as const,
   };
+  // Tone stays token-driven; "strong" keeps --color-foreground so the FE-03B
+  // browser contract (tone/weight/dash) remains intact.
   const toneStroke =
     linkStyle.tone === "muted"
-      ? "var(--color-hairline)"
+      ? "var(--edge-muted)"
       : linkStyle.tone === "strong"
         ? "var(--color-foreground)"
-        : "var(--color-hairline-strong)";
-  const baseWeight = Math.min(4, Math.max(1, linkStyle.weight));
+        : "var(--edge-stroke)";
+  const weight = Math.min(4, Math.max(1, Math.round(linkStyle.weight)));
+  // User-selected weight 1–4 maps to clearly visible 2–3.75 px strokes at
+  // normal zoom while preserving relative emphasis (weight 3 remains 3 px).
+  const visualWidths = [2, 2.5, 3, 3.75] as const;
+  const baseWeight = visualWidths[weight - 1];
 
   return (
     <>
       <BaseEdge
         id={id}
         path={path}
-        interactionWidth={28}
+        interactionWidth={32}
         style={{
-          stroke: selected ? "var(--color-foreground)" : toneStroke,
-          strokeWidth: selected ? Math.max(1.75, baseWeight) : baseWeight,
-          strokeDasharray: linkStyle.dash === "dashed" ? "5 4" : undefined,
+          stroke: selected ? "var(--edge-selected)" : toneStroke,
+          strokeWidth: selected ? Math.max(3, baseWeight) : baseWeight,
+          strokeLinecap: "round",
+          strokeDasharray: linkStyle.dash === "dashed" ? "7 5" : undefined,
           transition:
-            "stroke 150ms ease, stroke-width 150ms ease, stroke-dasharray 150ms ease",
+            "stroke 160ms ease, stroke-width 160ms ease, stroke-dasharray 160ms ease",
         }}
       />
       <EdgeLabelRenderer>

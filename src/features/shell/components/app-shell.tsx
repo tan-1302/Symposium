@@ -20,7 +20,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="flex h-dvh w-full overflow-hidden bg-canvas text-foreground">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:border focus:border-hairline-strong focus:bg-surface-raised focus:px-3 focus:py-2 focus:text-[13px] focus:text-foreground focus:outline-none"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:rounded-full focus:border focus:border-hairline-strong focus:bg-surface-raised focus:px-4 focus:py-2.5 focus:text-ui focus:text-foreground focus:outline-none"
       >
         Skip to content
       </a>

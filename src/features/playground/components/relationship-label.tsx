@@ -31,11 +31,11 @@ export function RelationshipLabel({
   const isSelfString = relationshipKind === "self-string";
   const zoom = useStore((state) => state.transform[2]);
   /**
-   * HTML labels do not scale with the viewport. Below working zoom only the
-   * relationship identifier is shown so a fitted overview stays legible; the
-   * full title returns on zoom or selection.
+   * HTML labels do not scale with the viewport. Only distant overview zoom
+   * collapses the label to its identifier; ordinary working zoom keeps the
+   * full title readable.
    */
-  const compact = !selected && zoom < 0.75;
+  const compact = !selected && zoom < 0.6;
 
   return (
     <button
@@ -48,13 +48,13 @@ export function RelationshipLabel({
       }}
       onPointerDown={(event) => event.stopPropagation()}
       className={cn(
-        "nodrag nopan pointer-events-auto absolute rounded-md border text-left",
-        "transition-[border-color,background-color,box-shadow] duration-150",
-        compact ? "px-1.5 py-0.5" : "max-w-[150px] px-2 py-1",
+        "nodrag nopan pointer-events-auto absolute rounded-xl border text-left",
+        "transition-[border-color,background-color,box-shadow] duration-150 ease-[var(--ease-out-soft)]",
+        compact ? "px-2 py-1" : "max-w-[180px] px-2.5 py-1.5",
         isSelfString ? "border-dashed" : "border-solid",
         selected
-          ? "border-foreground/70 bg-surface-raised shadow-[0_8px_18px_-12px_oklch(0_0_0/90%)]"
-          : "border-hairline bg-surface/95",
+          ? "[border-color:var(--label-border-selected)] [background-color:var(--label-surface-selected)] [box-shadow:var(--label-shadow)]"
+          : "[border-color:var(--label-border)] [background-color:var(--label-surface)] [box-shadow:var(--label-shadow)]",
       )}
       style={{
         transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
@@ -74,7 +74,7 @@ export function RelationshipLabel({
           </span>
           <span
             className={cn(
-              "mt-0.5 block truncate text-[11px] leading-tight tracking-[-0.01em] text-foreground/90",
+              "mt-1 block truncate text-[13px] leading-snug tracking-[-0.01em] text-foreground/90",
               isSelfString && "italic",
             )}
           >

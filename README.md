@@ -3,14 +3,14 @@
 **Learning Across Dimensions.** A private, cross-dimensional learning workstation
 for observations, relationships and research.
 
-> **Milestone status:** Frontend Phase 03B-R1 — FE-03B corrections complete.
-> Manual Observation, Self-Observation, Connection and Self-String management
-> preserves original Self-Observation RichDoc content on metadata edits, refreshes
-> Self-String styling immediately, retains retryable layout writes for explicit
-> recovery, and is covered by researched-history contract fixtures. Persistence
-> remains the versioned IndexedDB demo; no production backend, authentication or
-> AI provider is wired up. See
-> [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md).
+> **Milestone status:** Frontend Phase 03C — premium UI/UX refinement complete.
+> Three application-wide liquid glass themes (Obsidian Glass default, Pearl
+> Glass, Sand Glass), larger readable typography and controls, refined Playground
+> nodes/edges/labels, a reusable glass material and motion system, and a
+> persisted accessible theme selector. FE-03B functionality and all 107 original
+> regression tests are preserved (112 tests total). Persistence remains the
+> versioned IndexedDB demo; no production backend, authentication or AI provider
+> is wired up. See [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md).
 
 ## Requirements
 
@@ -35,6 +35,7 @@ npm run dev        # http://localhost:3000 → redirects to /playground
 | `npm run typecheck` | `tsc --noEmit` (TypeScript strict mode)        |
 | `npm test`          | Vitest unit and contract suites                |
 | `npm run verify:fe03b` | Playwright browser acceptance against `npm start` on port 3100 |
+| `npm run verify:fe03c` | Theme, glass, motion, accessibility and performance browser checks + screenshots |
 
 CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, tests and the
 production build on Node.js 22. All gates (`lint`, `typecheck`, `test`, `build`
@@ -44,7 +45,11 @@ recorded in the development log.
 `npm run verify:fe03b` drives an installed Chrome (`channel: "chrome"`) against a
 running production server, so run `npm run build`, then
 `npm run start -- -p 3100`, then the verification script. It never uses a real
-backend or provider.
+backend or provider. `npm run verify:fe03c` extends the browser run with theme
+persistence/no-flash checks, contrast ratios, reduced motion, keyboard focus,
+390px mobile layout, screenshots under `docs/screenshots/fe-03c/` and frame
+measurements on the seeded graph and a synthetic 120-node / 110-relationship
+workspace.
 
 ## Structure
 
@@ -75,8 +80,11 @@ src/
     knowledge/                   # FE-03B create/edit/archive UI, forms, queries
     shell/                       # sidebar, toolbar, inspector, shell provider
     playground/                  # canvas, entities, adapter, queries, store
+    theme/                       # theme registry, provider, accessible selector
   lib/utils.ts                   # cn()
-scripts/verify-fe03b.mjs         # Playwright browser acceptance
+scripts/verify-fe03b.mjs         # FE-03B Playwright browser acceptance
+scripts/verify-fe03c.mjs         # FE-03C theme/glass/motion/perf browser checks
+docs/screenshots/fe-03c/         # captured Playground, drawer and inspector themes
 docs/                            # dossier, master plan, guides, log, ADRs
 AGENTS.md                        # repository instructions for coding agents
 ```
@@ -99,35 +107,43 @@ AGENTS.md                        # repository instructions for coding agents
 
 ## Design system
 
-- **Strictly monochromatic.** Every colour token has OKLCH chroma `0`; there are
-  no hues, accents or glow. Kind and state are communicated with labels, icons
-  and borders, never colour alone.
-- **Achromatic glass.** Interactive controls use a glass material built only from
-  white/black alpha layers: translucent fill, cursor-tracked specular highlight,
-  lit top bevel and shaded bottom (see ADR 0002). Gradients are permitted solely
-  as these specular layers inside the `glass-*` utilities.
-- **Tactile interactions.** Glass controls lift on hover (`translateY(-1px)`,
-  subtle scale, brighter fill and rim) and squash on press; navigation rows turn
-  glass on hover, and the graph view switcher is a liquid segmented control with
-  a sliding thumb. All transforms are disabled under `prefers-reduced-motion`.
-- **Dark by default.** `<html class="dark">`; a light token set exists in
-  `globals.css` for future appearance settings but is not exposed in the UI.
-- **Two-layer tokens.** A raw neutral ramp (`--neutral-*`, never referenced by
-  components) feeds semantic tokens (`--canvas`, `--surface`, `--surface-raised`,
-  `--hairline`, `--foreground`, `--muted-foreground`, `--subtle-foreground`,
-  `--focus-ring`). The shadcn/ui names (`--background`, `--primary`, `--border`,
-  …) are bridged onto the semantic layer.
-- **Typography.** Geist Sans for UI, Geist Mono for micro-labels, identifiers and
-  numerics (`label-mono`, `numeric` utilities). Tight display tracking, tabular
-  figures, 13px dense UI baseline.
-- **Surfaces and lines.** 1px hairlines separate sidebar, toolbar, canvas and
-  inspector; the canvas is a dot lattice, not a gradient.
-- **Graph entities without colour.** Observations are rectangular with a solid
-  border; Self-Observations are rounded with a dashed border; Connections are
-  solid stepped edges; Self-Strings are dashed curved edges. Every relationship
-  label carries its own mono identifier (`CN-01`, `SS-01`). At overview zoom
-  labels collapse to that identifier so the fitted graph stays legible; the full
-  title returns on zoom or selection.
+- **Three complete themes.** `<html data-theme="obsidian|pearl|sand">` selects
+  **Obsidian Glass** (default dark graphite), **Pearl Glass** (cool-neutral
+  light) or **Sand Glass** (warm sand/ivory, the owner-approved warm-neutral
+  exception). The selector lives in the sidebar (and the mobile navigation
+  sheet) and as preview cards in Settings; it persists in
+  `localStorage["symposium.theme.v1"]`. An inline script in `<head>` applies the
+  stored theme before first paint so there is no wrong-theme flash. Every
+  component references semantic tokens only; kind and state are still
+  communicated with labels, icons, shape and borders, never hue alone.
+- **Liquid glass material.** Reusable utilities cover shell chrome
+  (`glass-chrome` for sidebar/toolbar/inspector), floating panels
+  (`glass-floating`/`glass-panel` for search, menus, tooltips and
+  notifications), drawers (`glass-drawer`), floating canvas controls and minimap
+  (`glass-float`), controls (`glass`, `glass-interactive`, `glass-primary`),
+  wells (`glass-inset`) and segmented tracks (`glass-track`, `glass-thumb`).
+  Blur is applied only to panel-level surfaces — never graph nodes or ordinary
+  buttons — and opaque fallbacks cover browsers without `backdrop-filter` and
+  `prefers-reduced-transparency`. See ADR 0006.
+- **Typography scale.** CSS tokens run from 13px captions through 15–16px
+  interface text, 16.5px graph node titles, 17px research prose, 22px section
+  headings and 32px page headings. Geist Sans is the interface face, Geist Mono
+  is used for labels/identifiers/numerics, and a `--font-serif` stack beginning
+  with Source Serif 4 is reserved for long-form research content. Standard
+  controls are 40–44px high with visible 2px focus rings.
+- **Tactile motion.** Spring-timed hover lift (`translateY(-1px) scale(1.012)`),
+  100ms press compression (`scale(0.972)`) and restrained return, sliding
+  segmented thumbs, 210ms popovers/tooltips, 300ms drawers and a 240ms one-shot
+  theme transition. Only transform/opacity animate; graph nodes are never
+  animated during drag or pan. `prefers-reduced-motion` removes transforms,
+  transitions and keyframes while keeping drawers functional.
+- **Graph entities without colour.** Observations are rectangular 288px solid
+  cards; Self-Observations are rounded dashed cards; Connections are solid
+  stepped edges at 2.25px; Self-Strings are dashed curved edges whose weight
+  1–4 maps to 2–3.75px strokes. Relationship labels show full titles at working
+  zoom and collapse to their mono identifier below 0.6 zoom. The dot grid,
+  selection, minimap and focus colours follow the active theme; the inspector
+  and floating controls use translucent glass with opaque fallbacks.
 
 ## Routed surfaces
 
@@ -138,7 +154,7 @@ AGENTS.md                        # repository instructions for coding agents
 | `/notes`      | Scaffold: empty state and planned scope            |
 | `/checklist`  | Scaffold                                           |
 | `/profile`    | Scaffold                                           |
-| `/settings`   | Scaffold                                           |
+| `/settings`   | Scaffold with working Appearance theme cards       |
 
 Shell keyboard behaviour: `[` collapses the sidebar, `]` toggles the inspector,
 `⌘K` / `Ctrl K` focuses workspace search. Search results support `↑`/`↓` and

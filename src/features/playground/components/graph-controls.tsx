@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 
-const ZOOM_STEP_OPTIONS = { duration: 160 } as const;
-const FIT_OPTIONS = { padding: 0.18, duration: 260, maxZoom: 1.1 } as const;
+const ZOOM_STEP_OPTIONS = { duration: 180 } as const;
+const FIT_OPTIONS = { padding: 0.22, duration: 280, maxZoom: 1.05 } as const;
 
 /**
  * Zoom controls and fit-to-screen. Must be mounted inside <ReactFlowProvider>.
@@ -27,7 +27,7 @@ export function GraphControls({ className }: { className?: string }) {
       role="group"
       aria-label="Canvas controls"
       className={cn(
-        "glass pointer-events-auto flex items-center gap-0.5 rounded-full p-1",
+        "glass-float pointer-events-auto flex items-center gap-0.5 rounded-full p-1",
         className,
       )}
     >
@@ -38,12 +38,12 @@ export function GraphControls({ className }: { className?: string }) {
         aria-label="Zoom out"
         title="Zoom out"
       >
-        <Minus className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+        <Minus className="size-5" strokeWidth={1.75} aria-hidden="true" />
       </Button>
 
       <output
         aria-label="Current zoom"
-        className="numeric w-11 text-center text-[11px] text-muted-foreground"
+        className="numeric w-12 text-center text-ui-sm text-muted-foreground"
       >
         {percentage}%
       </output>
@@ -55,10 +55,10 @@ export function GraphControls({ className }: { className?: string }) {
         aria-label="Zoom in"
         title="Zoom in"
       >
-        <Plus className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+        <Plus className="size-5" strokeWidth={1.75} aria-hidden="true" />
       </Button>
 
-      <Separator orientation="vertical" className="mx-0.5 h-3.5" />
+      <Separator orientation="vertical" className="mx-1 h-5" />
 
       <Button
         variant="ghost"
@@ -68,7 +68,7 @@ export function GraphControls({ className }: { className?: string }) {
         title="Fit graph to screen (F)"
         aria-keyshortcuts="F"
       >
-        <Scan className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+        <Scan className="size-5" strokeWidth={1.75} aria-hidden="true" />
       </Button>
     </div>
   );

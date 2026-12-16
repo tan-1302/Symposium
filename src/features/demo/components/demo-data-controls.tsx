@@ -60,19 +60,19 @@ export function DemoDataControls() {
   }
 
   return (
-    <details className="pointer-events-auto group w-full max-w-[260px]">
-      <summary className="glass flex cursor-pointer list-none items-center justify-between gap-2 rounded-full px-2.5 py-1">
+    <details className="pointer-events-auto group w-full max-w-[300px]">
+      <summary className="glass flex h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-full px-3.5">
         <span className="label-mono text-subtle-foreground">
           Demo · IndexedDB
         </span>
-        <span className="truncate text-[11px] text-muted-foreground">
+        <span className="truncate text-ui-sm text-muted-foreground">
           {session.displayName}
         </span>
       </summary>
 
-      <div className="glass-panel mt-2 rounded-xl p-2">
-        <p className="label-mono px-1 pb-1 text-subtle-foreground">Sessions</p>
-        <div className="flex flex-col gap-1">
+      <div className="glass-floating motion-pop-enter mt-2 rounded-2xl p-3">
+        <p className="label-mono px-1 pb-1.5 text-subtle-foreground">Sessions</p>
+        <div className="flex flex-col gap-1.5">
           {sessions.map((option) => (
             <Button
               key={option.sessionId}
@@ -88,9 +88,9 @@ export function DemoDataControls() {
           ))}
         </div>
 
-        <div className="mt-2 border-t border-hairline pt-2">
+        <div className="mt-3 border-t border-hairline pt-3">
           {confirmingReset ? (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-2">
               <Button variant="secondary" size="sm" onClick={resetDemo}>
                 Confirm reset
               </Button>

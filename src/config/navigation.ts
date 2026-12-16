@@ -12,7 +12,7 @@ export interface NavItem {
   label: string;
   /** Stable route handled by the workstation route group. */
   href: string;
-  /** Lucide icon rendered at 16px. */
+  /** Lucide icon rendered at 20px. */
   icon: LucideIcon;
   /** Supporting copy for the mobile sheet and future command menu. */
   description: string;

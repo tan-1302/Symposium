@@ -1,161 +1,348 @@
-@import "tailwindcss";
+﻿@import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is([data-theme="obsidian"] *));
 
 /* ============================================================================
-   SYMPOSIUM DESIGN TOKENS
-   Strictly monochromatic (OKLCH chroma = 0). Dark by default.
-   Layer 1 — raw neutral ramp. Never reference these from components.
-   Layer 2 — semantic tokens. Components reference only this layer.
+   SYMPOSIUM DESIGN TOKENS — FE-03C
+
+   Three complete semantic themes:
+   - Obsidian Glass (default dark)
+   - Pearl Glass (cool-neutral light)
+   - Sand Glass (warm light, approved exception documented in ADR 0006)
+
+   Components reference ONLY semantic tokens from this file. Raw palette values
+   live inside each theme block so a theme swap is a single attribute change on
+   <html data-theme="...">. Glass tokens keep panels readable over graph content
+   and provide opaque fallbacks for browsers without backdrop-filter.
    ========================================================================== */
 
-:root {
-  --radius: 0.5rem;
+:root,
+[data-theme="obsidian"] {
+  color-scheme: dark;
+  --radius: 0.75rem;
 
-  /* Layer 1 — achromatic neutral ramp ------------------------------------- */
-  --neutral-050: oklch(0.982 0 0);
-  --neutral-100: oklch(0.952 0 0);
-  --neutral-200: oklch(0.892 0 0);
-  --neutral-300: oklch(0.802 0 0);
-  --neutral-400: oklch(0.7 0 0);
-  --neutral-500: oklch(0.62 0 0);
-  --neutral-600: oklch(0.52 0 0);
-  --neutral-700: oklch(0.4 0 0);
-  --neutral-800: oklch(0.305 0 0);
-  --neutral-850: oklch(0.252 0 0);
-  --neutral-900: oklch(0.212 0 0);
-  --neutral-950: oklch(0.172 0 0);
-  --neutral-975: oklch(0.148 0 0);
-  --neutral-1000: oklch(0.118 0 0);
+  /* Motion scale */
+  --motion-press: 100ms;
+  --motion-hover: 160ms;
+  --motion-menu: 210ms;
+  --motion-panel: 300ms;
+  --motion-theme: 240ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
 
-  /* Layer 2 — semantic surfaces ------------------------------------------- */
-  --canvas: var(--neutral-1000);
-  --surface: var(--neutral-975);
-  --surface-raised: var(--neutral-950);
-  --surface-hover: var(--neutral-900);
-  --surface-active: var(--neutral-850);
-  --overlay: oklch(0.08 0 0 / 70%);
+  /* Surfaces */
+  --canvas: #101012;
+  --surface: #272729;
+  --surface-raised: #2e2e32;
+  --surface-hover: #353539;
+  --surface-active: #3d3d42;
+  --overlay: rgb(6 6 8 / 62%);
 
-  /* Layer 2 — semantic lines ---------------------------------------------- */
-  --hairline: oklch(0.258 0 0);
-  --hairline-strong: oklch(0.34 0 0);
+  /* Lines */
+  --hairline: rgb(255 255 255 / 11%);
+  --hairline-strong: rgb(255 255 255 / 20%);
 
-  /* Layer 2 — semantic text ----------------------------------------------- */
-  --foreground: var(--neutral-050);
-  --muted-foreground: var(--neutral-300);
-  --subtle-foreground: var(--neutral-500);
-  --inverse-foreground: var(--neutral-1000);
+  /* Text */
+  --foreground: #f4f4f5;
+  --muted-foreground: #c9c9cf;
+  --subtle-foreground: #a3a3ad;
+  --inverse-foreground: #141417;
 
-  /* Layer 2 — canvas instrumentation -------------------------------------- */
-  --canvas-grid: oklch(0.3 0 0 / 45%);
-  --canvas-grid-size: 24px;
-  --focus-ring: var(--neutral-300);
+  /* Canvas instrumentation */
+  --canvas-grid: rgb(255 255 255 / 8%);
+  --canvas-grid-size: 28px;
+  --focus-ring: #d4d4d8;
+  --selection-bg: rgb(244 244 245 / 24%);
 
-  /* Layer 2 — glass material (alpha-only shading, no hue) ------------------ */
-  --glass-fill: oklch(0.34 0 0 / 48%);
-  --glass-fill-hover: oklch(0.41 0 0 / 58%);
-  --glass-fill-active: oklch(0.29 0 0 / 70%);
-  --glass-nav-fill: oklch(0.3 0 0 / 42%);
-  --glass-line: oklch(1 0 0 / 8%);
-  --glass-line-strong: oklch(1 0 0 / 16%);
-  --glass-sheen: oklch(1 0 0 / 14%);
-  --glass-sheen-soft: oklch(1 0 0 / 5%);
-  --glass-shadow: inset 0 1px 0 oklch(1 0 0 / 9%),
-    inset 0 -1px 0 oklch(0 0 0 / 42%), 0 5px 14px -8px oklch(0 0 0 / 75%);
-  --glass-shadow-hover: inset 0 1px 0 oklch(1 0 0 / 16%),
-    inset 0 -1px 0 oklch(0 0 0 / 45%), 0 12px 26px -12px oklch(0 0 0 / 85%);
-  --glass-shadow-press: inset 0 2px 5px oklch(0 0 0 / 55%),
-    inset 0 -1px 0 oklch(1 0 0 / 5%), 0 2px 6px -5px oklch(0 0 0 / 60%);
+  /* Glass controls */
+  --glass-fill: rgb(53 53 57 / 76%);
+  --glass-fill-hover: rgb(68 68 74 / 86%);
+  --glass-fill-active: rgb(44 44 49 / 92%);
+  --glass-nav-fill: rgb(255 255 255 / 7%);
+  --glass-line: rgb(255 255 255 / 12%);
+  --glass-line-strong: rgb(255 255 255 / 22%);
+  --glass-sheen: rgb(255 255 255 / 16%);
+  --glass-sheen-soft: rgb(255 255 255 / 6%);
+  --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 10%), inset 0 -1px 0 rgb(0 0 0 / 38%), 0 6px 16px -10px rgb(0 0 0 / 70%);
+  --glass-shadow-hover: inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 -1px 0 rgb(0 0 0 / 42%), 0 12px 24px -12px rgb(0 0 0 / 78%);
+  --glass-shadow-press: inset 0 2px 5px rgb(0 0 0 / 50%), inset 0 -1px 0 rgb(255 255 255 / 5%), 0 2px 6px -5px rgb(0 0 0 / 55%);
 
-  --glass-primary-fill: oklch(0.915 0 0);
-  --glass-primary-fill-hover: oklch(0.962 0 0);
-  --glass-primary-fill-active: oklch(0.855 0 0);
-  --glass-primary-sheen: oklch(1 0 0 / 60%);
-  --glass-primary-line: oklch(1 0 0 / 65%);
+  --glass-primary-fill: #e6e6ea;
+  --glass-primary-fill-hover: #f7f7f8;
+  --glass-primary-fill-active: #d4d4d9;
+  --glass-primary-sheen: rgb(255 255 255 / 58%);
+  --glass-primary-line: rgb(255 255 255 / 55%);
+  --glass-primary-shadow: inset 0 1px 0 rgb(255 255 255 / 70%), inset 0 -1px 0 rgb(0 0 0 / 14%), 0 8px 18px -10px rgb(0 0 0 / 65%);
+  --glass-primary-shadow-hover: inset 0 1px 0 rgb(255 255 255 / 82%), inset 0 -1px 0 rgb(0 0 0 / 12%), 0 12px 24px -12px rgb(0 0 0 / 72%);
+  --glass-primary-shadow-press: inset 0 2px 6px rgb(0 0 0 / 18%), inset 0 -1px 0 rgb(255 255 255 / 50%), 0 2px 6px -5px rgb(0 0 0 / 40%);
 
-  --glass-track-fill: oklch(0.152 0 0 / 72%);
-  --glass-track-shadow: inset 0 1px 2px oklch(0 0 0 / 60%),
-    inset 0 -1px 0 oklch(1 0 0 / 4%);
-  --glass-thumb-fill: oklch(0.36 0 0 / 72%);
-  --glass-inset-fill: oklch(0.19 0 0 / 45%);
-  --glass-inset-shade: oklch(0 0 0 / 18%);
+  --glass-track-fill: rgb(16 16 18 / 62%);
+  --glass-track-shadow: inset 0 1px 2px rgb(0 0 0 / 55%), inset 0 -1px 0 rgb(255 255 255 / 4%);
+  --glass-thumb-fill: rgb(62 62 68 / 92%);
+  --glass-inset-fill: rgb(16 16 18 / 42%);
+  --glass-inset-shade: rgb(0 0 0 / 18%);
 
-  /* shadcn/ui bridge — every primitive consumes these names ---------------- */
+  /* Glass panels: shell chrome, overlays, drawers, popovers, floating controls */
+  --glass-chrome-fill: rgb(39 39 41 / 76%);
+  --glass-chrome-opaque: #232326;
+  --glass-floating-fill: rgb(39 39 41 / 86%);
+  --glass-floating-opaque: #272729;
+  --glass-drawer-fill: rgb(32 32 35 / 90%);
+  --glass-drawer-opaque: #202023;
+  --glass-popover-fill: rgb(45 45 49 / 94%);
+  --glass-popover-opaque: #2d2d31;
+  --glass-float-fill: rgb(39 39 41 / 84%);
+  --glass-float-opaque: #272729;
+  --glass-panel-line: rgb(255 255 255 / 14%);
+  --glass-panel-line-strong: rgb(255 255 255 / 22%);
+  --glass-panel-sheen: rgb(255 255 255 / 5%);
+  --glass-panel-shadow: 0 20px 44px -22px rgb(0 0 0 / 82%), inset 0 1px 0 rgb(255 255 255 / 9%);
+  --glass-float-shadow: 0 14px 32px -18px rgb(0 0 0 / 78%), inset 0 1px 0 rgb(255 255 255 / 9%);
+  --glass-blur-chrome: 18px;
+  --glass-blur-floating: 24px;
+  --glass-blur-drawer: 28px;
+  --glass-blur-float: 14px;
+
+  /* Graph entities and edges (visible grayscale) */
+  --node-surface: #2b2b2f;
+  --node-surface-selected: #36363b;
+  --node-border: #6e6e79;
+  --node-border-hover: #a1a1ad;
+  --node-border-selected: #f4f4f5;
+  --node-ring: rgb(244 244 245 / 32%);
+  --node-shadow: 0 14px 30px -20px rgb(0 0 0 / 90%), inset 0 1px 0 rgb(255 255 255 / 6%);
+  --node-shadow-selected: 0 18px 36px -20px rgb(0 0 0 / 94%), inset 0 1px 0 rgb(255 255 255 / 10%);
+  --label-surface: rgb(30 30 33 / 94%);
+  --label-surface-selected: #35353a;
+  --label-border: rgb(255 255 255 / 16%);
+  --label-border-selected: rgb(244 244 245 / 60%);
+  --label-shadow: 0 10px 22px -16px rgb(0 0 0 / 85%);
+  --edge-muted: #73737f;
+  --edge-stroke: #9a9aa6;
+  --edge-strong: #f4f4f5;
+  --edge-selected: #ffffff;
+  --selection-border: rgb(255 255 255 / 24%);
+
+  /* Minimap */
+  --minimap-bg: rgb(39 39 41 / 88%);
+  --minimap-node: #a8a8b3;
+  --minimap-node-selected: #ffffff;
+  --minimap-mask: rgb(16 16 18 / 55%);
+  --minimap-border: rgb(255 255 255 / 16%);
+
+  /* shadcn/ui bridge */
   --background: var(--canvas);
   --card: var(--surface-raised);
   --card-foreground: var(--foreground);
   --popover: var(--surface-raised);
   --popover-foreground: var(--foreground);
-  --primary: var(--neutral-050);
+  --primary: #f4f4f5;
   --primary-foreground: var(--inverse-foreground);
   --secondary: var(--surface-raised);
   --secondary-foreground: var(--foreground);
   --muted: var(--surface-raised);
   --accent: var(--surface-hover);
   --accent-foreground: var(--foreground);
-  --destructive: var(--neutral-300);
+  --destructive: #d4d4d8;
   --border: var(--hairline);
   --input: var(--hairline-strong);
   --ring: var(--focus-ring);
 }
 
-/* Light variant (documented for completeness; the shell renders dark). */
-.light {
-  --canvas: oklch(0.985 0 0);
-  --surface: oklch(0.962 0 0);
-  --surface-raised: oklch(1 0 0);
-  --surface-hover: oklch(0.938 0 0);
-  --surface-active: oklch(0.912 0 0);
-  --overlay: oklch(0.9 0 0 / 60%);
+[data-theme="pearl"] {
+  color-scheme: light;
 
-  --hairline: oklch(0.885 0 0);
-  --hairline-strong: oklch(0.79 0 0);
+  --canvas: #f4f5f7;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-hover: #eaeef3;
+  --surface-active: #e1e6ed;
+  --overlay: rgb(28 32 42 / 32%);
 
-  --foreground: oklch(0.205 0 0);
-  --muted-foreground: oklch(0.44 0 0);
-  --subtle-foreground: oklch(0.53 0 0);
-  --inverse-foreground: oklch(0.985 0 0);
+  --hairline: #d6d9df;
+  --hairline-strong: #b0b7c3;
 
-  --canvas-grid: oklch(0.82 0 0 / 70%);
-  --focus-ring: oklch(0.35 0 0);
+  --foreground: #272930;
+  --muted-foreground: #4b5160;
+  --subtle-foreground: #646d7d;
+  --inverse-foreground: #ffffff;
 
-  /* Glass material in light mode: darker veils instead of white sheen. */
-  --glass-fill: oklch(0.86 0 0 / 55%);
-  --glass-fill-hover: oklch(0.81 0 0 / 65%);
-  --glass-fill-active: oklch(0.77 0 0 / 75%);
-  --glass-nav-fill: oklch(0.84 0 0 / 50%);
-  --glass-line: oklch(0.6 0 0 / 14%);
-  --glass-line-strong: oklch(0.5 0 0 / 24%);
-  --glass-sheen: oklch(1 0 0 / 55%);
-  --glass-sheen-soft: oklch(1 0 0 / 25%);
-  --glass-shadow: inset 0 1px 0 oklch(1 0 0 / 65%),
-    inset 0 -1px 0 oklch(0.4 0 0 / 10%), 0 5px 14px -8px oklch(0.3 0 0 / 25%);
-  --glass-shadow-hover: inset 0 1px 0 oklch(1 0 0 / 80%),
-    inset 0 -1px 0 oklch(0.4 0 0 / 12%), 0 12px 26px -12px oklch(0.3 0 0 / 32%);
-  --glass-shadow-press: inset 0 2px 5px oklch(0.3 0 0 / 18%),
-    inset 0 -1px 0 oklch(1 0 0 / 45%), 0 2px 6px -5px oklch(0.3 0 0 / 20%);
+  --canvas-grid: rgb(39 41 48 / 13%);
+  --focus-ring: #3a4050;
+  --selection-bg: rgb(39 41 48 / 18%);
 
-  --glass-primary-fill: oklch(0.24 0 0);
-  --glass-primary-fill-hover: oklch(0.3 0 0);
-  --glass-primary-fill-active: oklch(0.2 0 0);
-  --glass-primary-sheen: oklch(1 0 0 / 22%);
-  --glass-primary-line: oklch(1 0 0 / 18%);
+  --glass-fill: rgb(255 255 255 / 80%);
+  --glass-fill-hover: rgb(255 255 255 / 94%);
+  --glass-fill-active: rgb(233 237 243 / 92%);
+  --glass-nav-fill: rgb(39 41 48 / 6%);
+  --glass-line: rgb(39 41 48 / 12%);
+  --glass-line-strong: rgb(39 41 48 / 22%);
+  --glass-sheen: rgb(255 255 255 / 72%);
+  --glass-sheen-soft: rgb(255 255 255 / 36%);
+  --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 82%), inset 0 -1px 0 rgb(39 41 48 / 6%), 0 6px 16px -10px rgb(28 34 48 / 26%);
+  --glass-shadow-hover: inset 0 1px 0 rgb(255 255 255 / 92%), inset 0 -1px 0 rgb(39 41 48 / 8%), 0 12px 24px -12px rgb(28 34 48 / 32%);
+  --glass-shadow-press: inset 0 2px 5px rgb(39 41 48 / 14%), inset 0 -1px 0 rgb(255 255 255 / 55%), 0 2px 6px -5px rgb(28 34 48 / 18%);
 
-  --glass-track-fill: oklch(0.9 0 0 / 80%);
-  --glass-track-shadow: inset 0 1px 2px oklch(0.4 0 0 / 18%),
-    inset 0 -1px 0 oklch(1 0 0 / 55%);
-  --glass-thumb-fill: oklch(1 0 0 / 90%);
-  --glass-inset-fill: oklch(0.9 0 0 / 60%);
-  --glass-inset-shade: oklch(0.45 0 0 / 8%);
+  --glass-primary-fill: #272930;
+  --glass-primary-fill-hover: #343745;
+  --glass-primary-fill-active: #1d1f26;
+  --glass-primary-sheen: rgb(255 255 255 / 20%);
+  --glass-primary-line: rgb(255 255 255 / 14%);
+  --glass-primary-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), inset 0 -1px 0 rgb(0 0 0 / 24%), 0 8px 18px -10px rgb(28 34 48 / 36%);
+  --glass-primary-shadow-hover: inset 0 1px 0 rgb(255 255 255 / 24%), inset 0 -1px 0 rgb(0 0 0 / 22%), 0 12px 24px -12px rgb(28 34 48 / 42%);
+  --glass-primary-shadow-press: inset 0 2px 6px rgb(0 0 0 / 36%), inset 0 -1px 0 rgb(255 255 255 / 12%), 0 2px 6px -5px rgb(28 34 48 / 26%);
 
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.6 0 0);
+  --glass-track-fill: rgb(39 41 48 / 6%);
+  --glass-track-shadow: inset 0 1px 2px rgb(39 41 48 / 12%), inset 0 -1px 0 rgb(255 255 255 / 70%);
+  --glass-thumb-fill: rgb(255 255 255 / 96%);
+  --glass-inset-fill: rgb(39 41 48 / 3.5%);
+  --glass-inset-shade: rgb(39 41 48 / 3%);
+
+  --glass-chrome-fill: rgb(255 255 255 / 76%);
+  --glass-chrome-opaque: #ffffff;
+  --glass-floating-fill: rgb(255 255 255 / 88%);
+  --glass-floating-opaque: #ffffff;
+  --glass-drawer-fill: rgb(255 255 255 / 92%);
+  --glass-drawer-opaque: #ffffff;
+  --glass-popover-fill: rgb(255 255 255 / 96%);
+  --glass-popover-opaque: #ffffff;
+  --glass-float-fill: rgb(255 255 255 / 88%);
+  --glass-float-opaque: #ffffff;
+  --glass-panel-line: rgb(39 41 48 / 12%);
+  --glass-panel-line-strong: rgb(39 41 48 / 20%);
+  --glass-panel-sheen: rgb(255 255 255 / 40%);
+  --glass-panel-shadow: 0 20px 44px -24px rgb(28 34 48 / 34%), inset 0 1px 0 rgb(255 255 255 / 80%);
+  --glass-float-shadow: 0 14px 32px -18px rgb(28 34 48 / 28%), inset 0 1px 0 rgb(255 255 255 / 80%);
+
+  --node-surface: #ffffff;
+  --node-surface-selected: #ffffff;
+  --node-border: #7f8796;
+  --node-border-hover: #5c6473;
+  --node-border-selected: #272930;
+  --node-ring: rgb(39 41 48 / 22%);
+  --node-shadow: 0 14px 30px -20px rgb(28 34 48 / 32%), inset 0 1px 0 rgb(255 255 255 / 90%);
+  --node-shadow-selected: 0 18px 36px -20px rgb(28 34 48 / 40%), inset 0 1px 0 rgb(255 255 255 / 95%);
+  --label-surface: rgb(255 255 255 / 96%);
+  --label-surface-selected: #ffffff;
+  --label-border: rgb(39 41 48 / 16%);
+  --label-border-selected: rgb(39 41 48 / 55%);
+  --label-shadow: 0 10px 22px -16px rgb(28 34 48 / 30%);
+  --edge-muted: #8e96a4;
+  --edge-stroke: #6d7483;
+  --edge-strong: #272930;
+  --edge-selected: #272930;
+  --selection-border: rgb(39 41 48 / 26%);
+
+  --minimap-bg: rgb(255 255 255 / 90%);
+  --minimap-node: #858d9c;
+  --minimap-node-selected: #272930;
+  --minimap-mask: rgb(232 235 240 / 62%);
+  --minimap-border: #d6d9df;
+
+  --primary: #272930;
+  --primary-foreground: #ffffff;
+  --destructive: #5a6170;
+}
+
+[data-theme="sand"] {
+  color-scheme: light;
+
+  --canvas: #eee5d6;
+  --surface: #fbf5eb;
+  --surface-raised: #fffbf4;
+  --surface-hover: #f3eadc;
+  --surface-active: #eadfcc;
+  --overlay: rgb(58 44 28 / 32%);
+
+  --hairline: #d5c6ae;
+  --hairline-strong: #b9a583;
+
+  --foreground: #493c2f;
+  --muted-foreground: #6a5947;
+  --subtle-foreground: #7a6853;
+  --inverse-foreground: #fffbf4;
+
+  --canvas-grid: rgb(73 60 47 / 13%);
+  --focus-ring: #493c2f;
+  --selection-bg: rgb(73 60 47 / 18%);
+
+  --glass-fill: rgb(251 245 235 / 80%);
+  --glass-fill-hover: rgb(255 251 244 / 94%);
+  --glass-fill-active: rgb(238 227 211 / 92%);
+  --glass-nav-fill: rgb(73 60 47 / 7%);
+  --glass-line: rgb(73 60 47 / 14%);
+  --glass-line-strong: rgb(73 60 47 / 26%);
+  --glass-sheen: rgb(255 252 245 / 72%);
+  --glass-sheen-soft: rgb(255 252 245 / 36%);
+  --glass-shadow: inset 0 1px 0 rgb(255 253 247 / 85%), inset 0 -1px 0 rgb(73 60 47 / 7%), 0 6px 16px -10px rgb(73 60 47 / 26%);
+  --glass-shadow-hover: inset 0 1px 0 rgb(255 253 247 / 94%), inset 0 -1px 0 rgb(73 60 47 / 9%), 0 12px 24px -12px rgb(73 60 47 / 32%);
+  --glass-shadow-press: inset 0 2px 5px rgb(73 60 47 / 14%), inset 0 -1px 0 rgb(255 253 247 / 55%), 0 2px 6px -5px rgb(73 60 47 / 18%);
+
+  --glass-primary-fill: #493c2f;
+  --glass-primary-fill-hover: #5a4a3a;
+  --glass-primary-fill-active: #3a2f25;
+  --glass-primary-sheen: rgb(255 250 240 / 20%);
+  --glass-primary-line: rgb(255 250 240 / 16%);
+  --glass-primary-shadow: inset 0 1px 0 rgb(255 250 240 / 20%), inset 0 -1px 0 rgb(0 0 0 / 26%), 0 8px 18px -10px rgb(73 60 47 / 36%);
+  --glass-primary-shadow-hover: inset 0 1px 0 rgb(255 250 240 / 26%), inset 0 -1px 0 rgb(0 0 0 / 24%), 0 12px 24px -12px rgb(73 60 47 / 42%);
+  --glass-primary-shadow-press: inset 0 2px 6px rgb(0 0 0 / 36%), inset 0 -1px 0 rgb(255 250 240 / 12%), 0 2px 6px -5px rgb(73 60 47 / 26%);
+
+  --glass-track-fill: rgb(73 60 47 / 7%);
+  --glass-track-shadow: inset 0 1px 2px rgb(73 60 47 / 12%), inset 0 -1px 0 rgb(255 252 245 / 70%);
+  --glass-thumb-fill: rgb(255 251 244 / 96%);
+  --glass-inset-fill: rgb(73 60 47 / 4.5%);
+  --glass-inset-shade: rgb(73 60 47 / 3.5%);
+
+  --glass-chrome-fill: rgb(251 245 235 / 78%);
+  --glass-chrome-opaque: #fbf5eb;
+  --glass-floating-fill: rgb(251 245 235 / 88%);
+  --glass-floating-opaque: #fbf5eb;
+  --glass-drawer-fill: rgb(251 245 235 / 92%);
+  --glass-drawer-opaque: #fbf5eb;
+  --glass-popover-fill: rgb(253 248 239 / 96%);
+  --glass-popover-opaque: #fdf8ef;
+  --glass-float-fill: rgb(251 245 235 / 88%);
+  --glass-float-opaque: #fbf5eb;
+  --glass-panel-line: rgb(73 60 47 / 14%);
+  --glass-panel-line-strong: rgb(73 60 47 / 22%);
+  --glass-panel-sheen: rgb(255 252 245 / 40%);
+  --glass-panel-shadow: 0 20px 44px -24px rgb(73 60 47 / 32%), inset 0 1px 0 rgb(255 253 247 / 80%);
+  --glass-float-shadow: 0 14px 32px -18px rgb(73 60 47 / 28%), inset 0 1px 0 rgb(255 253 247 / 80%);
+
+  --node-surface: #fffbf4;
+  --node-surface-selected: #fffdf8;
+  --node-border: #937c5b;
+  --node-border-hover: #745f41;
+  --node-border-selected: #493c2f;
+  --node-ring: rgb(73 60 47 / 25%);
+  --node-shadow: 0 14px 30px -20px rgb(73 60 47 / 34%), inset 0 1px 0 rgb(255 253 247 / 90%);
+  --node-shadow-selected: 0 18px 36px -20px rgb(73 60 47 / 42%), inset 0 1px 0 rgb(255 253 247 / 95%);
+  --label-surface: rgb(255 251 244 / 96%);
+  --label-surface-selected: #fffdf8;
+  --label-border: rgb(73 60 47 / 18%);
+  --label-border-selected: rgb(73 60 47 / 55%);
+  --label-shadow: 0 10px 22px -16px rgb(73 60 47 / 30%);
+  --edge-muted: #9a8462;
+  --edge-stroke: #8a7458;
+  --edge-strong: #493c2f;
+  --edge-selected: #493c2f;
+  --selection-border: rgb(73 60 47 / 26%);
+
+  --minimap-bg: rgb(251 245 235 / 90%);
+  --minimap-node: #a8906c;
+  --minimap-node-selected: #493c2f;
+  --minimap-mask: rgb(238 229 214 / 62%);
+  --minimap-border: #d5c6ae;
+
+  --primary: #493c2f;
+  --primary-foreground: #fffbf4;
+  --destructive: #7a5a3e;
 }
 
 /* ============================================================================
-   Tailwind theme bindings
+   Tailwind theme bindings — typography, colour and radius scales
    ========================================================================== */
 
 @theme inline {
@@ -163,6 +350,28 @@
     "Segoe UI", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, "SF Mono",
     Menlo, monospace;
+  --font-serif: "Source Serif 4", "Source Serif Pro", "Iowan Old Style",
+    Georgia, "Times New Roman", serif;
+
+  /* Typography scale: 13 / 14 / 15 / 16 / 17 / 18 / 22 / 26 / 32 px */
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.45;
+  --text-ui-sm: 0.875rem;
+  --text-ui-sm--line-height: 1.5;
+  --text-ui: 0.9375rem;
+  --text-ui--line-height: 1.5;
+  --text-ui-lg: 1rem;
+  --text-ui-lg--line-height: 1.5;
+  --text-title: 1.0625rem;
+  --text-title--line-height: 1.4;
+  --text-title-lg: 1.125rem;
+  --text-title-lg--line-height: 1.35;
+  --text-heading: 1.375rem;
+  --text-heading--line-height: 1.25;
+  --text-heading-lg: 1.625rem;
+  --text-heading-lg--line-height: 1.2;
+  --text-display: 2rem;
+  --text-display--line-height: 1.15;
 
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
@@ -201,6 +410,7 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 10px);
 }
 
 /* ============================================================================
@@ -213,30 +423,38 @@
   }
 
   html {
-    color-scheme: dark;
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
     font-synthesis-weight: none;
-  }
-
-  html.light {
-    color-scheme: light;
   }
 
   body {
     background-color: var(--color-canvas);
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    font-size: var(--text-ui);
+    line-height: 1.5;
     font-feature-settings: "calt" 1, "ss01" 1;
     overscroll-behavior: none;
+    transition: background-color var(--motion-theme) var(--ease-standard),
+      color var(--motion-theme) var(--ease-standard);
+  }
+
+  /* One-shot theme change transition: only during a user-triggered switch. */
+  html[data-theme-transition] *,
+  html[data-theme-transition] *::before,
+  html[data-theme-transition] *::after {
+    transition-property: background-color, border-color, color, box-shadow,
+      fill, stroke !important;
+    transition-duration: var(--motion-theme) !important;
+    transition-timing-function: var(--ease-standard) !important;
   }
 
   ::selection {
-    background-color: oklch(0.72 0 0 / 28%);
+    background-color: var(--selection-bg);
     color: var(--color-foreground);
   }
 
-  /* Colour is never the only focus signal; the ring is monochrome. */
   :focus-visible {
     outline: none;
   }
@@ -266,10 +484,10 @@
 /* Micro-label used for instrumentation, view tabs and metadata. */
 @utility label-mono {
   font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 1.4;
+  font-size: 11px;
+  line-height: 1.45;
   font-weight: 500;
-  letter-spacing: 0.13em;
+  letter-spacing: 0.11em;
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
 }
@@ -281,23 +499,22 @@
   letter-spacing: -0.01em;
 }
 
-/* Empty-canvas dot lattice. Structural rather than decorative: it marks the
-   drawable plane without gradients, blur or glow. */
+/* Empty-canvas dot lattice. Marks the drawable plane with theme tokens. */
 @utility canvas-grid {
   background-color: var(--color-canvas);
-  background-image: radial-gradient(var(--canvas-grid) 1px, transparent 1px);
+  background-image: radial-gradient(var(--canvas-grid) 1.5px, transparent 1.5px);
   background-size: var(--canvas-grid-size) var(--canvas-grid-size);
   background-position: center center;
 }
 
-/* Thin, low-contrast scrollbars for the inspector and long panels. */
+/* Thin scrollbars for the inspector and long panels. */
 @utility scrollbar-subtle {
   scrollbar-width: thin;
   scrollbar-color: var(--color-hairline-strong) transparent;
 
   &::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 10px;
+    height: 10px;
   }
 
   &::-webkit-scrollbar-track {
@@ -307,13 +524,12 @@
   &::-webkit-scrollbar-thumb {
     background-color: var(--color-hairline-strong);
     border-radius: 9999px;
-    border: 2px solid transparent;
+    border: 3px solid transparent;
     background-clip: content-box;
   }
 }
 
-/* Monochrome keyboard focus drawn with `outline` so it never competes with the
-   layered glass box-shadow. */
+/* Keyboard focus drawn with `outline` so it never competes with glass shadows. */
 @utility focus-ring {
   &:focus-visible {
     outline: 2px solid var(--focus-ring);
@@ -322,13 +538,10 @@
 }
 
 /* ============================================================================
-   Glass material
-   Achromatic only: white/black alpha shading over the neutral ramp. `--glass-x`
-   and `--glass-y` are written by <GlassPointer> so the specular highlight
-   tracks the cursor, giving the surface its liquid read.
+   Liquid glass material system
    ========================================================================== */
 
-/* Resting glass: translucent fill, top sheen, lit top bevel, shaded bottom. */
+/* Resting glass control: translucent fill, top sheen, lit top bevel. */
 @utility glass {
   border: 1px solid var(--glass-line);
   background-color: var(--glass-fill);
@@ -341,12 +554,12 @@
   box-shadow: var(--glass-shadow);
 }
 
-/* Hover lift and press squash for glass controls. */
+/* Tactile hover lift, subtle compression on press, restrained spring return. */
 @utility glass-interactive {
   transition-property: transform, box-shadow, background-color, border-color,
     color;
-  transition-duration: 190ms;
-  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-duration: var(--motion-hover);
+  transition-timing-function: var(--ease-spring);
 
   &:hover {
     border-color: var(--glass-line-strong);
@@ -358,12 +571,13 @@
   &:active {
     background-color: var(--glass-fill-active);
     box-shadow: var(--glass-shadow-press);
-    transform: translateY(0) scale(0.97);
-    transition-duration: 90ms;
+    transform: translateY(0) scale(0.972);
+    transition-duration: var(--motion-press);
+    transition-timing-function: var(--ease-standard);
   }
 }
 
-/* Light glass for the primary action. */
+/* Primary action glass. */
 @utility glass-primary {
   border: 1px solid var(--glass-primary-line);
   background-color: var(--glass-primary-fill);
@@ -372,38 +586,36 @@
       var(--glass-primary-sheen),
       transparent 60%
     ),
-    linear-gradient(180deg, oklch(1 0 0 / 35%), transparent 72%);
-  box-shadow: inset 0 1px 0 oklch(1 0 0 / 75%),
-    inset 0 -1px 0 oklch(0 0 0 / 14%), 0 8px 18px -10px oklch(0 0 0 / 70%);
+    linear-gradient(180deg, var(--glass-sheen-soft), transparent 72%);
+  box-shadow: var(--glass-primary-shadow);
   color: var(--color-primary-foreground);
 }
 
 @utility glass-primary-interactive {
   transition-property: transform, box-shadow, background-color, border-color;
-  transition-duration: 190ms;
-  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-duration: var(--motion-hover);
+  transition-timing-function: var(--ease-spring);
 
   &:hover {
     background-color: var(--glass-primary-fill-hover);
-    box-shadow: inset 0 1px 0 oklch(1 0 0 / 85%),
-      inset 0 -1px 0 oklch(0 0 0 / 12%), 0 12px 24px -12px oklch(0 0 0 / 75%);
+    box-shadow: var(--glass-primary-shadow-hover);
     transform: translateY(-1px) scale(1.012);
   }
 
   &:active {
     background-color: var(--glass-primary-fill-active);
-    box-shadow: inset 0 2px 6px oklch(0 0 0 / 20%),
-      inset 0 -1px 0 oklch(1 0 0 / 55%), 0 2px 6px -5px oklch(0 0 0 / 45%);
-    transform: translateY(0) scale(0.97);
-    transition-duration: 90ms;
+    box-shadow: var(--glass-primary-shadow-press);
+    transform: translateY(0) scale(0.972);
+    transition-duration: var(--motion-press);
+    transition-timing-function: var(--ease-standard);
   }
 }
 
-/* Navigation rows: flat at rest, glass on hover, no permanent pill noise. */
+/* Navigation rows: flat at rest, glass on hover. */
 @utility glass-nav {
   transition-property: transform, box-shadow, background-color, color;
-  transition-duration: 180ms;
-  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-duration: var(--motion-hover);
+  transition-timing-function: var(--ease-out-soft);
 
   &:hover {
     background-color: var(--glass-nav-fill);
@@ -412,17 +624,17 @@
       var(--glass-sheen-soft),
       transparent 60%
     );
-    box-shadow: inset 0 1px 0 oklch(1 0 0 / 8%),
-      0 4px 12px -8px oklch(0 0 0 / 70%);
-    transform: translateX(1px);
+    box-shadow: inset 0 1px 0 var(--glass-panel-sheen);
+    transform: translateX(2px);
   }
 
   &:active {
-    transform: translateX(1px) scale(0.985);
+    transform: translateX(2px) scale(0.985);
+    transition-duration: var(--motion-press);
   }
 }
 
-/* Recessed glass: inspector wells and tracks. */
+/* Recessed glass: inspector wells, inputs and tracks. */
 @utility glass-inset {
   border: 1px solid var(--glass-line);
   background-color: var(--glass-inset-fill);
@@ -431,23 +643,7 @@
     var(--glass-inset-shade),
     transparent 55%
   );
-  box-shadow: inset 0 1px 2px oklch(0 0 0 / 45%),
-    inset 0 -1px 0 oklch(1 0 0 / 5%);
-}
-
-/* Floating glass: tooltips and overlay panels. */
-@utility glass-panel {
-  border: 1px solid var(--glass-line-strong);
-  background-color: color-mix(in oklab, var(--surface-raised) 84%, transparent);
-  background-image: linear-gradient(
-    180deg,
-    var(--glass-sheen-soft),
-    transparent 55%
-  );
-  box-shadow: 0 18px 38px -18px oklch(0 0 0 / 85%),
-    inset 0 1px 0 oklch(1 0 0 / 9%);
-  backdrop-filter: blur(18px) saturate(115%);
-  -webkit-backdrop-filter: blur(18px) saturate(115%);
+  box-shadow: inset 0 1px 2px var(--glass-inset-shade);
 }
 
 /* Segmented control track. */
@@ -467,8 +663,204 @@
       transparent 60%
     ),
     linear-gradient(180deg, var(--glass-sheen-soft), transparent 60%);
-  box-shadow: inset 0 1px 0 oklch(1 0 0 / 14%),
-    inset 0 -1px 0 oklch(0 0 0 / 40%), 0 4px 12px -8px oklch(0 0 0 / 80%);
+  box-shadow: var(--glass-shadow);
+}
+
+/* Glass panel family. Blur is limited to panel-level surfaces, never nodes or
+   ordinary buttons, so graph pans and hover states stay cheap. */
+@utility glass-chrome {
+  border: 1px solid var(--glass-panel-line);
+  background-color: var(--glass-chrome-fill);
+  background-image: linear-gradient(
+    180deg,
+    var(--glass-panel-sheen),
+    transparent 46%
+  );
+  box-shadow: inset 0 1px 0 var(--glass-panel-sheen);
+  -webkit-backdrop-filter: blur(var(--glass-blur-chrome)) saturate(120%);
+  backdrop-filter: blur(var(--glass-blur-chrome)) saturate(120%);
+}
+
+@utility glass-floating {
+  border: 1px solid var(--glass-panel-line-strong);
+  background-color: var(--glass-floating-fill);
+  background-image: linear-gradient(
+    180deg,
+    var(--glass-panel-sheen),
+    transparent 52%
+  );
+  box-shadow: var(--glass-panel-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur-floating)) saturate(120%);
+  backdrop-filter: blur(var(--glass-blur-floating)) saturate(120%);
+}
+
+@utility glass-panel {
+  border: 1px solid var(--glass-panel-line-strong);
+  background-color: var(--glass-popover-fill);
+  background-image: linear-gradient(
+    180deg,
+    var(--glass-panel-sheen),
+    transparent 52%
+  );
+  box-shadow: var(--glass-panel-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur-floating)) saturate(120%);
+  backdrop-filter: blur(var(--glass-blur-floating)) saturate(120%);
+}
+
+@utility glass-drawer {
+  border: 1px solid var(--glass-panel-line-strong);
+  background-color: var(--glass-drawer-fill);
+  background-image: linear-gradient(
+    180deg,
+    var(--glass-panel-sheen),
+    transparent 38%
+  );
+  box-shadow: var(--glass-panel-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur-drawer)) saturate(120%);
+  backdrop-filter: blur(var(--glass-blur-drawer)) saturate(120%);
+}
+
+@utility glass-float {
+  border: 1px solid var(--glass-panel-line-strong);
+  background-color: var(--glass-float-fill);
+  background-image: linear-gradient(
+    180deg,
+    var(--glass-panel-sheen),
+    transparent 55%
+  );
+  box-shadow: var(--glass-float-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur-float)) saturate(120%);
+  backdrop-filter: blur(var(--glass-blur-float)) saturate(120%);
+}
+
+/* Opaque fallbacks: browsers without backdrop-filter or reduced transparency
+   still get readable, solid panels. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-chrome {
+    background-color: var(--glass-chrome-opaque);
+  }
+  .glass-floating,
+  .glass-panel {
+    background-color: var(--glass-floating-opaque);
+  }
+  .glass-drawer {
+    background-color: var(--glass-drawer-opaque);
+  }
+  .glass-float {
+    background-color: var(--glass-float-opaque);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-chrome {
+    background-color: var(--glass-chrome-opaque);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .glass-floating,
+  .glass-panel {
+    background-color: var(--glass-floating-opaque);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .glass-drawer {
+    background-color: var(--glass-drawer-opaque);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .glass-float {
+    background-color: var(--glass-float-opaque);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* ============================================================================
+   Motion system — transform/opacity only, spring-timed where tactile
+   ========================================================================== */
+
+@keyframes symposium-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes symposium-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes symposium-pop-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes symposium-rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes symposium-sheet-in-right {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes symposium-sheet-out-right {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+@keyframes symposium-sheet-in-left {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+@keyframes symposium-sheet-out-left {
+  from { transform: translateX(0); }
+  to { transform: translateX(-100%); }
+}
+@keyframes symposium-tooltip-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes symposium-tooltip-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(4px) scale(0.96); }
+}
+
+@utility motion-pop-enter {
+  animation: symposium-pop-in var(--motion-menu) var(--ease-out-soft) both;
+}
+
+@utility motion-rise-enter {
+  animation: symposium-rise-in var(--motion-panel) var(--ease-out-soft) both;
+}
+
+@utility motion-fade-enter {
+  animation: symposium-fade-in var(--motion-menu) var(--ease-standard) both;
+}
+
+/* Radix overlay + sheet states */
+.sheet-overlay[data-state="open"] {
+  animation: symposium-fade-in var(--motion-menu) var(--ease-standard) both;
+}
+.sheet-overlay[data-state="closed"] {
+  animation: symposium-fade-out 180ms var(--ease-standard) both;
+}
+.sheet-motion-right[data-state="open"] {
+  animation: symposium-sheet-in-right var(--motion-panel) var(--ease-out-soft)
+    both;
+}
+.sheet-motion-right[data-state="closed"] {
+  animation: symposium-sheet-out-right 240ms var(--ease-standard) both;
+}
+.sheet-motion-left[data-state="open"] {
+  animation: symposium-sheet-in-left var(--motion-panel) var(--ease-out-soft)
+    both;
+}
+.sheet-motion-left[data-state="closed"] {
+  animation: symposium-sheet-out-left 240ms var(--ease-standard) both;
+}
+
+/* Tooltip */
+.tooltip-motion[data-state="delayed-open"],
+.tooltip-motion[data-state="instant-open"] {
+  animation: symposium-tooltip-in var(--motion-menu) var(--ease-spring) both;
+}
+.tooltip-motion[data-state="closed"] {
+  animation: symposium-tooltip-out 140ms var(--ease-standard) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -476,30 +868,39 @@
   [data-glass]:active {
     transform: none !important;
   }
+  .sheet-motion-left[data-state],
+  .sheet-motion-right[data-state],
+  .sheet-overlay[data-state],
+  .tooltip-motion[data-state],
+  .motion-pop-enter,
+  .motion-rise-enter,
+  .motion-fade-enter {
+    animation: none !important;
+  }
 }
 
 /* ============================================================================
    React Flow bridge
-   React Flow ships a light/blue default theme. Every exposed variable is mapped
-   onto the semantic monochrome tokens here; custom nodes and edges draw their
-   own surfaces, so the library only styles the pane, selection and chrome.
+   Every exposed React Flow variable maps onto the semantic theme tokens so the
+   graph follows Obsidian / Pearl / Sand without component rewrites.
    ========================================================================== */
 
 .react-flow {
   --xy-background-color: transparent;
-  --xy-edge-stroke: var(--hairline-strong);
-  --xy-edge-stroke-selected: var(--foreground);
-  --xy-edge-stroke-width: 1.25;
-  --xy-connectionline-stroke: var(--hairline-strong);
-  --xy-selection-background-color: oklch(0.72 0 0 / 6%);
+  --xy-background-pattern-color: var(--canvas-grid);
+  --xy-edge-stroke: var(--edge-stroke);
+  --xy-edge-stroke-selected: var(--edge-selected);
+  --xy-edge-stroke-width: 2;
+  --xy-connectionline-stroke: var(--edge-stroke);
+  --xy-selection-background-color: var(--selection-bg);
   --xy-selection-border: 1px dashed var(--hairline-strong);
   --xy-attribution-background-color: transparent;
-  --xy-edge-label-background-color: var(--surface-raised);
+  --xy-edge-label-background-color: var(--label-surface);
   --xy-edge-label-color: var(--foreground);
-  --xy-minimap-background-color: var(--surface-raised);
-  --xy-minimap-mask-background-color: oklch(0 0 0 / 45%);
-  --xy-minimap-mask-stroke-color: var(--hairline-strong);
-  --xy-minimap-node-background-color: var(--hairline-strong);
+  --xy-minimap-background-color: var(--minimap-bg);
+  --xy-minimap-mask-background-color: var(--minimap-mask);
+  --xy-minimap-mask-stroke-color: var(--minimap-border);
+  --xy-minimap-node-background-color: var(--minimap-node);
   --xy-minimap-node-stroke-color: transparent;
   --xy-handle-background-color: var(--foreground);
   --xy-handle-border-color: var(--canvas);
@@ -514,24 +915,23 @@
 }
 
 /* Keyboard focus for nodes sits outside the card so it never collides with
-   the selected border. React Flow clears outlines by default; this rule has
-   higher specificity. */
+   the selected border. */
 .react-flow .react-flow__node.selectable:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 4px;
-  border-radius: 10px;
+  border-radius: 14px;
 }
 
 /* Edges are focusable. Inline stroke styles need !important to show focus. */
 .react-flow .react-flow__edge.selectable:focus-visible .react-flow__edge-path {
-  stroke: var(--foreground) !important;
-  stroke-width: 2 !important;
+  stroke: var(--edge-selected) !important;
+  stroke-width: 3.25 !important;
 }
 
 .react-flow__attribution {
   background-color: transparent;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.02em;
 }
 
@@ -543,22 +943,49 @@
   color: var(--muted-foreground);
 }
 
+/* Minimap: floating glass container with themed node/mask colours. */
 .react-flow__minimap {
   overflow: hidden;
-  border: 1px solid var(--hairline);
-  border-radius: 10px;
-  background-color: var(--surface-raised);
+  border: 1px solid var(--minimap-border);
+  border-radius: 16px;
+  background-color: var(--minimap-bg);
+  box-shadow: var(--glass-float-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur-float)) saturate(120%);
+  backdrop-filter: blur(var(--glass-blur-float)) saturate(120%);
 }
 
 .react-flow__minimap-svg {
-  background-color: var(--surface-raised);
+  background-color: transparent;
 }
 
 .react-flow__minimap-mask {
-  fill: oklch(0 0 0 / 45%);
+  fill: var(--minimap-mask);
+}
+
+.react-flow__minimap-node {
+  fill: var(--minimap-node);
 }
 
 .react-flow__minimap-node.selected {
-  fill: var(--foreground);
+  fill: var(--minimap-node-selected);
 }
 
+/* Selection rectangle and pane cursor. */
+.react-flow__selection {
+  background-color: var(--selection-bg);
+  border: 1px dashed var(--selection-border);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .react-flow__minimap {
+    background-color: var(--glass-float-opaque);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .react-flow__minimap {
+    background-color: var(--glass-float-opaque);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

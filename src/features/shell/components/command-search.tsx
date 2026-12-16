@@ -121,11 +121,11 @@ export function CommandSearch() {
   }
 
   return (
-    <div ref={containerRef} className="relative w-full max-w-[320px]">
+    <div ref={containerRef} className="relative w-full max-w-[440px]">
       <Search
         aria-hidden="true"
         strokeWidth={1.75}
-        className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-subtle-foreground"
+        className="pointer-events-none absolute top-1/2 left-3.5 z-10 size-5 -translate-y-1/2 text-subtle-foreground"
       />
       <Input
         ref={inputRef}
@@ -149,42 +149,42 @@ export function CommandSearch() {
         }
         autoComplete="off"
         spellCheck={false}
-        className="h-8 pr-14 pl-8 [&::-webkit-search-cancel-button]:hidden"
+        className="pr-16 pl-11 [&::-webkit-search-cancel-button]:hidden"
       />
       {value ? null : (
         <Kbd
           aria-hidden="true"
-          className="absolute top-1/2 right-1.5 -translate-y-1/2"
+          className="absolute top-1/2 right-2.5 -translate-y-1/2"
         >
           ⌘K
         </Kbd>
       )}
 
       {showPanel ? (
-        <div className="glass-panel absolute top-9 left-0 z-50 w-[320px] overflow-hidden rounded-xl">
+        <div className="glass-floating motion-pop-enter absolute top-12 left-0 z-50 w-[420px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl">
           <div
             id="workspace-search-results"
             role="listbox"
             aria-label="Workspace search results"
-            className="scrollbar-subtle max-h-[360px] overflow-y-auto"
+            className="scrollbar-subtle max-h-[420px] overflow-y-auto"
           >
             {results.isPending ? (
               <p
                 role="status"
-                className="flex items-center gap-2 px-3 py-3 text-[12px] text-muted-foreground"
+                className="flex items-center gap-2.5 px-4 py-4 text-ui-sm text-muted-foreground"
               >
                 <LoaderCircle
-                  className="size-3.5 animate-spin motion-reduce:animate-none"
+                  className="size-5 animate-spin motion-reduce:animate-none"
                   aria-hidden="true"
                 />
                 Searching safe metadata…
               </p>
             ) : results.isError ? (
-              <p role="alert" className="px-3 py-3 text-[12px] text-foreground">
+              <p role="alert" className="px-4 py-4 text-ui-sm text-foreground">
                 {toUserMessage(results.error)}
               </p>
             ) : items.length === 0 ? (
-              <p className="px-3 py-3 text-[12px] text-muted-foreground">
+              <p className="px-4 py-4 text-ui-sm leading-relaxed text-muted-foreground">
                 No safe matches for “{trimmed}”. Titles, safe summaries,
                 dimensions, tags and kinds are searched.
               </p>
@@ -197,17 +197,17 @@ export function CommandSearch() {
                   role="option"
                   aria-selected={index === activeIndex}
                   onClick={() => choose(result)}
-                  className={`flex w-full flex-col gap-1 border-b border-hairline px-3 py-2 text-left outline-none last:border-b-0 focus-ring ${
+                  className={`flex w-full flex-col gap-1.5 border-b border-hairline px-4 py-3 text-left outline-none last:border-b-0 focus-ring ${
                     index === activeIndex ? "bg-surface-hover/60" : ""
                   }`}
                 >
                   <span className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 truncate text-[12px] text-foreground">
+                    <span className="min-w-0 truncate text-ui text-foreground">
                       {result.title}
                     </span>
                     <Badge tone="outline">{kindLabel(result)}</Badge>
                   </span>
-                  <span className="flex items-center gap-2 text-[10px] text-subtle-foreground">
+                  <span className="flex items-center gap-2 text-caption text-subtle-foreground">
                     {result.dimension ? (
                       <span className="label-mono">
                         {humanizeToken(result.dimension)}
@@ -223,7 +223,7 @@ export function CommandSearch() {
                     </span>
                   </span>
                   {result.safeSummary ? (
-                    <span className="line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
+                    <span className="line-clamp-2 text-ui-sm leading-relaxed text-muted-foreground">
                       {result.safeSummary}
                     </span>
                   ) : null}
@@ -231,7 +231,7 @@ export function CommandSearch() {
               ))
             )}
           </div>
-          <p className="border-t border-hairline px-3 py-1.5 text-[10px] text-subtle-foreground">
+          <p className="border-t border-hairline px-4 py-2 text-caption text-subtle-foreground">
             ↑↓ move · Enter focus in Playground · Esc close
           </p>
         </div>

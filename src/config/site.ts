@@ -9,7 +9,7 @@ export const siteConfig = {
   description:
     "A private, cross-dimensional learning workstation for observations, relationships and research.",
   workspaceLabel: "Private workspace",
-  milestoneLabel: "FE-03A · Shared Data",
+  milestoneLabel: "FE-03C · Liquid Glass",
 } as const;
 
 export type SiteConfig = typeof siteConfig;

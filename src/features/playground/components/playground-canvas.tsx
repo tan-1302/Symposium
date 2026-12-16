@@ -43,8 +43,9 @@ import { usePlaygroundGraph } from "@/features/playground/queries/use-playground
 import { useGraphSelectionStore } from "@/features/playground/state/graph-selection-store";
 import { useKnowledgeEditorStore } from "@/features/knowledge/state/knowledge-editor-store";
 import { useShell } from "@/features/shell/shell-provider";
+import { useTheme } from "@/features/theme/theme-provider";
 
-const FIT_OPTIONS = { padding: 0.18, duration: 260, maxZoom: 1.1 } as const;
+const FIT_OPTIONS = { padding: 0.22, duration: 280, maxZoom: 1.05 } as const;
 const VIEWPORT_SAVE_DELAY = 400;
 
 function isTypingTarget(target: EventTarget | null) {
@@ -108,26 +109,26 @@ function CanvasStatus({
 }) {
   return (
     <div className="canvas-grid relative flex h-full w-full items-center justify-center p-6">
-      <div className="glass-inset w-full max-w-sm rounded-xl px-5 py-6 text-center">
+      <div className="glass-inset w-full max-w-md rounded-2xl px-6 py-8 text-center">
         {loading ? (
           <LoaderCircle
             aria-hidden="true"
-            className="mx-auto size-5 animate-spin text-subtle-foreground motion-reduce:animate-none"
+            className="mx-auto size-6 animate-spin text-subtle-foreground motion-reduce:animate-none"
           />
         ) : (
           <AlertTriangle
             aria-hidden="true"
-            className="mx-auto size-5 text-muted-foreground"
+            className="mx-auto size-6 text-muted-foreground"
           />
         )}
         <p
           role={loading ? "status" : "alert"}
-          className="mt-3 text-[13px] text-foreground"
+          className="mt-3.5 text-ui text-foreground"
         >
           {message}
         </p>
         {onRetry ? (
-          <Button variant="secondary" size="sm" className="mt-4" onClick={onRetry}>
+          <Button variant="secondary" size="sm" className="mt-5" onClick={onRetry}>
             Retry
           </Button>
         ) : null}
@@ -156,6 +157,7 @@ function PlaygroundSurface({
   const [edges, setEdges, onEdgesChange] =
     useEdgesState<RelationshipFlowEdge>(initialEdges);
   const { fitView } = useReactFlow();
+  const { scheme } = useTheme();
   const setSelection = useGraphSelectionStore((state) => state.setSelection);
   const clearSelection = useGraphSelectionStore((state) => state.clearSelection);
   const focusRequest = useKnowledgeEditorStore((state) => state.focusRequest);
@@ -328,7 +330,7 @@ function PlaygroundSurface({
         defaultViewport={viewport}
         fitView={!hasSavedViewport}
         fitViewOptions={FIT_OPTIONS}
-        colorMode="dark"
+        colorMode={scheme}
         minZoom={0.2}
         maxZoom={2}
         nodesDraggable
@@ -344,37 +346,34 @@ function PlaygroundSurface({
         onlyRenderVisibleElements
         className="bg-canvas"
       >
-        <Background
-          variant={BackgroundVariant.Dots}
-          gap={24}
-          size={1}
-          color="oklch(0.3 0 0 / 45%)"
-        />
+        <Background variant={BackgroundVariant.Dots} gap={28} size={1.6} />
         <MiniMap
           ariaLabel="Graph minimap"
           position="bottom-right"
           pannable
           zoomable
           nodeColor={(node) =>
-            node.selected ? "oklch(0.88 0 0)" : "oklch(0.44 0 0)"
+            node.selected
+              ? "var(--minimap-node-selected)"
+              : "var(--minimap-node)"
           }
-          maskColor="oklch(0 0 0 / 45%)"
-          style={{ width: 160, height: 104, marginBottom: 22, marginRight: 6 }}
+          maskColor="var(--minimap-mask)"
+          style={{ width: 200, height: 136, marginBottom: 24, marginRight: 16 }}
         />
       </ReactFlow>
 
-      <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex w-[280px] flex-col items-stretch gap-2">
+      <div className="pointer-events-none absolute bottom-4 left-4 z-10 flex w-[320px] flex-col items-stretch gap-2.5">
         <p
           aria-live="polite"
           aria-label="Graph counts"
-          className="glass numeric w-fit rounded-full px-2.5 py-1 text-[11px] text-muted-foreground"
+          className="glass-float numeric w-fit rounded-full px-3.5 py-1.5 text-ui-sm text-muted-foreground"
         >
           {nodeCount} nodes · {relationshipCount} relationships
         </p>
         {failure ? (
           <div
             role="alert"
-            className="glass pointer-events-auto flex w-fit max-w-[280px] items-center gap-2 rounded-full px-2.5 py-1 text-[10px] text-foreground"
+            className="glass-floating pointer-events-auto flex w-fit max-w-[340px] items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-ui-sm text-foreground"
           >
             <span className="min-w-0 truncate" title={failure.message}>
               Layout not saved: {failure.message}
@@ -384,7 +383,7 @@ function PlaygroundSurface({
                 type="button"
                 variant="secondary"
                 size="sm"
-                className="h-6 shrink-0 px-2 text-[10px]"
+                className="h-8 shrink-0 px-3 text-ui-sm"
                 onClick={() => void retry()}
               >
                 Retry save
@@ -452,8 +451,8 @@ function PlaygroundQueryView() {
           viewport={snapshot.layout.viewport}
         />
         {projection.nodes.length === 0 ? (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3">
-            <p className="glass rounded-full px-3 py-1.5 text-[12px] text-muted-foreground">
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4">
+            <p className="glass-float rounded-full px-4 py-2 text-ui-sm text-muted-foreground">
               This workspace is empty. Nothing is re-seeded automatically.
             </p>
             <div className="pointer-events-auto">
@@ -462,11 +461,7 @@ function PlaygroundQueryView() {
                 size="sm"
                 onClick={() => openCreate()}
               >
-                <Plus
-                  className="size-3.5"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
+                <Plus className="size-4" strokeWidth={2} aria-hidden="true" />
                 Create the first observation
               </Button>
             </div>
@@ -479,7 +474,7 @@ function PlaygroundQueryView() {
   return (
     <div className="relative h-full w-full">
       {content}
-      <div className="pointer-events-none absolute top-3 left-3 z-20 w-[260px]">
+      <div className="pointer-events-none absolute top-4 left-4 z-20 w-[300px]">
         <DemoDataControls />
       </div>
     </div>
