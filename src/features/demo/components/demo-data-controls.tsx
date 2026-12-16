@@ -44,13 +44,19 @@ export function DemoDataControls() {
   async function resetDemo() {
     await demoCapabilities.resetDemoData();
     clearSelection();
-    await queryClient.invalidateQueries({ queryKey: ["graph"] });
+    // Drop every cached scope (graph views, entity details, archive previews
+    // and local search) so a reset can never show pre-reset data.
+    queryClient.clear();
     setConfirmingReset(false);
   }
 
   function simulateFailure() {
     demoCapabilities.simulateReadFailure();
     queryClient.invalidateQueries({ queryKey: ["graph"] });
+  }
+
+  function simulateLayoutFailure() {
+    demoCapabilities.simulateLayoutWriteFailure();
   }
 
   return (
@@ -113,6 +119,14 @@ export function DemoDataControls() {
             onClick={simulateFailure}
           >
             Simulate read failure
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full justify-start"
+            onClick={simulateLayoutFailure}
+          >
+            Simulate layout write failure
           </Button>
         </div>
       </div>

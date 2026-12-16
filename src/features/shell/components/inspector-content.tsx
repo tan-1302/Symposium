@@ -16,9 +16,15 @@ import {
   getRelationshipKindLabel,
 } from "@/domain/graph";
 import { resolveSelection } from "@/domain/graph-projection";
+import type { GraphViewKey } from "@/domain/graph";
 import { usePlaygroundGraph } from "@/features/playground/queries/use-playground-graph";
 import { GraphEntityInspector } from "@/features/playground/components/graph-entity-inspector";
+import {
+  NodeArrangeControls,
+  SelectionActions,
+} from "@/features/knowledge/components/entity-actions";
 import { useGraphSelection } from "@/features/playground/state/graph-selection-store";
+import { useShell } from "@/features/shell/shell-provider";
 
 const propertyRows = [
   { label: "Kind", value: "—" },
@@ -33,7 +39,8 @@ interface InspectorContentProps {
 
 export function InspectorContent({ onClose }: InspectorContentProps) {
   const selection = useGraphSelection();
-  const graph = usePlaygroundGraph();
+  const view = useShell().view as GraphViewKey;
+  const graph = usePlaygroundGraph(view);
   const details = useMemo(
     () => (graph.data ? resolveSelection(graph.data.snapshot, selection) : null),
     [graph.data, selection],
@@ -67,7 +74,13 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
 
       <div className="scrollbar-subtle flex-1 overflow-y-auto px-3 py-3">
         {details ? (
-          <GraphEntityInspector details={details} />
+          <>
+            <GraphEntityInspector details={details} />
+            <SelectionActions details={details} />
+            {details.type === "node" ? (
+              <NodeArrangeControls nodeId={details.node.id} />
+            ) : null}
+          </>
         ) : (
           <>
             <div className="glass-inset flex flex-col items-center rounded-xl px-4 py-8 text-center">

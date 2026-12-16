@@ -46,6 +46,19 @@ function SelfStringEdgeComponent({
 
   if (!data) return null;
 
+  const linkStyle = data.edge.style ?? {
+    tone: "normal" as const,
+    weight: 1,
+    dash: "dashed" as const,
+  };
+  const toneStroke =
+    linkStyle.tone === "muted"
+      ? "var(--color-hairline)"
+      : linkStyle.tone === "strong"
+        ? "var(--color-foreground)"
+        : "var(--color-hairline-strong)";
+  const baseWeight = Math.min(4, Math.max(1, linkStyle.weight));
+
   return (
     <>
       <BaseEdge
@@ -53,12 +66,11 @@ function SelfStringEdgeComponent({
         path={path}
         interactionWidth={28}
         style={{
-          stroke: selected
-            ? "var(--color-foreground)"
-            : "var(--color-hairline-strong)",
-          strokeWidth: selected ? 1.75 : 1.25,
-          strokeDasharray: "5 4",
-          transition: "stroke 150ms ease, stroke-width 150ms ease",
+          stroke: selected ? "var(--color-foreground)" : toneStroke,
+          strokeWidth: selected ? Math.max(1.75, baseWeight) : baseWeight,
+          strokeDasharray: linkStyle.dash === "dashed" ? "5 4" : undefined,
+          transition:
+            "stroke 150ms ease, stroke-width 150ms ease, stroke-dasharray 150ms ease",
         }}
       />
       <EdgeLabelRenderer>

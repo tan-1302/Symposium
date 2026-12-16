@@ -10,6 +10,7 @@ import { z } from "zod";
 import {
   LIMITS,
   SymposiumError,
+  canonicalJson,
   entityRefSchema,
   parseContract,
   uuidSchema,
@@ -698,4 +699,39 @@ export function plainTextFromRichDoc(doc: RichDoc): string {
 
 export function firstLineOfRichDoc(doc: RichDoc): string {
   return plainTextFromRichDoc(doc).slice(0, LIMITS.title).trim();
+}
+
+/**
+ * Exact source text for a document that `richDocFromPlainText` can reproduce
+ * without loss: one paragraph containing zero or one unmarked text node.
+ * Returns null for any structured document (multiple paragraphs, marks, math,
+ * headings, tables, attachments, …).
+ */
+export function exactPlainTextFromRichDoc(doc: RichDoc): string | null {
+  const content = doc.doc.content ?? [];
+  if (content.length !== 1) return null;
+
+  const paragraph = content[0];
+  if (paragraph.type !== "paragraph") return null;
+
+  const inline = paragraph.content ?? [];
+  if (inline.length === 0) return "";
+  if (inline.length !== 1) return null;
+
+  const node = inline[0];
+  if (node.type !== "text" || typeof node.text !== "string") return null;
+
+  return node.text;
+}
+
+/**
+ * True only when the stored canonical document is byte-for-byte reproducible
+ * by the plain-text capture flow. A false result means the FE-03B textarea must
+ * not edit or replace the document: metadata edits preserve it unchanged and
+ * structured editing is deferred to the FE-04 editor.
+ */
+export function isPlainTextRichDoc(doc: RichDoc): boolean {
+  const text = exactPlainTextFromRichDoc(doc);
+  if (text === null) return false;
+  return canonicalJson(doc) === canonicalJson(richDocFromPlainText(text));
 }
