@@ -76,6 +76,15 @@ clearer Playground canvas with an explicit Arrange layout action.
    reduced-motion, keyboard, mobile and performance check. The 22-check FE-03B
    regression suite is unchanged and still passes.
 
+- **Deterministic SVG geometry (FE-03D-R1).** Computed `KnowledgeSphere`
+  coordinates (`Math.cos`/`Math.sin` outputs, orbit dimensions/tilts, rotations
+  and transforms) are normalized to three decimal places via
+  `normalizeSphereCoordinate()` before rendering, so SSR HTML and hydration
+  produce byte-identical SVG attributes across JS engines. Initial
+  `data-paused="false"` is deterministic; pause/visibility updates begin only in
+  the post-hydration effect. No hydration warnings are suppressed for this and
+  SSR remains enabled.
+
 ## Consequences
 
 - ADR 0006's concrete palette hex values, 288px/16.5px node metrics, 2.25px

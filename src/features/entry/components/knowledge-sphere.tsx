@@ -4,6 +4,21 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
+/**
+ * Fixed decimal precision for every computed SVG coordinate.
+ * `Math.cos`/`Math.sin` can differ in the last binary digit between the Node.js
+ * renderer and the browser engine, which produced different SSR and hydration
+ * markup. Rounding computed geometry to a fixed precision keeps the initial SVG
+ * identical on both sides; 0.001 user units is far below a visible pixel.
+ */
+export const SPHERE_COORDINATE_PRECISION = 3;
+
+/** Rounds a computed SVG coordinate to the fixed rendering precision. */
+export function normalizeSphereCoordinate(value: number): number {
+  const rounded = Number(value.toFixed(SPHERE_COORDINATE_PRECISION));
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
 interface OrbitNode {
   readonly x: number;
   readonly y: number;
@@ -55,20 +70,26 @@ const CENTER = 300;
 function orbitPoint(rx: number, ry: number, angle: number): OrbitNode {
   const radians = (angle * Math.PI) / 180;
   return {
-    x: CENTER + Math.cos(radians) * rx,
-    y: CENTER + Math.sin(radians) * ry,
+    x: normalizeSphereCoordinate(CENTER + Math.cos(radians) * rx),
+    y: normalizeSphereCoordinate(CENTER + Math.sin(radians) * ry),
     radius: 4.5,
   };
 }
 
 const ORBIT_NODES = ORBITS.map((orbit) => {
-  const nodes = orbit.angles.map((angle, index) => ({
-    ...orbitPoint(orbit.rx, orbit.ry, angle),
+  const normalized: OrbitDefinition = {
+    ...orbit,
+    tilt: normalizeSphereCoordinate(orbit.tilt),
+    rx: normalizeSphereCoordinate(orbit.rx),
+    ry: normalizeSphereCoordinate(orbit.ry),
+  };
+  const nodes = normalized.angles.map((angle, index) => ({
+    ...orbitPoint(normalized.rx, normalized.ry, angle),
     radius: index % 3 === 0 ? 5.5 : 4,
-    muted: orbit.muted?.includes(index) ?? false,
-    pulse: orbit.pulse === index,
+    muted: normalized.muted?.includes(index) ?? false,
+    pulse: normalized.pulse === index,
   }));
-  return { orbit, nodes };
+  return { orbit: normalized, nodes };
 });
 
 const CORE_LINKS = [
@@ -101,6 +122,9 @@ export function KnowledgeSphere({
     const element = ref.current;
     if (!element) return;
 
+    // Pause/visibility updates begin only after hydration inside this effect;
+    // the initial `data-paused="false"` attribute is identical on server and
+    // client, so the first render never differs.
     let intersecting = true;
 
     const sync = () => setPaused(document.hidden || !intersecting);

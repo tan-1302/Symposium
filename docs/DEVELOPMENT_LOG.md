@@ -10,7 +10,7 @@ choreography, orbital knowledge sphere, scroll reveal, bounded parallax, route
 transition) and a clearer Playground with 320px cards, hover-expanded labels,
 lifted horizontal labels and a confirmed Arrange layout action. FE-03B
 behaviour and its 22-check browser suite are preserved; the FE-03C suite is
-re-baselined to the approved visual contract; 143 unit/contract tests pass. The
+re-baselined to the approved visual contract; 145 unit/contract tests pass. The
 previously accepted FE-03B limitations remain outstanding (inspector nudge
 bypasses the layout retry queue; intermittent Self-String style browser timing
 timeout). No production backend, authentication, AI provider or hosted database
@@ -23,6 +23,87 @@ owns the cinematic experience layer and supersedes ADR 0006's palette/size
 values; ADR 0004 still owns the sequence. Next approved slice: FE-04
 (Observation and Self-Observation workspaces) — not started. The FE-03A
 PostgreSQL spike still needs execution before FE-12 acceptance.
+
+---
+
+## 2026-12-16 — FE-03D-R1: KnowledgeSphere hydration mismatch correction
+
+- **Task:** FE-03D correction. **Branch:** `frontend-dev` from `d384b2a`. Not
+  pushed, merged or deployed. Presentation-only; no visual redesign, no data,
+  port, contract or dependency change.
+- **Finding:** `KnowledgeSphere` rendered slightly different floating-point SVG
+  coordinates on the server and during hydration (e.g. `170.5572809000084` vs
+  `170.55728090000838` around the orbit `<line>`/`<circle>` elements). The
+  module-level `orbitPoint()` used `Math.cos`/`Math.sin`; their last binary digit
+  can differ between the Node.js renderer and the browser engine, so React
+  reported a hydration attribute mismatch.
+- **Correction:** Added `SPHERE_COORDINATE_PRECISION = 3` and
+  `normalizeSphereCoordinate()` in `knowledge-sphere.tsx`. Every computed
+  coordinate is now normalized to a fixed three-decimal precision before
+  rendering: orbit point `x`/`y`, orbit `rx`/`ry`/`tilt`, the rotation
+  `transform` strings, ellipse dimensions, connecting `<line>` endpoints and
+  node `<circle>` positions (154 numeric/transform attributes verified identical
+  between SSR HTML and hydrated DOM). `-0` is normalized to `0`. The initial
+  `data-paused="false"` markup is unchanged; pause/visibility updates still start
+  only inside the post-hydration effect. No hydration warning was suppressed and
+  SSR remains enabled for every route.
+- **Other FE-03D motion components reviewed:** `ScrollReveal`, `useParallax`,
+  `IntroScreen`, `HomeScreen`, the workstation `template.tsx`, `ThemeProvider`
+  (`useSyncExternalStore` with server snapshot) and the inline theme bootstrap
+  only touch browser APIs/state inside effects; `MiniGraphPreview` uses integer
+  snapshot positions (deterministic). `KnowledgeSphere` was the only render-time
+  transcendental geometry; `auto-layout.ts`'s `Math.sqrt` runs only in the
+  client-side Arrange action. No other hydration hazards were found.
+- **Regression test:** `src/features/entry/components/knowledge-sphere.test.tsx`
+  asserts the reported drift pair normalizes to the same value, the renderer
+  produces byte-identical markup across renders, every SVG numeric attribute has
+  at most three decimals (never `-0`), and element/transform counts match the
+  approved sphere geometry.
+- **Files changed:** `src/features/entry/components/knowledge-sphere.tsx`,
+  `src/features/entry/components/knowledge-sphere.test.tsx` (new),
+  `docs/DEVELOPMENT_LOG.md`, `docs/adr/0007-cinematic-experience-layer.md`,
+  `README.md`.
+
+### Actual verification (Windows, Node 26.15.0, installed Chrome headless)
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Lint | `npm run lint` | exit **0** |
+| Types | `npm run typecheck` | exit **0** |
+| Unit/contract | `npm test` | exit **0** — **28 files / 145 tests** (+2 sphere tests) |
+| Build | `npm run build` | exit **0** — 10 routes + Proxy middleware |
+| FE-03B browser regression | `npm run verify:fe03b` | exit **0** — **22 checks** |
+| FE-03C re-baselined browser suite | `npm run verify:fe03c` | exit **0** — **14 checks** |
+| FE-03D browser acceptance | `npm run verify:fe03d` | exit **0** — **24 checks** |
+
+Development and production hydration audit (fresh browser contexts, fresh loads
+and hard refreshes of `/`, `/home` and `/playground` in Obsidian, Pearl and
+Sand, plus the Enter flow and `/intro` replay):
+
+- **Dev (`next dev`, port 3101): 10/10 scenarios passed** — zero hydration
+  mismatch messages, zero console errors or warnings.
+- **Production (`next build` + `next start`, port 3100): 10/10 scenarios
+  passed** — zero console errors, zero hydration mismatch messages.
+- For every theme, Intro and Home fresh loads/hard refreshes compared SSR HTML
+  against the hydrated DOM: **154 SVG coordinate/transform attributes identical**
+  and all matched `^-?\d+(\.\d{1,3})?$`.
+- Sphere animation remained functional in every scenario: `data-paused="false"`,
+  `.sphere-orbit--a` computed `animationName` included `symposium-orbit-spin`,
+  and its computed transform changed over a 400ms sample.
+- Theme transitions remained smooth: `data-theme-transition` was present
+  immediately after switching, body `transition-duration` was `0.32s`, the
+  target palette applied exactly, and the flag cleared afterwards for all
+  Obsidian→Pearl→Sand→Obsidian transitions.
+- Existing FE-03B/03C/03D browser suites passed unchanged; historical
+  `docs/screenshots/fe-03c/` and fe-03d captures were left untouched.
+
+### Limitations
+
+- Coordinates are rounded to 0.001 SVG user units; the change is far below a
+  visible pixel and sphere positions/appearance are preserved.
+- The `suppressHydrationWarning` attribute on `<html>` predates this correction
+  and exists solely for the pre-paint theme bootstrap script; it was not added
+  or expanded to hide geometry mismatches.
 
 ---
 

@@ -12,7 +12,7 @@ for observations, relationships and research.
 > orbital sphere, scroll reveal, bounded parallax, route transition) and a
 > clearer Playground with 320px cards, hover-expanded labels and a confirmed
 > Arrange layout action. FE-03B functionality and its 22-check browser suite are
-> preserved; **143 unit/contract tests** pass. Persistence remains the versioned
+> preserved; **145 unit/contract tests** pass. Persistence remains the versioned
 > IndexedDB demo; no production backend, authentication or AI provider is wired
 > up. See [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md).
 
