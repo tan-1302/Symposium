@@ -76,7 +76,10 @@ src/
     shell/                       # sidebar, toolbar, inspector, shell provider
     playground/                  # canvas, entities, adapter, queries, store
   lib/utils.ts                   # cn()
+  server/                        # server-only: config, DB types, row->DTO mappers
+scripts/db/                      # local database runners (psql, types, verification)
 scripts/verify-fe03b.mjs         # Playwright browser acceptance
+supabase/                        # local migrations, seed and pgTAP suites (BE-01)
 docs/                            # dossier, master plan, guides, log, ADRs
 AGENTS.md                        # repository instructions for coding agents
 ```
@@ -95,6 +98,32 @@ AGENTS.md                        # repository instructions for coding agents
 - Create operations require an idempotency key scoped by workspace, actor and
   operation; research deletion requires `expectedVersion`. See
   `docs/SYMPOSIUM_INTEGRATION_CONTRACT.md` C08.
+
+## Local database (BE-01)
+
+The PostgreSQL foundation lives in `supabase/` and is **not** connected to the
+running frontend: the Playground still uses the IndexedDB demo adapter, and API
+mode fails closed rather than falling back.
+
+```powershell
+npm run db:start        # local Supabase stack (PostgreSQL 17.12) — needs Docker
+npm run db:reset        # apply the 6 migrations + the deterministic seed
+npm run db:test         # pgTAP: 7 suites / 177 assertions
+npm run db:types        # regenerate src/server/database/types.generated.ts
+npm run db:types:check  # clean-schema type drift check (no test artifacts)
+npm run db:verify       # C03 mapping, DTO key-set, Stage 2 and FE-03B compatibility checks
+npm run db:concurrency  # two independent sessions: idempotency, ordinal, layout, delete
+```
+
+* `public` holds scoped resources (profiles, workspaces, observations,
+  connections, connection_members, research_entries, layouts) and is read-only
+  for `authenticated`, filtered by RLS.
+* `private` holds membership, revisions, sources, reveals and the idempotency
+  ledger. It is not exposed to the Data API and has no browser grants.
+* `api` holds the narrow security-definer RPCs every write goes through.
+
+Schema, RPC and security reference: [`docs/BE-01-DATABASE_SCHEMA.md`](docs/BE-01-DATABASE_SCHEMA.md).
+Executed compatibility spike: [`docs/BE-01-POSTGRES-COMPATIBILITY.md`](docs/BE-01-POSTGRES-COMPATIBILITY.md).
 
 
 ## Design system
