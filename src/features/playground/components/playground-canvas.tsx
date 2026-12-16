@@ -14,7 +14,7 @@ import {
   useReactFlow,
   type OnSelectionChangeFunc,
 } from "@xyflow/react";
-import { AlertTriangle, LoaderCircle, Plus } from "lucide-react";
+import { AlertTriangle, LayoutGrid, LoaderCircle, Plus } from "lucide-react";
 
 import { toUserMessage } from "@/domain/contracts";
 import type {
@@ -25,6 +25,12 @@ import type {
 } from "@/domain/graph";
 
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useApplicationSession } from "@/application/runtime/application-provider";
 import { DemoDataControls } from "@/features/demo/components/demo-data-controls";
 import {
@@ -38,6 +44,7 @@ import {
   edgeTypes,
   nodeTypes,
 } from "@/features/playground/components/graph-component-registry";
+import { computeArrangedPositions } from "@/features/playground/layout/auto-layout";
 import { useLayoutPersistence } from "@/features/playground/queries/use-layout-persistence";
 import { usePlaygroundGraph } from "@/features/playground/queries/use-playground-graph";
 import { useGraphSelectionStore } from "@/features/playground/state/graph-selection-store";
@@ -45,7 +52,7 @@ import { useKnowledgeEditorStore } from "@/features/knowledge/state/knowledge-ed
 import { useShell } from "@/features/shell/shell-provider";
 import { useTheme } from "@/features/theme/theme-provider";
 
-const FIT_OPTIONS = { padding: 0.22, duration: 280, maxZoom: 1.05 } as const;
+const FIT_OPTIONS = { padding: 0.16, duration: 300, maxZoom: 1 } as const;
 const VIEWPORT_SAVE_DELAY = 400;
 
 function isTypingTarget(target: EventTarget | null) {
@@ -152,10 +159,34 @@ function PlaygroundSurface({
   relationshipCount: number;
   viewport: GraphSnapshot["layout"]["viewport"];
 }) {
-  const [nodes, setNodes, onNodesChange] =
-    useNodesState<KnowledgeFlowNode>(initialNodes);
+  const [initialSelection] = React.useState(
+    () => useGraphSelectionStore.getState().selection,
+  );
+  const [nodes, setNodes, onNodesChange] = useNodesState<KnowledgeFlowNode>(
+    React.useMemo(
+      () =>
+        initialNodes.map((node) =>
+          initialSelection?.type === "node" &&
+          initialSelection.entityId === node.id
+            ? { ...node, selected: true }
+            : node,
+        ),
+      [initialNodes, initialSelection],
+    ),
+  );
   const [edges, setEdges, onEdgesChange] =
-    useEdgesState<RelationshipFlowEdge>(initialEdges);
+    useEdgesState<RelationshipFlowEdge>(
+      React.useMemo(
+        () =>
+          initialEdges.map((edge) =>
+            initialSelection?.type === "edge" &&
+            initialSelection.relationshipId === edge.id
+              ? { ...edge, selected: true }
+              : edge,
+          ),
+        [initialEdges, initialSelection],
+      ),
+    );
   const { fitView } = useReactFlow();
   const { scheme } = useTheme();
   const setSelection = useGraphSelectionStore((state) => state.setSelection);
@@ -166,6 +197,7 @@ function PlaygroundSurface({
   );
   const { savePositions, saveViewport, failure, retry } =
     useLayoutPersistence(view);
+  const [arrangeOpen, setArrangeOpen] = React.useState(false);
   const lastSignature = React.useRef("");
   const userMoved = React.useRef(false);
   const viewportTimer = React.useRef<number | null>(null);
@@ -191,6 +223,26 @@ function PlaygroundSurface({
       }));
     });
   }, [signature, initialNodes, initialEdges, setEdges, setNodes]);
+
+  const arrangeLayout = React.useCallback(() => {
+    const positions = computeArrangedPositions(nodes.map((node) => node.id));
+    userMoved.current = false;
+    setNodes((current) =>
+      current.map((node) => {
+        const next = positions[node.id];
+        return next ? { ...node, position: next } : node;
+      }),
+    );
+    setArrangeOpen(false);
+    void savePositions(
+      Object.entries(positions).map(([observationId, position]) => ({
+        observationId,
+        x: position.x,
+        y: position.y,
+      })),
+    );
+    window.requestAnimationFrame(() => fitView(FIT_OPTIONS));
+  }, [fitView, nodes, savePositions, setNodes]);
 
   const clearGraphSelection = React.useCallback(() => {
     setNodes((current) =>
@@ -331,7 +383,7 @@ function PlaygroundSurface({
         fitView={!hasSavedViewport}
         fitViewOptions={FIT_OPTIONS}
         colorMode={scheme}
-        minZoom={0.2}
+        minZoom={0.15}
         maxZoom={2}
         nodesDraggable
         nodesConnectable={false}
@@ -358,22 +410,22 @@ function PlaygroundSurface({
               : "var(--minimap-node)"
           }
           maskColor="var(--minimap-mask)"
-          style={{ width: 200, height: 136, marginBottom: 24, marginRight: 16 }}
+          style={{ width: 230, height: 156, marginBottom: 26, marginRight: 20 }}
         />
       </ReactFlow>
 
-      <div className="pointer-events-none absolute bottom-4 left-4 z-10 flex w-[320px] flex-col items-stretch gap-2.5">
+      <div className="pointer-events-none absolute bottom-4 left-4 z-10 flex w-[380px] flex-col items-start gap-2.5">
         <p
           aria-live="polite"
           aria-label="Graph counts"
-          className="glass-float numeric w-fit rounded-full px-3.5 py-1.5 text-ui-sm text-muted-foreground"
+          className="glass-float numeric w-fit rounded-full px-4 py-2 text-ui-sm text-muted-foreground"
         >
           {nodeCount} nodes · {relationshipCount} relationships
         </p>
         {failure ? (
           <div
             role="alert"
-            className="glass-floating pointer-events-auto flex w-fit max-w-[340px] items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-ui-sm text-foreground"
+            className="glass-floating pointer-events-auto flex w-fit max-w-[380px] items-center gap-3 rounded-2xl px-4 py-3 text-ui-sm text-foreground"
           >
             <span className="min-w-0 truncate" title={failure.message}>
               Layout not saved: {failure.message}
@@ -383,7 +435,7 @@ function PlaygroundSurface({
                 type="button"
                 variant="secondary"
                 size="sm"
-                className="h-8 shrink-0 px-3 text-ui-sm"
+                className="h-10 shrink-0 px-3.5 text-ui-sm"
                 onClick={() => void retry()}
               >
                 Retry save
@@ -391,8 +443,51 @@ function PlaygroundSurface({
             ) : null}
           </div>
         ) : null}
-        <GraphControls className="w-fit" />
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+          <GraphControls className="w-fit" />
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="h-12 gap-2 px-4"
+            onClick={() => setArrangeOpen(true)}
+            aria-label="Arrange graph layout"
+            title="Arrange graph layout"
+          >
+            <LayoutGrid className="size-5" strokeWidth={1.7} aria-hidden="true" />
+            Arrange
+          </Button>
+        </div>
       </div>
+
+      <Dialog open={arrangeOpen} onOpenChange={setArrangeOpen}>
+        <DialogContent>
+          <DialogTitle>Arrange graph layout</DialogTitle>
+          <DialogDescription>
+            This spaces every entity in the current view onto a clean grid. It
+            replaces the saved positions for this view once you confirm; cancel
+            leaves your current layout untouched.
+          </DialogDescription>
+          <div className="mt-7 flex flex-wrap justify-end gap-2.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setArrangeOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={arrangeLayout}
+            >
+              Arrange layout
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -474,7 +569,7 @@ function PlaygroundQueryView() {
   return (
     <div className="relative h-full w-full">
       {content}
-      <div className="pointer-events-none absolute top-4 left-4 z-20 w-[300px]">
+      <div className="pointer-events-none absolute top-4 left-4 z-20 w-[320px]">
         <DemoDataControls />
       </div>
     </div>

@@ -24,8 +24,8 @@ export function MobileNavSheet() {
 
   return (
     <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-      <SheetContent side="left" className="w-[308px] gap-0 p-0 lg:hidden">
-        <SheetHeader className="h-14 flex-row items-center gap-3 border-b border-hairline pr-14 pl-4">
+      <SheetContent side="left" className="w-[330px] gap-0 p-0 lg:hidden">
+        <SheetHeader className="h-16 flex-row items-center gap-3 border-b border-hairline pr-16 pl-4">
           <BrandMark />
           <div className="min-w-0">
             <SheetTitle className="truncate">{siteConfig.name}</SheetTitle>

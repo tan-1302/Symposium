@@ -1,5 +1,13 @@
 # ADR 0006 — Themed liquid glass design system (Obsidian, Pearl, Sand)
 
+> **Amendment (FE-03D, 2026-12-16):** the FE-03D brief evolved the concrete
+> palette values (pure-black Obsidian, pure-white Pearl, richer Sand), node
+> cards (320x150, 18px titles), edge strokes (2.5px connections, 2.25px+ self
+> strings), label zoom threshold (0.72 with hover reveal), inspector (380px)
+> and motion durations. The token architecture, glass material model,
+> accessibility rules and pre-paint theme bootstrap described below remain
+> authoritative. See ADR 0007.
+
 - **Status:** Accepted (owner directive, FE-03C brief)
 - **Date:** 2026-12-16
 - **Scope:** frontend presentation, typography, motion and graph readability.

@@ -28,22 +28,20 @@ export function AppSidebar() {
       className={cn(
         "glass-chrome hidden shrink-0 flex-col border-r border-hairline lg:flex",
         "transition-[width] duration-300 ease-[var(--ease-out-soft)] motion-reduce:transition-none",
-        sidebarCollapsed ? "w-[76px]" : "w-[288px]",
+        sidebarCollapsed ? "w-[84px]" : "w-[300px]",
       )}
     >
       <div
         className={cn(
-          "flex h-14 shrink-0 items-center border-b border-hairline",
-          sidebarCollapsed
-            ? "justify-center px-3"
-            : "justify-between gap-2 pr-3 pl-4",
+          "flex h-16 shrink-0 items-center border-b border-hairline",
+          sidebarCollapsed ? "justify-center px-3" : "justify-between gap-2 pr-3 pl-5",
         )}
       >
         <Link
-          href="/playground"
+          href="/home"
           data-glass=""
           className={cn(
-            "flex min-w-0 items-center gap-3 rounded-full p-0.5 pr-2 outline-none",
+            "flex min-w-0 items-center gap-3 rounded-2xl p-1 pr-2 outline-none",
             "focus-ring",
           )}
           aria-label={`${siteConfig.name} — ${siteConfig.tagline}`}
@@ -51,11 +49,11 @@ export function AppSidebar() {
           <BrandMark />
           {sidebarCollapsed ? null : (
             <span className="min-w-0">
-              <span className="block truncate text-ui font-semibold tracking-[-0.02em] text-foreground">
+              <span className="block truncate text-title font-semibold tracking-[-0.025em] text-foreground">
                 {siteConfig.name}
               </span>
               <span className="label-mono mt-0.5 block truncate text-subtle-foreground">
-                Workstation
+                Knowledge OS
               </span>
             </span>
           )}
@@ -80,11 +78,11 @@ export function AppSidebar() {
         )}
       </div>
 
-      <div className="scrollbar-subtle flex-1 overflow-y-auto py-3">
+      <div className="scrollbar-subtle flex-1 overflow-y-auto py-4">
         <SidebarNav collapsed={sidebarCollapsed} />
       </div>
 
-      <div className="shrink-0 border-t border-hairline p-3">
+      <div className="shrink-0 border-t border-hairline p-3.5">
         {sidebarCollapsed ? (
           <div className="flex flex-col items-center gap-2.5">
             <ThemeSwitcher variant="rail" />
@@ -107,16 +105,16 @@ export function AppSidebar() {
             </Tooltip>
           </div>
         ) : (
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-3">
             <div>
-              <p className="label-mono mb-1.5 px-1 text-subtle-foreground">
+              <p className="label-mono mb-2 px-1 text-subtle-foreground">
                 Appearance
               </p>
               <ThemeSwitcher variant="segmented" />
             </div>
             <div
               data-glass=""
-              className="glass-inset flex items-center justify-between gap-2 rounded-2xl px-3 py-2"
+              className="glass-inset flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5"
             >
               <div className="min-w-0">
                 <p className="truncate text-ui-sm leading-tight text-muted-foreground">

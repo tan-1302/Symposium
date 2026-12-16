@@ -3,15 +3,18 @@
 **Learning Across Dimensions.** A private, cross-dimensional learning workstation
 for observations, relationships and research.
 
-> **Milestone status:** Frontend Phase 03C — premium UI/UX refinement complete;
-> backend BE-01/BE-01-R1 (PostgreSQL foundation) synchronized from `main`.
-> Three application-wide liquid glass themes (Obsidian Glass default, Pearl
-> Glass, Sand Glass), larger readable typography and controls, refined Playground
-> nodes/edges/labels, a reusable glass material and motion system, and a
-> persisted accessible theme selector. FE-03B functionality and all 107 original
-> regression tests are preserved (112 tests total). Persistence remains the
-> versioned IndexedDB demo; no production backend, authentication or AI provider
-> is wired up. See [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md).
+> **Milestone status:** Frontend Phase 03D — cinematic entry experience, Home
+> and canvas polish — complete; backend BE-01/BE-01-R1 (PostgreSQL foundation)
+> synchronized from `main`. First visits open a skippable cinematic Intro;
+> returning visitors get a server-side 307 to the new Home dashboard. Pure-black
+> **Obsidian**, pure-white **Pearl** and richer **Sand** identities, larger
+> editorial typography and controls, a CSS/SVG motion layer (intro choreography,
+> orbital sphere, scroll reveal, bounded parallax, route transition) and a
+> clearer Playground with 320px cards, hover-expanded labels and a confirmed
+> Arrange layout action. FE-03B functionality and its 22-check browser suite are
+> preserved; **143 unit/contract tests** pass. Persistence remains the versioned
+> IndexedDB demo; no production backend, authentication or AI provider is wired
+> up. See [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md).
 
 ## Requirements
 
@@ -22,7 +25,7 @@ for observations, relationships and research.
 
 ```bash
 npm install        # or: npm ci
-npm run dev        # http://localhost:3000 → redirects to /playground
+npm run dev        # http://localhost:3000 → Intro (first visit) or /home
 ```
 
 ## Scripts
@@ -37,6 +40,7 @@ npm run dev        # http://localhost:3000 → redirects to /playground
 | `npm test`          | Vitest unit and contract suites                |
 | `npm run verify:fe03b` | Playwright browser acceptance against `npm start` on port 3100 |
 | `npm run verify:fe03c` | Theme, glass, motion, accessibility and performance browser checks + screenshots |
+| `npm run verify:fe03d` | Entry flow, Home, cinematic canvas, Arrange, reduced motion, mobile + screenshots |
 | `npm run db:*` | Local Supabase/PostgreSQL (BE-01): start/stop/reset/test/types/verify/concurrency |
 
 CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, tests and the
@@ -51,45 +55,62 @@ backend or provider. `npm run verify:fe03c` extends the browser run with theme
 persistence/no-flash checks, contrast ratios, reduced motion, keyboard focus,
 390px mobile layout, screenshots under `docs/screenshots/fe-03c/` and frame
 measurements on the seeded graph and a synthetic 120-node / 110-relationship
-workspace.
+workspace; its visual assertions are re-baselined to the FE-03D contract.
+`npm run verify:fe03d` covers the first-visit Intro and persisted entry flow
+(server 307, localStorage fallback, `/intro` replay), the Home dashboard
+(metrics, starting points, quick capture, sticky header, parallax, scroll
+reveal), all three palettes and screenshots under `docs/screenshots/fe-03d/`,
+Playground readability, hover-expanded labels, CN-01 label lift, the 380px
+inspector and 500px drawer, seeded pan/drag frame sampling, the Arrange
+confirmation grid persisting across reload, reduced motion, keyboard and 390px
+mobile flows.
 
 ## Structure
 
 ```text
 src/
+  proxy.ts                       # entry-route cookie check → pre-paint 307 /home
   app/
-    globals.css                  # design tokens + base layer + utilities
-    layout.tsx                   # Geist fonts, metadata, dark html class
-    page.tsx                     # redirects to /playground
+    globals.css                  # design tokens + base layer + utilities + motion
+    layout.tsx                   # Geist fonts, metadata, theme bootstrap
+    page.tsx                     # first visit → cinematic Intro; seen → 307 /home
+    intro/page.tsx               # explicit Intro replay (never auto-redirects)
     not-found.tsx
     (workstation)/               # authenticated shell route group
       layout.tsx                 # TooltipProvider → ShellProvider → AppShell
+      template.tsx               # 320ms route transition wrapper
+      home/page.tsx              # Home dashboard overview
       playground/page.tsx
       notes/page.tsx
       checklist/page.tsx
       profile/page.tsx
       settings/page.tsx
   components/
-    ui/                          # shadcn/ui primitives (monochrome)
+    ui/                          # shadcn/ui primitives incl. themed dialog
     layout/page-placeholder.tsx  # shared scaffold for unbuilt destinations
-  config/                        # site identity, navigation, graph views
+    motion/                      # ScrollReveal + bounded useParallax
+  config/                        # site identity, navigation (Home first), graph views
   domain/                        # canonical Zod contracts + projection
   application/                   # ports and application services
   adapters/mock/                 # IndexedDB demo database, fixtures, runtime
   components/content/            # shared rich-block and KaTeX renderers
   features/
     demo/                        # demo providers and controls
+    entry/                       # Intro screen, knowledge sphere, entry-state helpers
+    home/                        # Home dashboard + safe snapshot metrics
     knowledge/                   # FE-03B create/edit/archive UI, forms, queries
     shell/                       # sidebar, toolbar, inspector, shell provider
-    playground/                  # canvas, entities, adapter, queries, store
+    playground/                  # canvas, entities, adapter, queries, layout helpers
     theme/                       # theme registry, provider, accessible selector
   lib/utils.ts                   # cn()
   server/                        # server-only: config, DB types, row->DTO mappers
 scripts/verify-fe03b.mjs         # FE-03B Playwright browser acceptance
 scripts/verify-fe03c.mjs         # FE-03C theme/glass/motion/perf browser checks
+scripts/verify-fe03d.mjs         # FE-03D entry/Home/canvas/motion/mobile checks
 scripts/db/                      # local database runners (psql, types, verification)
 supabase/                        # local migrations, seed and pgTAP suites (BE-01)
-docs/screenshots/fe-03c/         # captured Playground, drawer and inspector themes
+docs/screenshots/fe-03c/         # FE-03C Playground, drawer and inspector themes
+docs/screenshots/fe-03d/         # Intro, Home, Playground, Arrange, mobile captures
 docs/                            # dossier, master plan, guides, log, ADRs
 AGENTS.md                        # repository instructions for coding agents
 ```
@@ -141,49 +162,61 @@ Executed compatibility spike: [`docs/BE-01-POSTGRES-COMPATIBILITY.md`](docs/BE-0
 ## Design system
 
 - **Three complete themes.** `<html data-theme="obsidian|pearl|sand">` selects
-  **Obsidian Glass** (default dark graphite), **Pearl Glass** (cool-neutral
-  light) or **Sand Glass** (warm sand/ivory, the owner-approved warm-neutral
-  exception). The selector lives in the sidebar (and the mobile navigation
-  sheet) and as preview cards in Settings; it persists in
-  `localStorage["symposium.theme.v1"]`. An inline script in `<head>` applies the
-  stored theme before first paint so there is no wrong-theme flash. Every
-  component references semantic tokens only; kind and state are still
+  **Obsidian** (default, pure-black `#000000` canvas, white text), **Pearl**
+  (pure-white `#FFFFFF` canvas, black text) or **Sand** (rich warm `#E5D3B8`
+  canvas, espresso text and ivory `#FFF9EF` surfaces — the owner-approved
+  warm-neutral exception). The selector lives on the Intro, in the sidebar (and
+  mobile navigation sheet), on Home as preview cards and in Settings; it
+  persists in `localStorage["symposium.theme.v1"]`. An inline script in `<head>`
+  applies the stored theme before first paint so there is no wrong-theme flash.
+  Every component references semantic tokens only; kind and state are still
   communicated with labels, icons, shape and borders, never hue alone.
 - **Liquid glass material.** Reusable utilities cover shell chrome
   (`glass-chrome` for sidebar/toolbar/inspector), floating panels
   (`glass-floating`/`glass-panel` for search, menus, tooltips and
-  notifications), drawers (`glass-drawer`), floating canvas controls and minimap
-  (`glass-float`), controls (`glass`, `glass-interactive`, `glass-primary`),
-  wells (`glass-inset`) and segmented tracks (`glass-track`, `glass-thumb`).
-  Blur is applied only to panel-level surfaces — never graph nodes or ordinary
-  buttons — and opaque fallbacks cover browsers without `backdrop-filter` and
-  `prefers-reduced-transparency`. See ADR 0006.
-- **Typography scale.** CSS tokens run from 13px captions through 15–16px
-  interface text, 16.5px graph node titles, 17px research prose, 22px section
-  headings and 32px page headings. Geist Sans is the interface face, Geist Mono
-  is used for labels/identifiers/numerics, and a `--font-serif` stack beginning
-  with Source Serif 4 is reserved for long-form research content. Standard
-  controls are 40–44px high with visible 2px focus rings.
-- **Tactile motion.** Spring-timed hover lift (`translateY(-1px) scale(1.012)`),
-  100ms press compression (`scale(0.972)`) and restrained return, sliding
-  segmented thumbs, 210ms popovers/tooltips, 300ms drawers and a 240ms one-shot
-  theme transition. Only transform/opacity animate; graph nodes are never
-  animated during drag or pan. `prefers-reduced-motion` removes transforms,
-  transitions and keyframes while keeping drawers functional.
-- **Graph entities without colour.** Observations are rectangular 288px solid
-  cards; Self-Observations are rounded dashed cards; Connections are solid
-  stepped edges at 2.25px; Self-Strings are dashed curved edges whose weight
-  1–4 maps to 2–3.75px strokes. Relationship labels show full titles at working
-  zoom and collapse to their mono identifier below 0.6 zoom. The dot grid,
-  selection, minimap and focus colours follow the active theme; the inspector
-  and floating controls use translucent glass with opaque fallbacks.
+  notifications), drawers (`glass-drawer`), dialogs (`glass-dialog`), floating
+  canvas controls and minimap (`glass-float`), controls (`glass`,
+  `glass-interactive`, `glass-primary`), wells (`glass-inset`) and segmented
+  tracks (`glass-track`, `glass-thumb`). Blur is applied only to panel-level
+  surfaces — never graph nodes or ordinary buttons — and opaque fallbacks cover
+  browsers without `backdrop-filter` and `prefers-reduced-transparency`. See
+  ADR 0006 (amended by ADR 0007).
+- **Typography scale.** CSS tokens run from 13px captions through 15–17px
+  interface text, 18px graph node titles, 18px research prose, 28px section
+  headings and 40px display headings. Geist Sans is the interface face, Geist
+  Mono is used for labels/identifiers/numerics, and a `--font-serif` stack
+  beginning with Source Serif 4 is reserved for long-form research content.
+  Standard controls are 44–56px high with visible 2px focus rings.
+- **Tactile motion.** Spring-timed hover lift (`translateY(-2px) scale(1.015)`),
+  90ms press compression (`scale(0.965)`) and restrained return, sliding
+  segmented thumbs, 220ms popovers/tooltips, 320ms drawers and route transitions
+  and a 320ms one-shot theme transition. The Intro adds staggered rise/mark
+  choreography and a procedural orbital knowledge sphere (paused offscreen or
+  when the tab is hidden); Home adds IntersectionObserver scroll reveals and
+  rAF-throttled parallax capped at 42px. Only transform/opacity animate; graph
+  nodes are never animated during drag or pan. `prefers-reduced-motion` removes
+  transforms, transitions and keyframes while keeping content visible and
+  drawers functional.
+- **Graph entities without colour.** Observations are rectangular 320×150 solid
+  cards with 18px titles; Self-Observations are rounded dashed cards; 11px
+  visible connection anchors sit on each side; Connections are solid stepped
+  edges at 2.5px; Self-Strings are dashed curved edges whose weight 1–4 maps to
+  2.25–3.75px strokes. Relationship labels show full titles at working zoom and
+  collapse to their mono identifier below 0.72 zoom, expanding on hover or
+  selection; horizontal labels lift into the row gap above the nodes. The dot
+  grid, selection, minimap and focus colours follow the active theme; the 380px
+  inspector and floating controls use translucent glass with opaque fallbacks.
+  An explicit **Arrange** action confirms a centred 5×3 grid for the seeded
+  graph and persists through the layout write queue.
 
 ## Routed surfaces
 
 | Route         | State in this milestone                            |
 | ------------- | -------------------------------------------------- |
-| `/`           | 307 redirect to `/playground`                      |
-| `/playground` | Interactive canvas, manual create/edit/archive, search, persisted layouts |
+| `/`           | First visit: cinematic Intro (Enter/Skip, themes). Seen: server 307 → `/home` |
+| `/intro`      | Explicit Intro replay; Enter returns to `/home`    |
+| `/home`       | Home overview: metrics, starting points, quick capture, themes, Replay intro |
+| `/playground` | Interactive canvas, Arrange layout, manual create/edit/archive, search, persisted layouts |
 | `/notes`      | Scaffold: empty state and planned scope            |
 | `/checklist`  | Scaffold                                           |
 | `/profile`    | Scaffold                                           |
@@ -194,7 +227,11 @@ Shell keyboard behaviour: `[` collapses the sidebar, `]` toggles the inspector,
 `Enter` to focus an entity in the Playground. Playground behaviour: `F` fits the
 graph to the screen, `Escape` clears the selection. React Flow nodes and edges
 are keyboard-focusable; `Enter` selects a focused entity. The inspector's
-position pad is a keyboard alternative to pointer dragging.
+position pad is a keyboard alternative to pointer dragging. Entry flow:
+completing the Intro writes a one-year first-party cookie plus a localStorage
+mirror; the cookie is checked at the request boundary (`src/proxy.ts`) for a
+real 307 to `/home`, while the localStorage fallback covers cookie-restricted
+browsers.
 
 ## Out of scope for this milestone
 

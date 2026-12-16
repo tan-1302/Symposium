@@ -24,10 +24,10 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
   return (
     <nav
       aria-label="Primary navigation"
-      className={cn("flex flex-col gap-1.5", collapsed ? "px-3" : "px-3")}
+      className={cn("flex flex-col gap-2", collapsed ? "px-3.5" : "px-3.5")}
     >
       {collapsed ? null : (
-        <p className="label-mono px-3.5 pt-1 pb-1 text-subtle-foreground">
+        <p className="label-mono px-4 pt-1 pb-1 text-subtle-foreground">
           Workspace
         </p>
       )}
@@ -43,10 +43,10 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
             data-glass=""
             aria-current={active ? "page" : undefined}
             className={cn(
-              "group relative flex h-11 items-center gap-3 rounded-full text-ui outline-none",
-              "transition-[background-color,color,transform] duration-150",
+              "group relative flex h-12 items-center gap-3.5 rounded-2xl text-ui outline-none",
+              "transition-[background-color,color,transform,box-shadow] duration-150",
               "focus-ring",
-              collapsed ? "w-11 justify-center px-0" : "px-4",
+              collapsed ? "w-12 justify-center px-0" : "px-4",
               active
                 ? "glass font-medium text-foreground"
                 : "text-muted-foreground glass-nav",
@@ -55,12 +55,12 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
             {active && !collapsed ? (
               <span
                 aria-hidden="true"
-                className="absolute inset-y-3 left-1.5 w-[3px] rounded-full bg-foreground/70"
+                className="absolute inset-y-3 left-1.5 w-[3px] rounded-full bg-foreground"
               />
             ) : null}
             <item.icon
-              className="size-5 shrink-0"
-              strokeWidth={1.6}
+              className="size-[22px] shrink-0"
+              strokeWidth={1.65}
               aria-hidden="true"
             />
             {collapsed ? (

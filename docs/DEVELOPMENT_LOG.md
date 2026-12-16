@@ -1,22 +1,223 @@
 # Symposium development log
 
-Status: Frontend Phase 03C complete on `frontend-dev` — premium liquid glass
-themes and interaction refinement. Three application-wide themes (Obsidian
-Glass default, Pearl Glass, Sand Glass), a reusable glass material and motion
-system, larger readable typography and controls, refined Playground
-nodes/edges/labels, a persisted accessible theme selector with pre-paint
-bootstrap, and measured browser performance. FE-03B behaviour and its 107-test
-regression suite are preserved (112 total tests). The previously accepted FE-03B
-limitations remain outstanding (inspector nudge bypasses the layout retry queue;
-intermittent Self-String style browser timing timeout). No production backend,
-authentication, AI provider or hosted database is implemented.
+Status: Frontend Phase 03D complete on `frontend-dev` — cinematic entry
+experience, Home surface and canvas polish. First visits open a skippable
+cinematic Intro; returning visitors receive a server-side 307 to Home. Home
+presents real workspace metrics, ranked starting points, quick capture and
+theme cards. Pure-black Obsidian, pure-white Pearl and richer Sand identities,
+larger editorial typography/controls, a CSS/SVG motion layer (intro
+choreography, orbital knowledge sphere, scroll reveal, bounded parallax, route
+transition) and a clearer Playground with 320px cards, hover-expanded labels,
+lifted horizontal labels and a confirmed Arrange layout action. FE-03B
+behaviour and its 22-check browser suite are preserved; the FE-03C suite is
+re-baselined to the approved visual contract; 143 unit/contract tests pass. The
+previously accepted FE-03B limitations remain outstanding (inspector nudge
+bypasses the layout retry queue; intermittent Self-String style browser timing
+timeout). No production backend, authentication, AI provider or hosted database
+is implemented.
 
 ## Current milestone
 
-FE-03C — **done and verified** on `frontend-dev`; not pushed or merged. ADR 0006
-owns the themed design system; ADR 0004 still owns the sequence. Next approved
-slice: FE-04 (Observation and Self-Observation workspaces) — not started. The
-FE-03A PostgreSQL spike still needs execution before FE-12 acceptance.
+FE-03D — **done and verified** on `frontend-dev`; not pushed or merged. ADR 0007
+owns the cinematic experience layer and supersedes ADR 0006's palette/size
+values; ADR 0004 still owns the sequence. Next approved slice: FE-04
+(Observation and Self-Observation workspaces) — not started. The FE-03A
+PostgreSQL spike still needs execution before FE-12 acceptance.
+
+---
+
+## 2026-12-16 — FE-03D: cinematic UI, entry flow, Home and canvas polish
+
+- **Task:** FE-03D (cinematic experience). **Branch:** `frontend-dev` from
+  `04af149`. Not pushed, merged or deployed. Implementation was interrupted by
+  a TokenRouter capacity error and resumed without restarting or discarding any
+  uncommitted work.
+- **Scope:** presentation, entry routing, motion and graph readability only.
+  No database, port, contract, idempotency, concurrency or Stage 2 change. No
+  new dependency or lockfile change. BE-01/backend untouched.
+
+### Implemented
+
+- **Cinematic entry flow.** `/` renders a new `IntroScreen` (large SYMPOSIUM
+  wordmark, "Learning Across Dimensions", Enter/Skip actions, three-theme
+  selector, procedural `KnowledgeSphere`) on first visit. Entering is immediate
+  (measured 53–110ms) and marks `symposium_intro_seen=1` (one-year cookie) plus
+  `symposium.intro.seen` in localStorage. Returning visits are redirected to
+  `/home` with a real **HTTP 307** from new `src/proxy.ts`; `/` also keeps its
+  server cookie check and a client localStorage fallback for cookie-restricted
+  browsers. `/intro` replays the intro without auto-redirecting.
+- **Home surface.** New `/home` route (`HomeScreen`) is the first primary nav
+  destination and brand-link target. It derives all figures from the same safe
+  graph snapshot (10 observations, 4 self-observations, 8 connections,
+  5 self-strings), lists six starting points ranked by link count, previews the
+  graph as SVG, reuses the existing creation drawer for quick capture, offers
+  theme cards, a Replay intro link and a sticky glass header that appears on
+  scroll. The inspector renders only on `/playground`; creation is enabled on
+  Home and Playground. Selecting a starting point opens the Playground with the
+  entity selected and focused (fixed by seeding React Flow from the selection
+  store at mount).
+- **Cinematic identities.** Obsidian is now true `#000000` canvas with `#FFFFFF`
+  text; Pearl is pure `#FFFFFF` canvas with `#000000` text; Sand is richer
+  `#E5D3B8` with espresso `#302015` text and `#FFF9EF` ivory surfaces. Sand's
+  `--edge-muted` was darkened to `#93764c` so secondary edges keep ≥2.5:1.
+- **Scale and canvas.** Controls 44–56px, headings to 40px, node cards 320×150
+  with 18px titles, 11px visible connection anchors on each side, Connections
+  2.5px solid, Self-Strings 2.25–3.75px dashed, inspector 380px, creation drawer
+  500px. Relationship labels collapse to mono identifiers below 0.72 zoom,
+  expand on hover/selection, use 14px titles (≤~200px) and horizontal
+  connections lift labels into the row gap above the nodes.
+- **Motion layer (CSS/SVG only).** `intro-rise`/`intro-mark` choreography with
+  staggered delays; `KnowledgeSphere` orbital SVG that pauses offscreen/hidden;
+  `ScrollReveal` via IntersectionObserver; rAF-throttled `useParallax` bounded
+  to 42px and paused offscreen; 320ms `.page-transition` route entrance from a
+  new workstation `template.tsx`; glass hover `scale(1.015)` and press
+  `scale(0.965)`. `prefers-reduced-motion: reduce` disables all of it while
+  content stays visible and drawers remain usable.
+- **Arrange layout.** Explicit "Arrange graph layout" button with a confirmation
+  dialog (new themed `Dialog` primitive). Cancel/Escape preserves positions;
+  confirming writes a centred deterministic grid (480×320 pitch, 5×3 for the
+  seeded graph), persists through the existing layout write queue and fits view.
+- **Test suites.** New FE-03D browser suite `scripts/verify-fe03d.mjs`
+  (`npm run verify:fe03d`). `scripts/verify-fe03c.mjs` re-baselined to the
+  FE-03D visual contract; `scripts/verify-fe03b.mjs` unchanged and passing.
+
+### Files changed
+
+```text
+NEW src/proxy.ts                                   entry-route 307 via cookie
+NEW src/app/intro/page.tsx                         explicit intro replay route
+NEW src/app/(workstation)/home/page.tsx            Home route
+NEW src/app/(workstation)/template.tsx             route transition wrapper
+NEW src/features/entry/entry-state.ts + test       cookie/localStorage helper
+NEW src/features/entry/components/intro-screen.tsx
+NEW src/features/entry/components/knowledge-sphere.tsx
+NEW src/features/home/home-metrics.ts + test       safe snapshot metrics
+NEW src/features/home/components/home-screen.tsx
+NEW src/components/motion/scroll-reveal.tsx
+NEW src/components/motion/use-parallax.ts
+NEW src/components/ui/dialog.tsx                   themed Radix dialog
+NEW src/features/playground/layout/auto-layout.ts + test
+NEW src/features/playground/layout/relationship-label-placement.ts + test
+NEW scripts/verify-fe03d.mjs                       FE-03D browser acceptance
+NEW docs/screenshots/fe-03d/*.png                  17 captures (see below)
+NEW docs/adr/0007-cinematic-experience-layer.md
+MOD src/app/{page,layout,globals.css}              intro route, tokens, motion/CSS
+MOD src/features/playground/components/*           canvas, labels, edges, nodes
+MOD src/features/playground/adapters/flow-adapter.ts  320x150 node size
+MOD src/features/shell/components/*                Home nav, toolbar scoping, sizes
+MOD src/config/{navigation,site}.ts                Home nav, FE-03D label
+MOD src/features/theme/*                           short theme names, palettes test
+MOD src/features/knowledge/components/knowledge-editor-sheet.tsx
+MOD src/components/{layout,ui}/*                   cinematic scale primitives
+MOD src/adapters/mock/fixtures/demo-ids.ts         roomier seeded positions
+MOD src/domain/graph-projection.ts                 fallback grid 460x300
+MOD scripts/verify-fe03c.mjs                       re-baselined visual assertions
+MOD package.json                                   verify:fe03d script
+MOD README.md, docs/DEVELOPMENT_LOG.md, docs/adr/0006-*.md
+```
+
+### Decisions / ADR references
+
+- **ADR 0007 — cinematic experience layer.** Records the entry-cookie/307
+  contract, Home surface, cross-route selection seeding, pure-black/white/Sand
+  palettes, scale and label rules, motion layer, Arrange dialog and verification
+  strategy. ADR 0006 carries an amendment pointer; its token architecture, glass
+  material and accessibility rules remain authoritative.
+- **Server redirect at the request boundary.** The page-level `redirect()` under
+  Cache Components streamed a 200 RSC redirect; `src/proxy.ts` was added so
+  returning visitors receive a true pre-paint 307. The page check stays as
+  defence in depth.
+- **Cross-route selection.** Playground seeds initial flow nodes/edges from the
+  selection store so a Home/search selection is not cleared by React Flow's
+  first `onSelectionChange`. The store still clears when leaving Playground.
+- **Sand contrast adjustment.** `--edge-muted` changed `#a58a64` → `#93764c`
+  to keep the established ≥2.5:1 secondary-edge gate (2.23 → 2.91).
+- **FE-03C verification re-baselined, not deleted.** Visual constants changed by
+  an approved milestone are updated in place; all behavioural gates remain.
+- **No new motion dependency.** CSS keyframes, IntersectionObserver and rAF cover
+  every effect; SVG/CSS sphere only, no canvas loop.
+
+### Actual verification (Windows, Node 26.15.0, installed Chrome headless)
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Lint | `npm run lint` | exit **0** |
+| Types | `npm run typecheck` | exit **0** |
+| Unit/contract | `npm test` | exit **0** — **27 files / 143 tests** |
+| Build | `npm run build` | exit **0** — 10 routes + Proxy middleware |
+| FE-03B browser regression | `npm run verify:fe03b` | exit **0** — **22 checks** |
+| FE-03C re-baselined browser suite | `npm run verify:fe03c` | exit **0** — **14 checks** |
+| FE-03D browser acceptance | `npm run verify:fe03d` | exit **0** — **24 checks** |
+
+`verify:fe03d` checks (all passed, zero console errors): SSR Intro with default
+Obsidian bootstrap; first-visit choreography, orbital sphere and no seen cookie;
+intro theme switching; immediate Enter (53–110ms) persisting cookie/localStorage;
+real 307 `/home` for returning visits; localStorage fallback when cookies are
+cleared; `/intro` replay without auto-redirect; Home nav order and active state;
+Home-only surface without inspector; real metrics (10/4/8/5) and ranked starting
+points; quick capture drawer; transparent→glass sticky header; bounded parallax
+(3.5px → 31.1px, max 42); scroll reveal; three theme palettes, persistence and
+contrast; featured entity opens Playground with inspector selection; 320px
+cards/18px titles/112 anchors/2.5px edges at 0.386 fit zoom; compact labels at
+overview with hover reveal; CN-01 lifted above its row; working-zoom expansion;
+theme captures; 380px inspector and 500px drawer; seeded pan 144.1 FPS and drag
+144 FPS; Arrange cancel/confirm 5×3 grid persisting across reload; reduced
+motion (static intro/home, working drawers); keyboard focus rings, Enter/Space
+themes, search selection; 390px Intro/Home/nav sheet/theme/quick capture without
+overflow.
+
+Measured contrast (theme tokens): Obsidian foreground/canvas 21.00,
+muted/surface 10.30, edge/canvas 10.59, edge-muted 4.89, node border 3.34;
+Pearl 21.00 / 7.95 / 5.33 / 2.81 / 3.45; Sand 10.68 / 7.92 / 4.01 / 2.91 / 3.19.
+
+Measured interaction frame cadence (Playwright rAF sampling, 1440×900, production
+build, headless Chrome, final run): FE-03D seeded 14-node pan 138.3 FPS, drag
+140.4 FPS; FE-03C re-baseline run seeded pan 138.4 / drag 144 / zoom 144 FPS and
+synthetic 120-node/110-relationship pan 73.4 FPS, drag 44.5 FPS (above the
+30 FPS gate; lower than FE-03C's original ~123 FPS because cards are now
+320×150).
+
+Screenshots committed under `docs/screenshots/fe-03d/` (17): Intro in
+Obsidian/Pearl/Sand; Home in Obsidian/Pearl/Sand plus the Appearance section;
+Playground in Obsidian/Pearl/Sand plus a working-zoom label view; Arrange dialog;
+inspector; creation drawer; mobile Sand Intro and Home; mobile nav sheet. The
+historical `docs/screenshots/fe-03c/` captures are preserved unchanged (re-running
+`verify:fe03c` now refreshes them under the FE-03D visual contract).
+
+### Limitations and preserved FE-03B defects
+
+- **FE-03B layout retry defect still outstanding:** the inspector nudge pad still
+  calls `patchLayout` directly rather than the shared `LayoutWriteQueue`; a
+  transient nudge failure surfaces a typed error/refetch instead of "Retry save".
+  Accepted as low severity at `f10e14e`; unchanged in FE-03D.
+- **FE-03B browser timing limitation still outstanding:** `verify:fe03b`'s
+  Self-String style assertion remains viewport/remount dependent and can time out
+  on a slow machine (rerun passes). All three suites passed on this run.
+- Relationship labels are HTML overlays; at very high zoom over tightly spaced
+  nodes non-horizontal labels can still sit near node edges. Horizontal labels
+  are lifted into the row gap; all labels collapse below 0.72 zoom and expand on
+  hover/selection.
+- React Flow virtualization (`onlyRenderVisibleElements`) unmounts offscreen
+  nodes/edges at working zoom, so the 13-label count only applies at fit view;
+  working-zoom checks assert all rendered labels expand.
+- Client-side navigation keeps the previous route mounted but hidden in the DOM
+  (observed with the Intro→Home push), so targeted selectors scope to the active
+  surface.
+- Larger 320px cards/labels lowered synthetic 120-node frame rate (73.4 pan /
+  44.5 drag FPS in the final run) versus FE-03C; still above the 30 FPS gate, and
+  the 14-node demo graph stayed at ~138–144 FPS. Headless cadence is not a
+  substitute for profiling on target hardware.
+- `--font-serif` still names Source Serif 4 without a webfont package (system
+  serif fallback until long-form research content arrives).
+- No theme sync across devices (localStorage only); appearance remains a local
+  preference until FE-10 settings persistence.
+- Light-theme glass relies on `backdrop-filter`; opaque fallbacks preserve
+  readability (verified by CSS review, not an old-browser run).
+
+### Next task
+
+FE-04 — Observation and Self-Observation workspaces and the content system. Do
+not start automatically.
 
 ---
 

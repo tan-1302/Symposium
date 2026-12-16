@@ -9,10 +9,10 @@ import {
 } from "@/features/theme/theme";
 
 describe("theme registry", () => {
-  it("defines Obsidian Glass as the default dark theme", () => {
+  it("defines Obsidian as the default pure-black dark theme", () => {
     expect(DEFAULT_THEME).toBe("obsidian");
     expect(themeMeta("obsidian").scheme).toBe("dark");
-    expect(themeMeta("obsidian").label).toBe("Obsidian Glass");
+    expect(themeMeta("obsidian").label).toBe("Obsidian");
   });
 
   it("defines three selectable themes with unique values", () => {
@@ -21,6 +21,8 @@ describe("theme registry", () => {
     expect(new Set(values).size).toBe(3);
     expect(themeMeta("pearl").scheme).toBe("light");
     expect(themeMeta("sand").scheme).toBe("light");
+    expect(themeMeta("pearl").label).toBe("Pearl");
+    expect(themeMeta("sand").label).toBe("Sand");
   });
 
   it("parses persisted values defensively", () => {

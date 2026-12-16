@@ -81,7 +81,7 @@ export function KnowledgeEditorSheet() {
     >
       <SheetContent
         side="right"
-        className="w-[440px] max-w-[94vw] gap-0 p-0"
+        className="w-[500px] max-w-[96vw] gap-0 p-0"
         aria-describedby="knowledge-editor-description"
       >
         <SheetTitle className="sr-only">{title}</SheetTitle>
@@ -89,9 +89,9 @@ export function KnowledgeEditorSheet() {
           {description}
         </SheetDescription>
 
-        <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-hairline pr-14 pl-5">
+        <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-hairline pr-16 pl-5">
           <div className="min-w-0">
-            <p className="truncate text-ui-lg font-medium tracking-[-0.01em] text-foreground">
+            <p className="truncate text-title-lg font-semibold tracking-[-0.02em] text-foreground">
               {title}
             </p>
             <p className="label-mono truncate text-subtle-foreground">

@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 
-const ZOOM_STEP_OPTIONS = { duration: 180 } as const;
-const FIT_OPTIONS = { padding: 0.22, duration: 280, maxZoom: 1.05 } as const;
+const ZOOM_STEP_OPTIONS = { duration: 200 } as const;
+const FIT_OPTIONS = { padding: 0.16, duration: 300, maxZoom: 1 } as const;
 
 /**
  * Zoom controls and fit-to-screen. Must be mounted inside <ReactFlowProvider>.
@@ -27,7 +27,7 @@ export function GraphControls({ className }: { className?: string }) {
       role="group"
       aria-label="Canvas controls"
       className={cn(
-        "glass-float pointer-events-auto flex items-center gap-0.5 rounded-full p-1",
+        "glass-float pointer-events-auto flex items-center gap-0.5 rounded-full p-1.5",
         className,
       )}
     >
@@ -43,7 +43,7 @@ export function GraphControls({ className }: { className?: string }) {
 
       <output
         aria-label="Current zoom"
-        className="numeric w-12 text-center text-ui-sm text-muted-foreground"
+        className="numeric w-14 text-center text-ui-sm text-muted-foreground"
       >
         {percentage}%
       </output>

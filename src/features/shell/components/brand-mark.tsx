@@ -10,11 +10,11 @@ export function BrandMark({ className }: { className?: string }) {
       aria-hidden="true"
       data-glass=""
       className={cn(
-        "glass flex size-9 items-center justify-center rounded-xl text-foreground",
+        "glass flex size-10 items-center justify-center rounded-2xl text-foreground",
         className,
       )}
     >
-      <svg viewBox="0 0 16 16" className="size-[18px]" fill="none">
+      <svg viewBox="0 0 16 16" className="size-5" fill="none">
         <rect
           x="1.75"
           y="1.75"

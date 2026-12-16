@@ -170,8 +170,8 @@ export function ThemeSwitcher({
             title={option.description}
             onClick={() => setTheme(option.value)}
             className={cn(
-              "flex h-10 min-w-0 flex-1 items-center justify-center rounded-xl px-2",
-              "text-[13px] font-medium tracking-[-0.01em] outline-none",
+              "flex h-11 min-w-0 flex-1 items-center justify-center rounded-xl px-2",
+              "text-ui-sm font-medium tracking-[-0.01em] outline-none",
               "transition-[background-color,box-shadow,transform,color] duration-150",
               "focus-ring active:scale-[0.97]",
               active

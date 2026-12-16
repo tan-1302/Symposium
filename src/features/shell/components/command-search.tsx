@@ -121,11 +121,11 @@ export function CommandSearch() {
   }
 
   return (
-    <div ref={containerRef} className="relative w-full max-w-[440px]">
+    <div ref={containerRef} className="relative w-full max-w-[480px]">
       <Search
         aria-hidden="true"
         strokeWidth={1.75}
-        className="pointer-events-none absolute top-1/2 left-3.5 z-10 size-5 -translate-y-1/2 text-subtle-foreground"
+        className="pointer-events-none absolute top-1/2 left-4 z-10 size-5 -translate-y-1/2 text-subtle-foreground"
       />
       <Input
         ref={inputRef}
@@ -149,19 +149,19 @@ export function CommandSearch() {
         }
         autoComplete="off"
         spellCheck={false}
-        className="pr-16 pl-11 [&::-webkit-search-cancel-button]:hidden"
+        className="h-12 pr-16 pl-12 [&::-webkit-search-cancel-button]:hidden"
       />
       {value ? null : (
         <Kbd
           aria-hidden="true"
-          className="absolute top-1/2 right-2.5 -translate-y-1/2"
+          className="absolute top-1/2 right-3 -translate-y-1/2"
         >
           ⌘K
         </Kbd>
       )}
 
       {showPanel ? (
-        <div className="glass-floating motion-pop-enter absolute top-12 left-0 z-50 w-[420px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl">
+        <div className="glass-floating motion-pop-enter absolute top-14 left-0 z-50 w-[460px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-3xl">
           <div
             id="workspace-search-results"
             role="listbox"

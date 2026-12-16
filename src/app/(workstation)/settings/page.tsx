@@ -27,7 +27,7 @@ export default function SettingsPage() {
           <h1 className="mt-3 text-display leading-tight font-semibold tracking-[-0.025em] text-foreground">
             Workspace configuration
           </h1>
-          <p className="mt-3 max-w-2xl font-serif text-[17px] leading-relaxed text-muted-foreground">
+          <p className="mt-3 max-w-2xl font-serif text-[18px] leading-relaxed text-muted-foreground">
             Every preference that governs the workstation, grouped by intent
             rather than by screen.
           </p>

@@ -55,7 +55,7 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
 
   return (
     <div className="flex h-full w-full flex-col">
-      <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-hairline pr-3 pl-4">
+      <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-hairline pr-3 pl-5">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="label-mono text-subtle-foreground">Inspector</span>
           <Badge tone="outline">{selectionLabel ?? "Empty"}</Badge>
@@ -72,7 +72,7 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
         ) : null}
       </div>
 
-      <div className="scrollbar-subtle flex-1 overflow-y-auto px-4 py-4">
+      <div className="scrollbar-subtle flex-1 overflow-y-auto px-5 py-5">
         {details ? (
           <>
             <GraphEntityInspector details={details} />
@@ -83,16 +83,16 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
           </>
         ) : (
           <>
-            <div className="glass-inset flex flex-col items-center rounded-2xl px-5 py-9 text-center">
+            <div className="glass-inset flex flex-col items-center rounded-2xl px-5 py-10 text-center">
               <SquareDashed
                 className="size-6 text-subtle-foreground"
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
-              <p className="mt-3.5 text-ui-lg font-medium text-foreground">
+              <p className="mt-4 text-title font-medium text-foreground">
                 No selection
               </p>
-              <p className="mt-1.5 max-w-60 text-ui-sm leading-relaxed text-muted-foreground">
+              <p className="mt-2 max-w-64 text-ui-sm leading-relaxed text-muted-foreground">
                 Select an observation or relationship on the canvas to inspect
                 its metadata.
               </p>
@@ -158,8 +158,8 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
         </section>
       </div>
 
-      <div className="shrink-0 border-t border-hairline px-4 py-2.5">
-        <p className="flex items-center gap-2 text-caption text-subtle-foreground">
+      <div className="shrink-0 border-t border-hairline px-5 py-3">
+        <p className="flex items-center gap-2 text-ui-sm text-subtle-foreground">
           <Kbd>]</Kbd>
           <span>toggles this panel</span>
         </p>

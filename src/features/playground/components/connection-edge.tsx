@@ -11,6 +11,7 @@ import {
 
 import type { RelationshipFlowEdge } from "@/features/playground/adapters/flow-adapter";
 import { RelationshipLabel } from "@/features/playground/components/relationship-label";
+import { relationshipLabelOffsetY } from "@/features/playground/layout/relationship-label-placement";
 
 /**
  * Analytical relationship: a solid, stepped edge with an independent
@@ -45,15 +46,17 @@ function ConnectionEdgeComponent({
 
   if (!data) return null;
 
+  const offsetY = relationshipLabelOffsetY(sourcePosition, targetPosition);
+
   return (
     <>
       <BaseEdge
         id={id}
         path={path}
-        interactionWidth={32}
+        interactionWidth={36}
         style={{
           stroke: selected ? "var(--edge-selected)" : "var(--edge-stroke)",
-          strokeWidth: selected ? 3 : 2.25,
+          strokeWidth: selected ? 3.5 : 2.5,
           strokeLinecap: "round",
           transition: "stroke 160ms ease, stroke-width 160ms ease",
         }}
@@ -66,6 +69,7 @@ function ConnectionEdgeComponent({
           selected={Boolean(selected)}
           labelX={labelX}
           labelY={labelY}
+          offsetY={offsetY}
           onSelect={selectEdge}
         />
       </EdgeLabelRenderer>

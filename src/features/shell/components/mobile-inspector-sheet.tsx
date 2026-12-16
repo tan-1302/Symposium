@@ -20,7 +20,7 @@ export function MobileInspectorSheet() {
     <Sheet open={mobileInspectorOpen} onOpenChange={setMobileInspectorOpen}>
       <SheetContent
         side="right"
-        className="w-[360px] max-w-[90vw] gap-0 p-0 xl:hidden"
+        className="w-[380px] max-w-[92vw] gap-0 p-0 xl:hidden"
       >
         <SheetTitle className="sr-only">Inspector</SheetTitle>
         <SheetDescription className="sr-only">

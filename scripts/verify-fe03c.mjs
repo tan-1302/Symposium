@@ -45,10 +45,7 @@ async function gotoPlayground(page) {
 }
 
 async function setThemeViaUi(page, label) {
-  await page
-    .getByRole("button", { name: `${label} Glass theme` })
-    .first()
-    .click();
+  await page.getByRole("button", { name: `${label} theme` }).first().click();
   await page.waitForFunction(
     (expected) => document.documentElement.dataset.theme === expected,
     label.toLowerCase(),
@@ -56,21 +53,23 @@ async function setThemeViaUi(page, label) {
   );
 }
 
+// FE-03D re-baselined visual contract: pure-black Obsidian, pure-white Pearl
+// and a richer warm Sand palette (ADR 0007 supersedes ADR 0006 palette values).
 const THEME_CASES = [
   {
     value: "obsidian",
     label: "Obsidian",
-    background: "rgb(16, 16, 18)",
+    background: "rgb(0, 0, 0)",
   },
   {
     value: "pearl",
     label: "Pearl",
-    background: "rgb(244, 245, 247)",
+    background: "rgb(255, 255, 255)",
   },
   {
     value: "sand",
     label: "Sand",
-    background: "rgb(238, 229, 214)",
+    background: "rgb(229, 211, 184)",
   },
 ];
 
@@ -183,7 +182,7 @@ try {
     background: getComputedStyle(document.body).backgroundColor,
   }));
   assert.equal(earlyTheme.theme, "pearl");
-  assert.equal(earlyTheme.background, "rgb(244, 245, 247)");
+  assert.equal(earlyTheme.background, "rgb(255, 255, 255)");
   log("Persisted theme is applied before hydration with no wrong-theme frame");
 
   await page.evaluate(() =>
@@ -193,7 +192,7 @@ try {
   const initialBackground = await page.evaluate(
     () => getComputedStyle(document.body).backgroundColor,
   );
-  assert.equal(initialBackground, "rgb(16, 16, 18)");
+  assert.equal(initialBackground, "rgb(0, 0, 0)");
 
   // 2. Graph readability in the default theme.
   const zoom = await page.evaluate(() => {
@@ -202,8 +201,15 @@ try {
     const match = /scale\(([\d.]+)\)/.exec(transform);
     return Number(match?.[1] ?? 0);
   });
-  assert.ok(zoom >= 0.4, `initial fit zoom too small: ${zoom}`);
+  assert.ok(zoom >= 0.3, `initial fit zoom too small: ${zoom}`);
   console.log(`INFO initial fit zoom ${zoom}`);
+
+  const overviewLabels = await page.evaluate(() => ({
+    compact: document.querySelectorAll('[data-compact="true"]').length,
+    full: document.querySelectorAll('[data-compact="false"]').length,
+  }));
+  assert.ok(overviewLabels.compact > 0, "overview labels should collapse");
+  log(`Overview fit zoom ${zoom.toFixed(3)} collapses relationship labels to identifiers`);
 
   const nodeMetrics = await page.evaluate(() => {
     const nodes = [...document.querySelectorAll('[data-slot="graph-entity-node"]')];
@@ -224,21 +230,28 @@ try {
       selfWidth: self?.offsetWidth ?? 0,
     };
   });
-  assert.equal(nodeMetrics.width, 288);
-  assert.equal(nodeMetrics.selfWidth, 288);
-  assert.ok(nodeMetrics.titleSize >= 16, `node title ${nodeMetrics.titleSize}px`);
+  assert.equal(nodeMetrics.width, 320);
+  assert.equal(nodeMetrics.selfWidth, 320);
+  assert.ok(nodeMetrics.titleSize >= 18, `node title ${nodeMetrics.titleSize}px`);
   assert.equal(nodeMetrics.observationBorder, "solid");
   assert.equal(nodeMetrics.selfBorder, "dashed");
   assert.ok(parseFloat(nodeMetrics.observationBorderWidth) >= 1);
   assert.ok(
     parseFloat(nodeMetrics.selfRadius) > parseFloat(nodeMetrics.observationRadius),
   );
-  log("Nodes are 288px cards with 16.5px titles, solid observations and dashed rounded self-observations");
+  log("Nodes are 320px cards with 18px titles, solid observations and dashed rounded self-observations");
 
-  // Zoom to working zoom before checking full relationship labels.
+  // Zoom to working zoom before checking full relationship labels. FE-03D
+  // reveals full labels from 0.72 zoom, so step in until labels expand.
   const zoomInButton = page.getByRole("button", { name: "Zoom in" });
-  await zoomInButton.click();
-  await page.waitForTimeout(350);
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const full = await page.evaluate(
+      () => document.querySelectorAll('[data-compact="false"]').length,
+    );
+    if (full > 0) break;
+    await zoomInButton.click();
+    await page.waitForTimeout(360);
+  }
 
   const edgeMetrics = await page.evaluate(() => {
     const connection = document.querySelector(
@@ -275,7 +288,7 @@ try {
       edgeMetrics.labelText.includes("Self-string"),
     "relationship labels should show full detail at working zoom",
   );
-  log("Connections render 2.25px + Self-Strings >=2px dashed with readable full Title labels at working zoom");
+  log("Connections render 2.5px + Self-Strings >=2.25px dashed with readable full Title labels at working zoom");
   await page.getByRole("button", { name: "Fit graph to screen" }).click();
   await page.waitForTimeout(450);
 
@@ -309,12 +322,11 @@ try {
         };
       })(),
     }));
-    const expectedLabel = theme.value === "obsidian" ? "Obsidian Glass" : `${theme.label} Glass`;
     assert.equal(state.theme, theme.value);
     assert.equal(state.stored, theme.value);
     assert.equal(state.background, theme.background);
     assert.equal(state.colorScheme, theme.value === "obsidian" ? "dark" : "light");
-    assert.deepEqual(state.pressed, [`${expectedLabel} theme`]);
+    assert.deepEqual(state.pressed, [`${theme.label} theme`]);
     console.log(`INFO ${theme.value} sidebar glass ${JSON.stringify(state.glass)}`);
     assert.ok(state.glass.backdrop.includes("blur"), "sidebar glass blur missing");
 
@@ -350,7 +362,7 @@ try {
     });
     assert.ok(drawerStyle.backdrop.includes("blur"), "drawer glass blur missing");
     assert.ok(drawerStyle.animation.includes("symposium-sheet-in-right"));
-    assert.equal(drawerStyle.duration, "0.3s");
+    assert.equal(drawerStyle.duration, "0.32s");
     assert.ok(drawerStyle.width >= 430);
     await page.screenshot({
       path: path.join(shotDir, `${theme.value}-create-drawer.png`),
@@ -378,7 +390,7 @@ try {
         backdrop: filters.join(" | "),
       };
     });
-    assert.equal(inspectorStyle.width, 360);
+    assert.equal(inspectorStyle.width, 380);
     assert.ok(inspectorStyle.backdrop.includes("blur"));
     await page.waitForTimeout(250);
     await page.screenshot({
@@ -400,7 +412,7 @@ try {
     background: getComputedStyle(document.body).backgroundColor,
   }));
   assert.equal(sandAfterReload.theme, "sand");
-  assert.equal(sandAfterReload.background, "rgb(238, 229, 214)");
+  assert.equal(sandAfterReload.background, "rgb(229, 211, 184)");
 
   await page.goto(`${baseUrl}/settings`, { waitUntil: "networkidle" });
   const cardsSection = page.locator(
@@ -410,7 +422,7 @@ try {
     .getByRole("group", { name: "Appearance theme" })
     .getByRole("button");
   assert.equal(await settingsCards.count(), 3);
-  await cardsSection.getByRole("button", { name: /Pearl Glass/ }).click();
+  await cardsSection.getByRole("button", { name: /^Pearl/ }).click();
   await page.waitForFunction(
     () => document.documentElement.dataset.theme === "pearl",
     undefined,
@@ -423,7 +435,7 @@ try {
   await page.screenshot({
     path: path.join(shotDir, "pearl-settings.png"),
   });
-  await cardsSection.getByRole("button", { name: /Obsidian Glass/ }).click();
+  await cardsSection.getByRole("button", { name: /^Obsidian/ }).click();
   await page.waitForFunction(
     () => document.documentElement.dataset.theme === "obsidian",
     undefined,
@@ -448,13 +460,13 @@ try {
     return { transform: style.transform, duration: style.transitionDuration };
   });
   assert.notEqual(hoverStyle.transform, "none");
-  assert.ok(hoverStyle.transform.includes("1.012"), hoverStyle.transform);
+  assert.ok(hoverStyle.transform.includes("1.015"), hoverStyle.transform);
   await page.mouse.down();
   await page.waitForTimeout(140);
   const pressStyle = await createButton.evaluate(
     (element) => getComputedStyle(element).transform,
   );
-  assert.ok(pressStyle.includes("0.972"), pressStyle);
+  assert.ok(pressStyle.includes("0.965"), pressStyle);
   await page.mouse.up();
   // Mouse down+up is a click: close the creation drawer the press opened.
   const openedDrawer = page.getByRole("dialog");
@@ -530,7 +542,7 @@ try {
   assert.equal(focusStyle.outlineWidth, "2px");
   assert.equal(focusStyle.outlineStyle, "solid");
 
-  const pearlButton = page.getByRole("button", { name: "Pearl Glass theme" }).first();
+  const pearlButton = page.getByRole("button", { name: "Pearl theme" }).first();
   await pearlButton.focus();
   await page.keyboard.press("Enter");
   await page.waitForFunction(
@@ -539,7 +551,7 @@ try {
     { timeout: 5_000 },
   );
   const obsidianButton = page
-    .getByRole("button", { name: "Obsidian Glass theme" })
+    .getByRole("button", { name: "Obsidian theme" })
     .first();
   await obsidianButton.focus();
   await page.keyboard.press("Space");
@@ -580,7 +592,7 @@ try {
   await mobilePage.getByRole("button", { name: "Open navigation" }).click();
   const navSheet = mobilePage.getByRole("dialog");
   await navSheet.waitFor();
-  await navSheet.getByRole("button", { name: "Sand Glass theme" }).click();
+  await navSheet.getByRole("button", { name: "Sand theme" }).click();
   await mobilePage.waitForFunction(
     () => document.documentElement.dataset.theme === "sand",
     undefined,

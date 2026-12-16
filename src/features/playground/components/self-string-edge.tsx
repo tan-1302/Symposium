@@ -11,6 +11,7 @@ import {
 
 import type { RelationshipFlowEdge } from "@/features/playground/adapters/flow-adapter";
 import { RelationshipLabel } from "@/features/playground/components/relationship-label";
+import { relationshipLabelOffsetY } from "@/features/playground/layout/relationship-label-placement";
 
 /**
  * Personal relationship: a curved, dashed edge with its own identifier and
@@ -62,20 +63,21 @@ function SelfStringEdgeComponent({
   const weight = Math.min(4, Math.max(1, Math.round(linkStyle.weight)));
   // User-selected weight 1–4 maps to clearly visible 2–3.75 px strokes at
   // normal zoom while preserving relative emphasis (weight 3 remains 3 px).
-  const visualWidths = [2, 2.5, 3, 3.75] as const;
+  const visualWidths = [2.25, 2.75, 3, 3.75] as const;
   const baseWeight = visualWidths[weight - 1];
+  const offsetY = relationshipLabelOffsetY(sourcePosition, targetPosition);
 
   return (
     <>
       <BaseEdge
         id={id}
         path={path}
-        interactionWidth={32}
+        interactionWidth={36}
         style={{
           stroke: selected ? "var(--edge-selected)" : toneStroke,
-          strokeWidth: selected ? Math.max(3, baseWeight) : baseWeight,
+          strokeWidth: selected ? Math.max(3.5, baseWeight) : baseWeight,
           strokeLinecap: "round",
-          strokeDasharray: linkStyle.dash === "dashed" ? "7 5" : undefined,
+          strokeDasharray: linkStyle.dash === "dashed" ? "8 6" : undefined,
           transition:
             "stroke 160ms ease, stroke-width 160ms ease, stroke-dasharray 160ms ease",
         }}
@@ -88,6 +90,7 @@ function SelfStringEdgeComponent({
           selected={Boolean(selected)}
           labelX={labelX}
           labelY={labelY}
+          offsetY={offsetY}
           onSelect={selectEdge}
         />
       </EdgeLabelRenderer>

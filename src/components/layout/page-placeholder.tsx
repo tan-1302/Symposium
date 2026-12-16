@@ -37,7 +37,7 @@ export function PagePlaceholder({
           <h1 className="mt-3 text-display leading-tight font-semibold tracking-[-0.025em] text-foreground">
             {title}
           </h1>
-          <p className="mt-3 max-w-2xl font-serif text-[17px] leading-relaxed text-muted-foreground">
+          <p className="mt-3 max-w-2xl font-serif text-[18px] leading-relaxed text-muted-foreground">
             {description}
           </p>
         </header>

@@ -56,7 +56,7 @@ function SheetContent({
         data-slot="sheet-content"
         data-side={side}
         className={cn(
-          "glass-drawer fixed inset-y-0 z-50 flex h-full w-[320px] max-w-[88vw] flex-col outline-none",
+          "glass-drawer fixed inset-y-0 z-50 flex h-full w-[340px] max-w-[90vw] flex-col outline-none",
           side === "left" ? "sheet-motion-left left-0" : "sheet-motion-right right-0",
           className,
         )}
@@ -66,7 +66,7 @@ function SheetContent({
         {showCloseButton ? (
           <SheetPrimitive.Close
             data-glass=""
-            className="glass glass-interactive absolute top-3 right-3 flex size-10 items-center justify-center rounded-full text-muted-foreground outline-none focus-ring"
+            className="glass glass-interactive absolute top-4 right-4 flex size-11 items-center justify-center rounded-full text-muted-foreground outline-none focus-ring"
             aria-label="Close panel"
           >
             <X className="size-5" strokeWidth={1.75} />

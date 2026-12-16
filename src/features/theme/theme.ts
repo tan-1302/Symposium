@@ -6,26 +6,26 @@
 export const THEMES = [
   {
     value: "obsidian",
-    label: "Obsidian Glass",
+    label: "Obsidian",
     shortLabel: "Obsidian",
     description:
-      "Near-black graphite canvas with translucent charcoal panels, silver borders and high-contrast white typography.",
+      "Pure black cinematic canvas, brilliant white typography and layered charcoal glass surfaces.",
     scheme: "dark",
   },
   {
     value: "pearl",
-    label: "Pearl Glass",
+    label: "Pearl",
     shortLabel: "Pearl",
     description:
-      "Soft cool-white canvas with pearl panels, silver-grey borders and charcoal typography.",
+      "Pure white premium canvas, sharp black typography and crisp translucent white glass.",
     scheme: "light",
   },
   {
     value: "sand",
-    label: "Sand Glass",
+    label: "Sand",
     shortLabel: "Sand",
     description:
-      "Warm sand and ivory canvas with cream panels, champagne borders and warm-brown typography.",
+      "Rich warm sand, ivory panels, espresso-brown typography and editorial academic depth.",
     scheme: "light",
   },
 ] as const;

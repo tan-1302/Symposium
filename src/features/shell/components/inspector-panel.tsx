@@ -1,17 +1,23 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+
 import { InspectorContent } from "@/features/shell/components/inspector-content";
 import { useShell } from "@/features/shell/shell-provider";
 import { cn } from "@/lib/utils";
 
-const INSPECTOR_WIDTH = "w-[360px]";
+const INSPECTOR_WIDTH = "w-[380px]";
 
 /**
  * Inline inspector for xl+ screens. The outer element animates its width while
  * the inner column keeps a fixed width so text never reflows mid-transition.
+ * Rendered only inside the Playground route.
  */
 export function InspectorPanel() {
+  const pathname = usePathname();
   const { inspectorOpen, toggleInspector } = useShell();
+
+  if (pathname !== "/playground") return null;
 
   return (
     <aside

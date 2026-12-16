@@ -40,7 +40,7 @@ function TooltipContent({
         data-slot="tooltip-content"
         sideOffset={sideOffset}
         className={cn(
-          "glass-panel tooltip-motion z-50 w-fit max-w-72 rounded-xl px-3 py-2 text-ui-sm leading-relaxed text-foreground",
+          "glass-panel tooltip-motion z-50 w-fit max-w-80 rounded-2xl px-3.5 py-2.5 text-ui-sm leading-relaxed text-foreground",
           className,
         )}
         {...props}

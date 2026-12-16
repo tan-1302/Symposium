@@ -19,11 +19,6 @@ const SIDES = [
 ] as const;
 
 const HANDLE_STYLE: React.CSSProperties = {
-  width: 8,
-  height: 8,
-  border: 0,
-  background: "transparent",
-  opacity: 0,
   pointerEvents: "none",
 };
 
@@ -42,6 +37,7 @@ function NodeHandles() {
             type="source"
             position={side.position}
             isConnectable={false}
+            className="graph-node-handle"
             style={HANDLE_STYLE}
           />
           <Handle
@@ -49,6 +45,7 @@ function NodeHandles() {
             type="target"
             position={side.position}
             isConnectable={false}
+            className="graph-node-handle"
             style={HANDLE_STYLE}
           />
         </React.Fragment>
@@ -93,15 +90,15 @@ export function EntityNodeFrame({
       data-entity-kind={variant}
       data-selected={selected}
       className={cn(
-        "relative w-[288px] border-[1.5px] px-4 py-3.5 text-foreground select-none",
+        "group relative w-[320px] border-2 px-5 py-4 text-foreground select-none",
         "[background-color:var(--node-surface)] [box-shadow:var(--node-shadow)]",
         "transition-[border-color,background-color,box-shadow] duration-150 ease-[var(--ease-out-soft)]",
         isSelf
-          ? "rounded-2xl border-dashed [border-color:var(--node-border)]"
-          : "rounded-lg border-solid [border-color:var(--node-border)]",
+          ? "rounded-[26px] border-dashed [border-color:var(--node-border)]"
+          : "rounded-xl border-solid [border-color:var(--node-border)]",
         !selected && "hover:[border-color:var(--node-border-hover)]",
         selected &&
-          "[border-color:var(--node-border-selected)] [background-color:var(--node-surface-selected)] [box-shadow:var(--node-shadow-selected)] outline-2 outline-offset-[3px] [outline-color:var(--node-ring)]",
+          "[border-color:var(--node-border-selected)] [background-color:var(--node-surface-selected)] [box-shadow:var(--node-shadow-selected)] outline-2 outline-offset-4 [outline-color:var(--node-ring)]",
       )}
     >
       <NodeHandles />
@@ -115,13 +112,13 @@ export function EntityNodeFrame({
         </span>
       </div>
 
-      <p className="mt-2 text-[16.5px] leading-snug font-medium tracking-[-0.01em] text-foreground">
+      <p className="mt-2.5 text-[18px] leading-[1.3] font-semibold tracking-[-0.02em] text-foreground">
         {title}
       </p>
 
       {children}
 
-      <div className="mt-3 flex items-center justify-between gap-2 border-t border-hairline pt-2">
+      <div className="mt-4 flex items-center justify-between gap-2 border-t border-hairline pt-2.5">
         <span className="label-mono truncate text-muted-foreground">
           {dimensionLabel ?? "Unclassified"}
         </span>
