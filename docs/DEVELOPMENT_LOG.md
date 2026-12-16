@@ -4,7 +4,7 @@ Status: Frontend Phase 03B-R1 complete and **backend BE-01 + BE-01-R1 complete**
 versioned IndexedDB demo now includes manual knowledge management, imperative
 layout persistence, safe local search and archive/membership preservation, and
 the local PostgreSQL foundation exists with 6 forward-only migration groups, a
-deterministic seed, **177 pgTAP assertions**, 13 mapping checks, generated types
+deterministic seed, **177 pgTAP assertions**, 18 mapping compatibility checks, generated types
 and a server-side mapping layer (17 application tables: 8 `public`, 9 `private`).
 FE-03B and FE-03B-R1 are merged into `main` (`ae6ea10`, `ff96686`); BE-00, BE-01
 and BE-01-R1 are recorded on `backend-dev` and synchronized with that `main`
@@ -25,6 +25,90 @@ recorded in ADR 0004.
 Next slices: FE-04 (Observation and Self-Observation workspaces and the content
 system) and BE-02 (Auth SSR, signup bootstrap wiring, session context, workspace
 policy/grants).
+
+---
+
+## 2026-12-16 — BE-01 × FE-03B synchronization and compatibility verification
+
+- **Task:** synchronize `backend-dev` with `main` containing FE-03B and
+  FE-03B-R1; verify compatibility with the new `GraphManagementRepository`
+  contracts documented in `docs/FE-03B_SHARED_CONTRACT_ADDITIONS.md`.
+  **Branch:** `backend-dev`.
+- **Sync:** fetched `origin`; merged `origin/main` (`ae6ea10`, FE-03B-R1
+  `ff96686`) into `backend-dev` at merge commit `9a25bf3` with **no
+  force-push**. Conflicts resolved in `README.md`, `package.json` (kept both
+  `verify:fe03b` and the `db:*` scripts) and `docs/DEVELOPMENT_LOG.md` (kept
+  the FE-03B, FE-03B-R1, BE-01 and BE-01-R1 entries with a combined status
+  header). All frontend and backend work preserved.
+- **Compatibility verification:** FE-03B adds `updateObservation`,
+  `updateConnection`, `preview*Archive`, `archive*` and `search` to
+  `GraphManagementRepository` without renaming C03 DTO fields or changing
+  `src/domain/database-mapping.ts`. Checked against the physical schema:
+  - `version`, `status`, `updated_at`, `active_revision_id` and `archived`
+    status exist on both entity tables;
+  - update-field constraints match the shared limits/personal rules (title 160,
+    summary 2000, dimension 64, tags, rationale 10 000, style allowlist,
+    raw-context self-only, kind rules);
+  - the ordered membership PK and deferred cardinality guard support atomic
+    replacement;
+  - archive-preservation tables/columns (members, research, revisions, reveals,
+    sources, source links, layout positions) exist and the graph snapshot
+    excludes archived rows;
+  - search-safe columns exist and personal/Stage 2 data stays separate.
+  **No migration, table, column, constraint or shared contract change was
+  needed.** Five automated FE-03B compatibility checks were added to
+  `scripts/db/verify-mapping.mjs` (13 C03 + 5 FE-03B = **18 checks**).
+- **Deferred backend gaps:** no SQL RPCs exist yet for `update*`,
+  `preview*Archive`, `archive*` or search. A future BE-03 migration must enforce
+  `expectedVersion` + `version`/`updated_at` increments, atomic membership
+  replacement, atomic incident-relationship archival without deleting history,
+  and safe search projections (relationship title fallback; exclude
+  `raw_context`, `rationale`, revisions/sources and Stage 2). The FE-03B
+  `runKnowledgeManagementContractTests` suite currently runs against the
+  IndexedDB adapter.
+
+### Commands and actual results
+
+| Command | Result |
+| --- | --- |
+| `npx --yes supabase@3.6.0 db reset` | exit 0 — **6/6 migrations + seed** from an empty DB |
+| `npm run db:types:check` | exit 0 — **Up to date** (no drift) |
+| `npx --yes supabase@3.6.0 test db` | **7 files / 177 assertions, all successful** |
+| `node scripts/db/verify-mapping.mjs` | **18/18** mapping + FE-03B compatibility checks |
+| `node scripts/db/concurrency-probe.mjs` | **4/4** two-session scenarios |
+| `npm run lint` | exit 0 |
+| `npm run typecheck` | exit 0 |
+| `npm test` | exit 0 — **22 files / 127 tests** (includes FE-03B management contract suite) |
+| `npm run build` | exit 0 — Next.js 16.5.1 production build, 8 static routes |
+
+### Files changed in the integration commit
+
+`scripts/db/verify-mapping.mjs` (5 FE-03B schema-compatibility checks);
+`docs/BE-01-DATABASE-SCHEMA.md` (§10 compatibility matrix, §11 deferred);
+`docs/BE-01-POSTGRES-COMPATIBILITY.md` (§10 compatibility results);
+`docs/SYMPOSIUM_DATABASE_GUIDE.md`, `README.md`, `supabase/README.md`
+(status/count wording); `docs/DEVELOPMENT_LOG.md` (this entry). The merge
+brought every FE-03B/FE-03B-R1 frontend file unchanged; no backend migration,
+SQL contract or frontend source was modified.
+
+### Remaining limitations
+
+- Management RPCs/HTTP adapter for FE-03B remain BE-03/BE-04 work; API mode
+  still fails closed and no write RPC is exposed over HTTP.
+- The pre-existing BE-01 NULL-validation gaps from the R1 review
+  (`private.link_style_is_valid`, `tiptap_attrs_violation` entityRef checks)
+  remain tracked for a follow-up migration before write RPC exposure; they are
+  not introduced by this synchronization.
+- Archive policy is now exercised by FE-03B in the demo adapter; backend
+  archive semantics must match it in the future RPC.
+- Previously recorded limitations remain: how the server calls `api.*` (BE-02
+  decision), purge/export ordering, transport-level Stage 2 tests, local stack
+  binding/keys.
+
+### Next task
+
+Push `backend-dev`, merge the approved BE-01 implementation into `main`, verify
+GitHub CI, and **do not begin BE-02** until owner instruction.
 
 ---
 

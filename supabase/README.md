@@ -14,7 +14,7 @@ npm run db:reset        # migrations + deterministic seed from an empty DB
 npm run db:test         # pgTAP suites in supabase/tests (7 files, 177 assertions)
 npm run db:types        # regenerate src/server/database/types.generated.ts
 npm run db:types:check  # fail if committed generated types drift from a clean schema
-npm run db:verify       # C03 mapping / DTO key / Stage 2 canary checks
+npm run db:verify       # C03 mapping / DTO key / Stage 2 / FE-03B compatibility checks
 npm run db:concurrency  # two independent psql sessions racing
 npm run db:stop         # keep the volumes; no destructive flags
 ```

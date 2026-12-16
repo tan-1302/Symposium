@@ -8,8 +8,10 @@ Companions: `SYMPOSIUM_INTEGRATION_CONTRACT.md` (C01–C07) and `SYMPOSIUM_FRONT
 > Migration groups 001–003 plus the idempotency and graph-layout foundations, and
 > the forward-only review-correction group 006, are **implemented and executed**
 > against local PostgreSQL 17.12 (Supabase CLI 3.6.0), with 177 pgTAP assertions,
-> 13 mapping/projection checks and 4 two-session concurrency scenarios passing
-> (17 application tables: 8 `public`, 9 `private`). What
+> 18 mapping/projection/compatibility checks and 4 two-session concurrency
+> scenarios passing (17 application tables: 8 `public`, 9 `private`). The
+> backend is synchronized with FE-03B/FE-03B-R1 and checked against the additive
+> `GraphManagementRepository` contracts. What
 > exists, what differs from this blueprint and what is deferred is recorded in
 > [`BE-01-DATABASE_SCHEMA.md`](BE-01-DATABASE_SCHEMA.md); the executed spike is
 > [`BE-01-POSTGRES-COMPATIBILITY.md`](BE-01-POSTGRES-COMPATIBILITY.md). D08/D09/D11

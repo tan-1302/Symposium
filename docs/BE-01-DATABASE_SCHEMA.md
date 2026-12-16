@@ -65,7 +65,7 @@ npm run db:reset          # migrations + seed against the disposable local DB
 npm run db:test           # pgTAP: 7 files / 177 assertions
 npm run db:types          # regenerate src/server/database/types.generated.ts
 npm run db:types:check    # fail if the committed types drift from a clean schema
-npm run db:verify         # 13 mapping / projection checks
+npm run db:verify         # 18 mapping / compatibility checks
 npm run db:concurrency    # 4 two-session concurrency scenarios
 ```
 
@@ -346,7 +346,7 @@ The shared contracts were **not modified**. System 1 owns `src/domain/*` and the
 
 | Contract | Status |
 | --- | --- |
-| C03 field map | Verified unchanged: every mapped column exists, every kind value is accepted by a check constraint, every projection emits exactly the documented key set, and the committed generated types contain no test artifacts (`db:verify`: 13/13) |
+| C03 field map | Verified unchanged: every mapped column exists, every kind value is accepted by a check constraint, every projection emits exactly the documented key set, the committed generated types contain no test artifacts, and the FE-03B management contracts are structurally supported (`db:verify`: 18/18 — 13 C03 + 5 FE-03B compatibility checks) |
 | C03 `memberIds` | Ordered by `connection_members.ordinal`, contiguous from 0 |
 | C04 RichDoc / RichBlocks | Stored as JSONB; validated by the shared Zod schemas *and* the database guard |
 | C04 LaTeX | Exact source, no normalization |
@@ -395,13 +395,40 @@ observation_reveals, connection_reveals, sources, observation_sources,
 connection_sources, idempotency_records (9).
 
 Verification after the corrections: clean `db reset` applies **6/6** groups;
-`db:test` **7 files / 177 assertions**; `db:verify` **13/13**; `db:concurrency`
-**4/4**; lint, typecheck, 87 unit tests and production build green;
-`db:types:check` reports no drift.
+`db:test` **7 files / 177 assertions**; `db:verify` **13/13 at R1** (now **18/18**
+after the FE-03B compatibility checks in §10); `db:concurrency` **4/4**; lint,
+typecheck, 87 unit tests and production build green; `db:types:check` reports no
+drift.
 
 ---
 
-## 10. Deferred to later milestones
+## 10. FE-03B GraphManagementRepository compatibility (2026-12-16)
+
+After synchronizing `backend-dev` with `main` (`ae6ea10`, including FE-03B and
+FE-03B-R1 at `ff96686`), the additive `GraphManagementRepository` contracts in
+`docs/FE-03B_SHARED_CONTRACT_ADDITIONS.md` were checked against the physical
+schema. **No migration, table, column, constraint or shared contract change was
+required**; C03 DTO field names and row mappings are unchanged.
+
+| FE-03B operation | BE-01 schema support | Future backend note |
+| --- | --- | --- |
+| `updateObservation` | `observations` has `version`, `status`, `updated_at`, title 1–160, summary ≤ 2000, dimension ≤ 64, tag limits and the self-only `raw_context` guard | No update RPC yet; BE-03 must compare `expectedVersion`, bump `version`/`updated_at` and map constraint failures to typed errors |
+| `updateConnection` | `connections` has nullable title (structured requires a title), rationale 1–10 000, style allowlist check; `connection_members` has the ordered primary key and deferred 2–12 / Self-String = 2 guard | No update RPC yet; membership replacement must delete/reinsert in one transaction with the version check |
+| `preview*Archive` / `archive*` | `status` accepts `archived` on both entity tables; membership, revisions, reveals, sources, research entries and layout positions are retained in their own tables; graph snapshot already excludes archived nodes/links | No preview/archive RPC yet; BE-03 must archive incident relationships atomically, keep history and bump versions |
+| `search` | safe columns exist on observations/connections (`title`, `safe_summary`, `kind`, `status`; observations also `dimension`, `tags`); personal/Stage 2 data lives in separate columns/tables | Search stays local in FE-03B; a future lexical endpoint must exclude `raw_context`, `rationale`, revisions, sources and Stage 2, and apply the relationship title fallback (`Connection`/`Self-String`) |
+| C03 DTOs | `src/domain/database-mapping.ts` and the server mappers are unchanged | FE-03B adds update/archive/search schemas only; no new row field mapping |
+
+Executable evidence: `npm run db:verify` now includes five FE-03B compatibility
+checks (concurrency/archive columns and status, update constraints, membership
+guards, archive preservation tables, search-safe columns + archived graph
+exclusion) and passes **18/18**; `npm test` runs the FE-03B
+`runKnowledgeManagementContractTests` suite against the IndexedDB adapter
+(**22 files / 127 tests**); clean reset 6/6, pgTAP 7 files / 177 assertions,
+concurrency 4/4, lint, typecheck and production build are green.
+
+---
+
+## 11. Deferred to later milestones
 
 | Item | Milestone |
 | --- | --- |

@@ -111,7 +111,7 @@ npm run db:reset        # apply the 6 migrations + the deterministic seed
 npm run db:test         # pgTAP: 7 suites / 177 assertions
 npm run db:types        # regenerate src/server/database/types.generated.ts
 npm run db:types:check  # clean-schema type drift check (no test artifacts)
-npm run db:verify       # C03 field-map, DTO key-set and Stage 2 canary checks
+npm run db:verify       # C03 mapping, DTO key-set, Stage 2 and FE-03B compatibility checks
 npm run db:concurrency  # two independent sessions: idempotency, ordinal, layout, delete
 ```
 

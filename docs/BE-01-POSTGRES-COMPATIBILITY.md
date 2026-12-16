@@ -43,7 +43,7 @@ Commands (all run from the repository root):
 npx --yes supabase@3.6.0 start        # local stack, PostgreSQL 17.12
 npx --yes supabase@3.6.0 db reset     # 6 migration groups + seed from empty DB
 npx --yes supabase@3.6.0 test db      # pgTAP: 7 files / 177 assertions
-node scripts/db/verify-mapping.mjs    # 13 mapping / projection checks
+node scripts/db/verify-mapping.mjs    # 18 mapping / compatibility checks
 node scripts/db/concurrency-probe.mjs # 4 two-session scenarios
 npm run db:types:check                # clean-schema generated type drift check
 ```
@@ -104,7 +104,7 @@ supabase test db  ->  7 files, 177 assertions, all successful
                       05_rls_test.sql              28
                       06_content_test.sql          30
                       07_layout_test.sql           18
-db:verify         ->  13/13 mapping checks passed
+db:verify         ->  18/18 mapping compatibility checks passed (13 C03 + 5 FE-03B)
 db:concurrency    ->  4/4 scenarios passed
 npm test          ->  16 files, 87 unit tests passed
 ```
@@ -305,9 +305,48 @@ Clean re-verification after the corrections:
 npx --yes supabase@3.6.0 db reset   -> 6/6 migrations + seed, exit 0
 npm run db:types && npm run db:types:check -> Up to date (no drift)
 supabase test db                    -> 7 files, 177 assertions, all successful
-node scripts/db/verify-mapping.mjs  -> 13/13 mapping checks passed
+node scripts/db/verify-mapping.mjs  -> 13/13 at R1 (18/18 with FE-03B checks; §10)
 node scripts/db/concurrency-probe.mjs -> 4/4 scenarios passed
 ```
 
 No write RPC is exposed through HTTP (`api` remains outside `api.schemas`), no
 contract or frontend source changed, and BE-03 has not started.
+
+---
+
+## 10. FE-03B GraphManagementRepository compatibility (2026-12-16)
+
+`backend-dev` was synchronized with `main` (`ae6ea10`, including FE-03B and
+FE-03B-R1 at `ff96686`) in merge commit `9a25bf3`. The additive
+`GraphManagementRepository` contracts in `docs/FE-03B_SHARED_CONTRACT_ADDITIONS.md`
+required **no migration or schema change**: C03 DTO field names and
+`src/domain/database-mapping.ts` are unchanged, and the existing tables,
+constraints and guards already cover the new operations. Five automated checks
+were added to `scripts/db/verify-mapping.mjs`:
+
+1. `version`, `status`, `updated_at`, `active_revision_id` and an `archived`
+   status check exist on both `observations` and `connections`.
+2. Update-field constraints match the shared limits and personal-field rules
+   (title 160, summary 2000, dimension 64, tags, rationale 10 000, style
+   allowlist, raw-context self-only, structured/Self-String kind rules).
+3. `private.connection_membership_violation`, `private.connection_members_guard`
+   and the deferred `connection_members_guard` trigger support atomic ordered
+   membership replacement.
+4. Archive-preservation tables/columns exist (ordered membership, research
+   entries, revisions, reveals, sources, source links and layout positions).
+5. Search-safe columns exist on both entity tables and `api.get_graph_snapshot`
+   excludes archived observations and relationships.
+
+Actual result after a clean reset: **18/18 mapping compatibility checks passed**
+(13 C03 + 5 FE-03B), pgTAP **7 files / 177 assertions**, concurrency **4/4**,
+`npm test` **22 files / 127 tests** (including the FE-03B
+`runKnowledgeManagementContractTests` suite against the IndexedDB adapter),
+lint/typecheck/build green, `db:types:check` with no drift.
+
+Still deferred to the future HTTP/PostgreSQL adapter: no SQL RPCs exist yet for
+`updateObservation`, `updateConnection`, `preview*Archive`, `archive*` or search.
+That implementation must enforce `expectedVersion` inside the write
+transaction, bump `version`/`updated_at`, replace membership atomically, archive
+incident relationships atomically without deleting history, and keep search
+projections limited to safe fields (with the `Connection`/`Self-String` title
+fallback for NULL relationship titles).

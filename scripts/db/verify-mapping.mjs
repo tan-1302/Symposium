@@ -5,8 +5,11 @@
  * Proves that the shared C03 field maps in `src/domain/database-mapping.ts` still
  * describe the physical schema, that the closed vocabulary values are accepted by
  * the database, that every safe projection emits exactly the documented DTO key
- * set, and that the committed generated types describe only the migration-defined
- * schema (no test-extension artifacts).
+ * set, that the committed generated types describe only the migration-defined
+ * schema (no test-extension artifacts), and that the FE-03B
+ * `GraphManagementRepository` contracts remain structurally supported by the
+ * physical schema (concurrency/archive columns, update constraints, atomic
+ * membership guards, archive preservation tables and safe search columns).
  *
  * Usage: node scripts/db/verify-mapping.mjs
  */
@@ -264,6 +267,169 @@ async function verifyGeneratedTypes() {
   );
 }
 
+async function constraintsByNames(names) {
+  const list = names.map((name) => `'${name}'`).join(", ");
+  return queryJson(`
+    select coalesce(jsonb_object_agg(conname, pg_get_constraintdef(oid)), '{}'::jsonb)
+      from pg_constraint
+     where conname = any (array[${list}]::text[]);`);
+}
+
+async function verifyManagementState() {
+  const [observationColumns, connectionColumns] = await Promise.all([
+    columnsOf("public", "observations"),
+    columnsOf("public", "connections"),
+  ]);
+
+  const concurrencyColumns = ["active_revision_id", "status", "updated_at", "version"];
+  const missingColumns = [
+    ...concurrencyColumns
+      .filter((column) => !observationColumns.has(column))
+      .map((column) => `observations.${column}`),
+    ...concurrencyColumns
+      .filter((column) => !connectionColumns.has(column))
+      .map((column) => `connections.${column}`),
+  ];
+  const statusDefs = await constraintsByNames([
+    "observations_status_check",
+    "connections_status_check",
+  ]);
+  const archivedConstraints = Object.values(statusDefs).filter((definition) =>
+    definition.includes("'archived'"),
+  ).length;
+
+  record(
+    "FE-03B management: optimistic-concurrency and archive columns/status are available",
+    missingColumns.length === 0 && archivedConstraints === 2,
+    missingColumns.length > 0
+      ? `missing ${missingColumns.join(", ")}`
+      : archivedConstraints === 2
+        ? "version/status/updated_at/active_revision_id + archived status on both entities"
+        : "archived status missing from a status constraint",
+  );
+
+  const constraintExpectations = {
+    observations_title_check: "160",
+    observations_safe_summary_check: "2000",
+    observations_dimension_check: "64",
+    observations_tags_check: "tags_within_limits",
+    observations_raw_context_kind_check: "self_observation",
+    connections_title_check: "160",
+    connections_title_kind_check: "self_string",
+    connections_safe_summary_check: "2000",
+    connections_rationale_check: "10000",
+    connections_rationale_kind_check: "self_string",
+    connections_style_shape_check: "link_style_is_valid",
+    connections_style_kind_check: "self_string",
+  };
+  const updateDefs = await constraintsByNames(Object.keys(constraintExpectations));
+  const mismatchedConstraints = Object.entries(constraintExpectations)
+    .filter(([name, expected]) => {
+      const definition = updateDefs[name];
+      return typeof definition !== "string" || !definition.includes(expected);
+    })
+    .map(([name]) => name);
+
+  record(
+    "FE-03B management: update field constraints match shared limits and personal-field rules",
+    mismatchedConstraints.length === 0,
+    mismatchedConstraints.length === 0
+      ? `${Object.keys(constraintExpectations).length} constraints matched`
+      : `missing/mismatched ${mismatchedConstraints.join(", ")}`,
+  );
+
+  const guardFunctions = await queryValue(`
+    select count(*)
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'private'
+       and p.proname in ('connection_membership_violation', 'connection_members_guard');`);
+  const memberTrigger = await queryValue(`
+    select count(*)
+      from pg_trigger t
+      join pg_class c on c.oid = t.tgrelid
+      join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public'
+       and c.relname = 'connection_members'
+       and t.tgname = 'connection_members_guard'
+       and not t.tgisinternal;`);
+
+  record(
+    "FE-03B management: atomic membership replacement guards are present",
+    guardFunctions === "2" && memberTrigger === "1",
+    `functions=${guardFunctions} trigger=${memberTrigger}`,
+  );
+}
+
+async function verifyManagementPreservation() {
+  const [observationColumns, connectionColumns] = await Promise.all([
+    columnsOf("public", "observations"),
+    columnsOf("public", "connections"),
+  ]);
+
+  const preservation = {
+    "public.connection_members": ["connection_id", "observation_id", "ordinal"],
+    "public.research_entries": ["observation_id", "connection_id"],
+    "public.graph_layout_positions": ["observation_id"],
+    "private.observation_revisions": ["observation_id", "stage1", "stage2"],
+    "private.connection_revisions": ["connection_id", "stage1", "stage2"],
+    "private.observation_reveals": ["observation_id", "revision_id"],
+    "private.connection_reveals": ["connection_id", "revision_id"],
+    "private.observation_sources": ["observation_id", "revision_id", "source_id"],
+    "private.connection_sources": ["connection_id", "revision_id", "source_id"],
+    "private.sources": ["id"],
+  };
+  const missingPreservation = [];
+  for (const [qualified, requiredColumns] of Object.entries(preservation)) {
+    const [schema, table] = qualified.split(".");
+    const columns = await columnsOf(schema, table);
+    if (columns.size === 0) {
+      missingPreservation.push(qualified);
+      continue;
+    }
+    for (const column of requiredColumns) {
+      if (!columns.has(column)) {
+        missingPreservation.push(`${qualified}.${column}`);
+      }
+    }
+  }
+
+  record(
+    "FE-03B management: archive preservation tables and columns exist",
+    missingPreservation.length === 0,
+    missingPreservation.length === 0
+      ? `${Object.keys(preservation).length} tables`
+      : `missing ${missingPreservation.join(", ")}`,
+  );
+
+  const searchableColumns = {
+    observations: ["title", "safe_summary", "dimension", "tags", "kind", "status"],
+    connections: ["title", "safe_summary", "kind", "status"],
+  };
+  const missingSearchColumns = [
+    ...searchableColumns.observations
+      .filter((column) => !observationColumns.has(column))
+      .map((column) => `observations.${column}`),
+    ...searchableColumns.connections
+      .filter((column) => !connectionColumns.has(column))
+      .map((column) => `connections.${column}`),
+  ];
+  const snapshotDefinition = await queryValue(`
+    select pg_get_functiondef(p.oid)
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'api' and p.proname = 'get_graph_snapshot';`);
+  const archivedExclusions = (snapshotDefinition.match(/<> 'archived'/g) ?? []).length;
+
+  record(
+    "FE-03B management: search-safe columns exist and graph projection excludes archived",
+    missingSearchColumns.length === 0 && archivedExclusions >= 2,
+    missingSearchColumns.length > 0
+      ? `missing ${missingSearchColumns.join(", ")}`
+      : `archived exclusions=${archivedExclusions}`,
+  );
+}
+
 async function main() {
   const mapping = await readFile(
     path.join(repoRoot, "src", "domain", "database-mapping.ts"),
@@ -293,6 +459,8 @@ async function main() {
   await verifyDtoKeySets();
   await verifyNoStage2Leak();
   await verifyGeneratedTypes();
+  await verifyManagementState();
+  await verifyManagementPreservation();
 
   const failed = results.filter((result) => !result.ok);
   for (const result of results) {
