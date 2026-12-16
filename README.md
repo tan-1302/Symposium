@@ -3,7 +3,8 @@
 **Learning Across Dimensions.** A private, cross-dimensional learning workstation
 for observations, relationships and research.
 
-> **Milestone status:** Frontend Phase 03C — premium UI/UX refinement complete.
+> **Milestone status:** Frontend Phase 03C — premium UI/UX refinement complete;
+> backend BE-01/BE-01-R1 (PostgreSQL foundation) synchronized from `main`.
 > Three application-wide liquid glass themes (Obsidian Glass default, Pearl
 > Glass, Sand Glass), larger readable typography and controls, refined Playground
 > nodes/edges/labels, a reusable glass material and motion system, and a
@@ -36,6 +37,7 @@ npm run dev        # http://localhost:3000 → redirects to /playground
 | `npm test`          | Vitest unit and contract suites                |
 | `npm run verify:fe03b` | Playwright browser acceptance against `npm start` on port 3100 |
 | `npm run verify:fe03c` | Theme, glass, motion, accessibility and performance browser checks + screenshots |
+| `npm run db:*` | Local Supabase/PostgreSQL (BE-01): start/stop/reset/test/types/verify/concurrency |
 
 CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, tests and the
 production build on Node.js 22. All gates (`lint`, `typecheck`, `test`, `build`
@@ -82,8 +84,11 @@ src/
     playground/                  # canvas, entities, adapter, queries, store
     theme/                       # theme registry, provider, accessible selector
   lib/utils.ts                   # cn()
+  server/                        # server-only: config, DB types, row->DTO mappers
 scripts/verify-fe03b.mjs         # FE-03B Playwright browser acceptance
 scripts/verify-fe03c.mjs         # FE-03C theme/glass/motion/perf browser checks
+scripts/db/                      # local database runners (psql, types, verification)
+supabase/                        # local migrations, seed and pgTAP suites (BE-01)
 docs/screenshots/fe-03c/         # captured Playground, drawer and inspector themes
 docs/                            # dossier, master plan, guides, log, ADRs
 AGENTS.md                        # repository instructions for coding agents
@@ -104,6 +109,34 @@ AGENTS.md                        # repository instructions for coding agents
   operation; research deletion requires `expectedVersion`. See
   `docs/SYMPOSIUM_INTEGRATION_CONTRACT.md` C08.
 
+
+## Local database (BE-01)
+
+The PostgreSQL foundation lives in `supabase/` and is **not** connected to the
+running frontend: the Playground still uses the IndexedDB demo adapter, and API
+mode fails closed rather than falling back. The 6 forward-only migration groups,
+deterministic seed, 7 pgTAP suites / 177 assertions, generated types and
+server-side mapping layer were approved in BE-01/BE-01-R1 and merged into `main`.
+
+```powershell
+npm run db:start        # local Supabase stack (PostgreSQL 17.12) — needs Docker
+npm run db:reset        # apply the 6 migrations + the deterministic seed
+npm run db:test         # pgTAP: 7 suites / 177 assertions
+npm run db:types        # regenerate src/server/database/types.generated.ts
+npm run db:types:check  # clean-schema type drift check (no test artifacts)
+npm run db:verify       # C03 mapping, DTO key-set, Stage 2 and FE-03B compatibility checks
+npm run db:concurrency  # two independent sessions: idempotency, ordinal, layout, delete
+```
+
+- `public` holds scoped resources (profiles, workspaces, observations,
+  connections, connection_members, research_entries, layouts) and is read-only
+  for `authenticated`, filtered by RLS.
+- `private` holds membership, revisions, sources, reveals and the idempotency
+  ledger. It is not exposed to the Data API and has no browser grants.
+- `api` holds the narrow security-definer RPCs every write goes through.
+
+Schema, RPC and security reference: [`docs/BE-01-DATABASE_SCHEMA.md`](docs/BE-01-DATABASE_SCHEMA.md).
+Executed compatibility spike: [`docs/BE-01-POSTGRES-COMPATIBILITY.md`](docs/BE-01-POSTGRES-COMPATIBILITY.md).
 
 ## Design system
 

@@ -10,7 +10,15 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "verify:fe03b": "node scripts/verify-fe03b.mjs",
-    "verify:fe03c": "node scripts/verify-fe03c.mjs"
+    "verify:fe03c": "node scripts/verify-fe03c.mjs",
+    "db:start": "npx --yes supabase@3.6.0 start",
+    "db:stop": "npx --yes supabase@3.6.0 stop",
+    "db:reset": "npx --yes supabase@3.6.0 db reset",
+    "db:test": "npx --yes supabase@3.6.0 test db",
+    "db:types": "node scripts/db/generate-types.mjs",
+    "db:types:check": "node scripts/db/generate-types.mjs --check",
+    "db:verify": "node scripts/db/verify-mapping.mjs",
+    "db:concurrency": "node scripts/db/concurrency-probe.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.4",
