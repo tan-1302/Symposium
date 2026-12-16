@@ -6,7 +6,7 @@ create extension if not exists pgtap;
 
 begin;
 
-select plan(22);
+select plan(26);
 
 select is(
   (select count(*)::integer from public.observations
@@ -263,6 +263,43 @@ select throws_ok(
          repeat('b', 64), 'cross-member-key-0001')$sql$,
   'SY005', null,
   'the create RPC rejects a member from another workspace'
+);
+
+-- BE-01-R1 / F1: a missing or null `kind` must be rejected, never coerced.
+select throws_ok(
+  $sql$select api.create_observation(
+         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+         '{"title": "no kind supplied"}'::jsonb,
+         repeat('d', 64), 'missing-kind-obs-01')$sql$,
+  'SY005', null,
+  'create_observation rejects a missing kind instead of coercing it'
+);
+
+select throws_ok(
+  $sql$select api.create_observation(
+         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+         '{"kind": null, "title": "null kind"}'::jsonb,
+         repeat('e', 64), 'null-kind-obs-0001')$sql$,
+  'SY005', null,
+  'create_observation rejects a null kind instead of coercing it'
+);
+
+select throws_ok(
+  $sql$select api.create_connection(
+         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+         '{"memberIds": ["10000000-0000-4000-8000-000000000001", "10000000-0000-4000-8000-000000000002"], "rationale": "r"}'::jsonb,
+         repeat('f', 64), 'missing-kind-con-01')$sql$,
+  'SY005', null,
+  'create_connection rejects a missing kind instead of coercing it'
+);
+
+select throws_ok(
+  $sql$select api.create_connection(
+         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+         '{"kind": null, "memberIds": ["10000000-0000-4000-8000-000000000001", "10000000-0000-4000-8000-000000000002"], "rationale": "r"}'::jsonb,
+         repeat('1', 64), 'null-kind-con-000001')$sql$,
+  'SY005', null,
+  'create_connection rejects a null kind instead of coercing it'
 );
 
 select is(

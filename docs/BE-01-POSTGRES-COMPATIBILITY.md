@@ -41,10 +41,11 @@ Commands (all run from the repository root):
 
 ```powershell
 npx --yes supabase@3.6.0 start        # local stack, PostgreSQL 17.12
-npx --yes supabase@3.6.0 db reset     # 5 migrations + seed from empty DB
-npx --yes supabase@3.6.0 test db      # pgTAP: 7 files / 161 assertions
-node scripts/db/verify-mapping.mjs    # 12 mapping / projection checks
+npx --yes supabase@3.6.0 db reset     # 6 migration groups + seed from empty DB
+npx --yes supabase@3.6.0 test db      # pgTAP: 7 files / 177 assertions
+node scripts/db/verify-mapping.mjs    # 13 mapping / projection checks
 node scripts/db/concurrency-probe.mjs # 4 two-session scenarios
+npm run db:types:check                # clean-schema generated type drift check
 ```
 
 ---
@@ -64,12 +65,13 @@ Applying migration 20261215120100_be01_002_core_graph.sql...
 Applying migration 20261215120200_be01_003_research_foundation.sql...
 Applying migration 20261215120300_be01_004_idempotency_and_mutations.sql...
 Applying migration 20261215120400_be01_005_graph_layout.sql...
+Applying migration 20261215120500_be01_006_review_corrections.sql...
 Seeding data from supabase/seed.sql...
 Restarting containers...
 Finished supabase db reset on branch backend-dev.
 ```
 
-Result: **5/5 migrations and the seed apply from empty, in order, with no manual
+Result: **6/6 migration groups and the seed apply from empty, in order, with no manual
 step** (exit code 0). The reset was repeated after every migration edit during
 development, so the chain is proven from scratch, not just incrementally.
 
@@ -79,14 +81,14 @@ development, so the chain is proven from scratch, not just incrementally.
 
 | # | FE-03A / R2 item | Status | Evidence |
 | --- | --- | --- | --- |
-| 1 | Minimal skeleton: UUID PKs, `UNIQUE(workspace_id, id)`, composite tenant FKs | **PASS** | `02_graph_test.sql` (22), `db:verify` "composite tenant keys and foreign keys are present" |
+| 1 | Minimal skeleton: UUID PKs, `UNIQUE(workspace_id, id)`, composite tenant FKs | **PASS** | `02_graph_test.sql` (26), `db:verify` "composite tenant keys and foreign keys are present" |
 | 2 | C04 LaTeX documents stored and read back parsed, exact string | **PASS** | `03_research_test.sql` (LaTeX through `get_learning`), `06_content_test.sql` (JSONB + RPC round trip) |
 | 3 | Membership transaction: distinct members, ordered ordinals, self-string = 2, structured ≥ 2 | **PASS** | `02_graph_test.sql` (counts, ordinals, three deferred-guard cases) |
-| 4 | Atomic create + idempotency registration; same-key replay; conflict on a different hash; concurrent duplicates → one entity | **PASS** | `04_idempotency_test.sql` (24) and concurrency scenario 1 |
+| 4 | Atomic create + idempotency registration; same-key replay; conflict on a different hash; concurrent duplicates → one entity | **PASS** | `04_idempotency_test.sql` (27) and concurrency scenario 1 |
 | 5 | Scope `(workspace,user,operation,key)` unique, ≥30-day retention, no cross-workspace replay | **PASS** | `04_idempotency_test.sql` (retention CHECK, purge keeps the entity, tenant independence) |
 | 6 | Versioned research deletion: current OK, stale 409, foreign 404, concurrent edit/delete serialized | **PASS** | `04_idempotency_test.sql` + concurrency scenario 4 |
-| 7 | Personal-document JSONB validation: node/mark/attr/nesting/size, unsafe URL, exact LaTeX | **PASS** | `06_content_test.sql` (21 assertions incl. the 4000-char boundary) |
-| 8 | DB→domain C03 mapping, workspace isolation, RLS, multi-member constraints | **PASS** | `05_rls_test.sql` (28), `db:verify` (12), `mappers.test.ts` |
+| 7 | Personal-document JSONB validation: node/mark/attr/nesting/size, unsafe URL, exact LaTeX | **PASS** | `06_content_test.sql` (30 assertions incl. the 4 000-char LaTeX, 20 000-char text and null-text/label boundaries) |
+| 8 | DB→domain C03 mapping, workspace isolation, RLS, multi-member constraints | **PASS** | `05_rls_test.sql` (28), `db:verify` (13), `mappers.test.ts` |
 | 9 | Locked Stage 2 projection carries no content or post-reveal source; reveal is user+revision scoped | **PASS** | `03_research_test.sql` canary assertions, `db:verify` canary check |
 | 10 | Runtime API mode is fail-closed, no demo fallback | **PASS** (unit level) | `src/server/config.test.ts`, existing `src/config/runtime.test.ts` |
 | 11 | Graph layout: per-user/view ownership, finite coordinates, versioned batch update | **PASS** | `07_layout_test.sql` (18), concurrency scenario 3 |
@@ -94,15 +96,15 @@ development, so the chain is proven from scratch, not just incrementally.
 ### 3.1 Observed totals (this run)
 
 ```text
-supabase test db  ->  7 files, 161 assertions, all successful
+supabase test db  ->  7 files, 177 assertions, all successful
                       01_identity_test.sql         19
-                      02_graph_test.sql            22
+                      02_graph_test.sql            26
                       03_research_test.sql         29
-                      04_idempotency_test.sql      24
+                      04_idempotency_test.sql      27
                       05_rls_test.sql              28
-                      06_content_test.sql          21
+                      06_content_test.sql          30
                       07_layout_test.sql           18
-db:verify         ->  12/12 mapping checks passed
+db:verify         ->  13/13 mapping checks passed
 db:concurrency    ->  4/4 scenarios passed
 npm test          ->  16 files, 87 unit tests passed
 ```
@@ -276,3 +278,36 @@ then as **environment-ready but unexecuted**. Steps 1–7 of that file are now
 executed against these migrations; the remaining HTTP-level items are listed in
 §7 above and are owned by later milestones. No item is marked verified without a
 run recorded in this document.
+
+---
+
+## 9. BE-01-R1 review corrections (2026-12-16)
+
+Independent review of `902e272` returned **ACCEPTED WITH CONDITIONS** with five
+findings. All five are corrected by the forward-only migration
+`20261215120500_be01_006_review_corrections.sql` (groups 001–005 remain
+unchanged) and regression tests:
+
+| Finding | Correction | Regression evidence |
+| --- | --- | --- |
+| F1 — missing/null `kind` silently coerced | `api.create_observation` and `api.create_connection` now test `kind is null or kind not in (...)` and raise `SY005` (`invalid_kind`) | `02_graph_test.sql`: four assertions for missing/null `kind` on both RPCs |
+| F2 — SQL text-node limit 8 000 vs shared `LIMITS.blockText = 20 000` | `private.tiptap_node_violation` raised to 20 000 | `06_content_test.sql`: 20 000 accepted, 20 001 rejected (`text_too_long`), 9 000-char node created through the RPC |
+| F3 — JSON `null` text fields and empty entity-reference labels accepted | non-text `text` must be absent or `""`; `null`/non-empty rejected; `entityReference.label` must be 1–160 chars when present | `06_content_test.sql`: null text on text/non-text nodes, empty/null/valid labels |
+| F4 — `private.idempotency_records` had no RLS | RLS enabled with no policy (deny by default), `anon`/`authenticated` revoked, `service_role` granted all four DML privileges like every other private table | `04_idempotency_test.sql`: `relrowsecurity = true`, no browser SELECT privilege, `service_role` SELECT |
+| F5 — generated types contained `dblink` test artifacts | Clean regeneration after `db reset` removed all test-extension artifacts; `generate-types.mjs` refuses to run while `pgtap`/`dblink` is installed in `public` and gained a `--check` drift mode (`npm run db:types:check`); `db:verify` asserts no test-extension artifacts | `db:types:check` passes on a clean schema; `db:verify` generated-types check |
+
+Also corrected: the BE-01 report's application table count, **17 tables**
+(8 `public`, 9 `private`), not 19. No table was added or removed by group 006.
+
+Clean re-verification after the corrections:
+
+```text
+npx --yes supabase@3.6.0 db reset   -> 6/6 migrations + seed, exit 0
+npm run db:types && npm run db:types:check -> Up to date (no drift)
+supabase test db                    -> 7 files, 177 assertions, all successful
+node scripts/db/verify-mapping.mjs  -> 13/13 mapping checks passed
+node scripts/db/concurrency-probe.mjs -> 4/4 scenarios passed
+```
+
+No write RPC is exposed through HTTP (`api` remains outside `api.schemas`), no
+contract or frontend source changed, and BE-03 has not started.

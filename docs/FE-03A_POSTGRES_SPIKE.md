@@ -22,8 +22,8 @@ database or provider call was involved at any point.
 2. Apply a minimal skeleton for workspaces, observations, connections,
    connection_members and private revisions with UUID primary keys,
    `UNIQUE(workspace_id,id)` and composite tenant foreign keys.
-   → **DONE (full milestone schema, not a skeleton).** Five migrations apply from
-   an empty database; `02_graph_test.sql` proves the tenant keys and FKs.
+   → **DONE (full milestone schema, not a skeleton).** Six migration groups apply
+   from an empty database; `02_graph_test.sql` proves the tenant keys and FKs.
 3. Insert the C04 LaTeX documents from the demo seed and read them back parsed;
    compare LaTeX strings exactly.
    → **DONE.** `06_content_test.sql` (JSONB + RPC round trip, 4000-char boundary,

@@ -4,10 +4,12 @@
 
 Companions: `SYMPOSIUM_INTEGRATION_CONTRACT.md` (C01–C07) and `SYMPOSIUM_FRONTEND_GUIDE.md` (F01–F09). C03 is the only browser-to-DB naming map; C04 owns content schema; C05 owns API/port semantics. This document specifies logical physical schema, constraints, transactions, RLS, storage, worker, migrations and integration plan. It is not a tested SQL migration set. Implement and test SQL incrementally; do not paste this specification into the Supabase SQL editor. No hosted connection or infrastructure provisioning performed by the author.
 
-> **Implementation status — BE-01 (2026-12-15).** Migration groups 001–003 plus the
-> idempotency and graph-layout foundations are **implemented and executed** against
-> local PostgreSQL 17.12 (Supabase CLI 3.6.0), with 161 pgTAP assertions, 12
-> mapping/projection checks and 4 two-session concurrency scenarios passing. What
+> **Implementation status — BE-01 (2026-12-15), corrected by BE-01-R1 (2026-12-16).**
+> Migration groups 001–003 plus the idempotency and graph-layout foundations, and
+> the forward-only review-correction group 006, are **implemented and executed**
+> against local PostgreSQL 17.12 (Supabase CLI 3.6.0), with 177 pgTAP assertions,
+> 13 mapping/projection checks and 4 two-session concurrency scenarios passing
+> (17 application tables: 8 `public`, 9 `private`). What
 > exists, what differs from this blueprint and what is deferred is recorded in
 > [`BE-01-DATABASE_SCHEMA.md`](BE-01-DATABASE_SCHEMA.md); the executed spike is
 > [`BE-01-POSTGRES-COMPATIBILITY.md`](BE-01-POSTGRES-COMPATIBILITY.md). D08/D09/D11

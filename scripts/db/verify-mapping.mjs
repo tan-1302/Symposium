@@ -4,9 +4,9 @@
  *
  * Proves that the shared C03 field maps in `src/domain/database-mapping.ts` still
  * describe the physical schema, that the closed vocabulary values are accepted by
- * the database, and that every safe projection emits exactly the documented DTO
- * key set. It reads the authoritative mapping file instead of duplicating it, so
- * a rename on either side fails here.
+ * the database, that every safe projection emits exactly the documented DTO key
+ * set, and that the committed generated types describe only the migration-defined
+ * schema (no test-extension artifacts).
  *
  * Usage: node scripts/db/verify-mapping.mjs
  */
@@ -240,6 +240,30 @@ async function verifyNoStage2Leak() {
   );
 }
 
+async function verifyGeneratedTypes() {
+  const source = await readFile(
+    path.join(repoRoot, "src", "server", "database", "types.generated.ts"),
+    "utf8",
+  );
+
+  // Test-only extensions (pgtap, dblink) are installed into `public` by the test
+  // files; they must never leak into the committed type artifact.
+  const artifacts = ["dblink", "pgtap", "has_table(", "results_eq("].filter(
+    (needle) => source.includes(needle),
+  );
+  const describesObservations = /"observations":\s*\{/.test(source);
+
+  record(
+    "generated database types describe the migration schema only",
+    artifacts.length === 0 && describesObservations,
+    artifacts.length > 0
+      ? `test-extension artifacts: ${artifacts.join(", ")}`
+      : describesObservations
+        ? "no test-extension artifacts"
+        : "observations table missing",
+  );
+}
+
 async function main() {
   const mapping = await readFile(
     path.join(repoRoot, "src", "domain", "database-mapping.ts"),
@@ -268,6 +292,7 @@ async function main() {
   await verifyTenantForeignKeys();
   await verifyDtoKeySets();
   await verifyNoStage2Leak();
+  await verifyGeneratedTypes();
 
   const failed = results.filter((result) => !result.ok);
   for (const result of results) {

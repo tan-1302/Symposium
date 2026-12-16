@@ -6,7 +6,29 @@ create extension if not exists pgtap;
 
 begin;
 
-select plan(24);
+select plan(27);
+
+-- BE-01-R1 / F4: the idempotency ledger is deny-by-default for browser roles
+-- and reachable only by privileged callers, matching every other private table.
+select is(
+  (select relrowsecurity from pg_class c
+     join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'private' and c.relname = 'idempotency_records'),
+  true,
+  'private.idempotency_records has row level security enabled'
+);
+
+select is(
+  has_table_privilege('authenticated', 'private.idempotency_records', 'SELECT'),
+  false,
+  'the browser role has no read privilege on the idempotency ledger'
+);
+
+select is(
+  has_table_privilege('service_role', 'private.idempotency_records', 'SELECT'),
+  true,
+  'the server role can read the ledger like the other private tables'
+);
 
 select is(
   (select outcome from private.begin_idempotent(

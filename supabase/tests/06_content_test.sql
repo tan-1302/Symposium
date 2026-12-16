@@ -6,7 +6,7 @@ create extension if not exists pgtap;
 
 begin;
 
-select plan(21);
+select plan(30);
 
 select is(
   private.rich_doc_violation(
@@ -148,10 +148,122 @@ select is(
   'LaTeX above the length boundary is rejected'
 );
 
+-- BE-01-R1 / F2: the SQL guard must match LIMITS.blockText (20 000), not 8 000.
+select is(
+  private.rich_doc_violation(
+    jsonb_build_object('schemaVersion', 1, 'doc', jsonb_build_object(
+      'type', 'doc', 'content', jsonb_build_array(
+        jsonb_build_object('type', 'paragraph', 'content', jsonb_build_array(
+          jsonb_build_object('type', 'text', 'text', repeat('x', 20000)))))))),
+  null,
+  'a text node at the 20 000 boundary is accepted'
+);
+
+select is(
+  private.rich_doc_violation(
+    jsonb_build_object('schemaVersion', 1, 'doc', jsonb_build_object(
+      'type', 'doc', 'content', jsonb_build_array(
+        jsonb_build_object('type', 'paragraph', 'content', jsonb_build_array(
+          jsonb_build_object('type', 'text', 'text', repeat('x', 20001)))))))),
+  'text_too_long',
+  'a text node one character above the boundary is rejected'
+);
+
+-- BE-01-R1 / F3: shapes the shared schema rejects must not be stored.
+select is(
+  private.rich_doc_violation(
+    '{"schemaVersion": 1, "doc": {"type": "doc", "content": [
+       {"type": "paragraph", "content": [{"type": "text", "text": null}]}]}}'::jsonb),
+  'text_required',
+  'a JSON null text field on a text node is rejected'
+);
+
+select is(
+  private.rich_doc_violation(
+    '{"schemaVersion": 1, "doc": {"type": "doc", "content": [
+       {"type": "paragraph", "text": null}]}}'::jsonb),
+  'text_on_non_text_node',
+  'a JSON null text field on a non-text node is rejected'
+);
+
+select is(
+  private.rich_doc_violation(
+    '{"schemaVersion": 1, "doc": {"type": "doc", "content": [
+       {"type": "paragraph", "text": ""}]}}'::jsonb),
+  null,
+  'an empty text key on a non-text node matches the shared schema'
+);
+
+select is(
+  private.rich_doc_violation(
+    '{"schemaVersion": 1, "doc": {"type": "doc", "content": [
+       {"type": "paragraph", "content": [
+         {"type": "entityReference", "attrs": {
+            "entityRef": {"type": "observation", "id": "10000000-0000-4000-8000-000000000001"},
+            "label": ""}}]}]}}'::jsonb),
+  'invalid_entity_ref_label',
+  'an empty entityReference label is rejected'
+);
+
+select is(
+  private.rich_doc_violation(
+    '{"schemaVersion": 1, "doc": {"type": "doc", "content": [
+       {"type": "paragraph", "content": [
+         {"type": "entityReference", "attrs": {
+            "entityRef": {"type": "observation", "id": "10000000-0000-4000-8000-000000000001"},
+            "label": null}}]}]}}'::jsonb),
+  'invalid_entity_ref_label',
+  'a JSON null entityReference label is rejected'
+);
+
+select is(
+  private.rich_doc_violation(
+    '{"schemaVersion": 1, "doc": {"type": "doc", "content": [
+       {"type": "paragraph", "content": [
+         {"type": "entityReference", "attrs": {
+            "entityRef": {"type": "observation", "id": "10000000-0000-4000-8000-000000000001"},
+            "label": "Wave function"}}]}]}}'::jsonb),
+  null,
+  'a valid non-empty entityReference label is accepted'
+);
+
 -- Exact source preservation through JSONB and the RPC boundary.
 set local role authenticated;
 set local request.jwt.claims =
   '{"sub": "11111111-1111-4111-8111-111111111111", "role": "authenticated"}';
+
+-- BE-01-R1 / F2: end-to-end proof that the RPC now accepts what the shared
+-- schema accepts (a 9 000-character text node, previously blocked at 8 000).
+select lives_ok(
+  $sql$select api.create_research_entry(
+         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+         jsonb_build_object(
+           'entityRef', jsonb_build_object(
+             'type', 'observation',
+             'id', '10000000-0000-4000-8000-000000000002'
+           ),
+           'type', 'raw_thought',
+           'content', jsonb_build_object(
+             'schemaVersion', 1,
+             'doc', jsonb_build_object(
+               'type', 'doc',
+               'content', jsonb_build_array(
+                 jsonb_build_object(
+                   'type', 'paragraph',
+                   'content', jsonb_build_array(
+                     jsonb_build_object('type', 'text', 'text', repeat('y', 9000))
+                   )
+                 )
+               )
+             )
+           )
+         ),
+         repeat('c', 64),
+         'boundary-text-key-1'
+       )$sql$,
+  'the RPC accepts a 9 000-character text node after the limit alignment'
+);
+
 
 create temp table latex_probe on commit drop as
 with expected as (

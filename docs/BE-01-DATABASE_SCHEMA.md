@@ -42,12 +42,13 @@ supabase/
     20261215120200_be01_003_research_foundation.sql
     20261215120300_be01_004_idempotency_and_mutations.sql
     20261215120400_be01_005_graph_layout.sql
+    20261215120500_be01_006_review_corrections.sql
   seed.sql                         deterministic synthetic fixtures
-  tests/                           7 pgTAP suites (161 assertions)
+  tests/                           7 pgTAP suites (177 assertions)
 scripts/db/
   psql.mjs                         docker-exec psql runner (no new dependency)
-  generate-types.mjs               regenerates types.generated.ts (UTF-8, LF)
-  verify-mapping.mjs               C03 field-map / DTO-key / canary verification
+  generate-types.mjs               regenerates types.generated.ts (UTF-8, LF) + --check drift mode
+  verify-mapping.mjs               C03 field-map / DTO-key / canary / type-artifact verification
   concurrency-probe.mjs            two independent psql sessions racing
 src/server/
   config.ts                        server-only, fail-closed configuration
@@ -61,9 +62,10 @@ Reproduce from scratch:
 ```powershell
 npm run db:start          # npx supabase@3.6.0 start
 npm run db:reset          # migrations + seed against the disposable local DB
-npm run db:test           # pgTAP: 7 files / 161 assertions
+npm run db:test           # pgTAP: 7 files / 177 assertions
 npm run db:types          # regenerate src/server/database/types.generated.ts
-npm run db:verify         # 12 mapping / projection checks
+npm run db:types:check    # fail if the committed types drift from a clean schema
+npm run db:verify         # 13 mapping / projection checks
 npm run db:concurrency    # 4 two-session concurrency scenarios
 ```
 
@@ -78,6 +80,10 @@ Three schemas, all created by migration 001:
 | `public` | Scoped user resources | `authenticated`: `SELECT` only, filtered by RLS |
 | `private` | Membership, revisions, sources, reveals, idempotency | No table privilege at all; `USAGE` only so policy helpers can be executed |
 | `api` | Narrow security-definer RPCs | `authenticated`: `EXECUTE` on the listed functions only |
+
+The milestone defines **17 application tables**: 8 in `public` and 9 in `private`
+(an earlier BE-01 report said 19; corrected in BE-01-R1). No table was added or
+removed by the correction migration.
 
 `private` is **not** in `api.schemas`, so the Data API cannot reach it even if a
 future grant were added by mistake. Schema USAGE without table privileges is not
@@ -157,6 +163,10 @@ idempotency_key)` is the primary key. Columns: canonical `request_hash`
 (`^[0-9a-f]{64}$`), `result_table`, `result_id`, `created_at`, `expires_at`
 (`>= created_at + 30 days`, enforced by CHECK). It stores a hash and a reference
 only: never a request body, never a Stage 2 payload, never a secret.
+
+Security (BE-01-R1 / F4): RLS is **enabled with no policy** (deny by default),
+`anon` and `authenticated` have no table privileges, and `service_role` holds
+`select, insert, update, delete` — identical to every other private table.
 
 Operations: `create:observation`, `create:connection`, `create:research`
 (C08 values) plus `delete:research`. The last one is a **database-side addition**
@@ -259,6 +269,9 @@ Deny by default, in the same migration that creates the table.
 | all `private` tables | none | none | all |
 | `api.*` | none | `EXECUTE` on the catalogue above | all |
 
+Every private table, including `private.idempotency_records` (BE-01-R1 / F4), has
+RLS enabled with no policy; `private` schema `USAGE` does not confer table access.
+
 There is **no INSERT/UPDATE/DELETE grant on any graph or research table** for a
 browser role: every write goes through an RPC that verifies the workspace, the
 version and the invariants. A direct Data API write is refused by privilege, not
@@ -285,9 +298,19 @@ shared Zod schema (`src/domain/content.ts`) would refuse.
 Checked: document object shape, `schemaVersion = 1`, root `doc`, node allowlist,
 nesting allowlist, per-node attr allowlist and value ranges (heading level, list
 start, code language, cell spans, image attachment UUID/alt/size, entity
-reference), marks only on text with a safe `http`/`https`/`mailto` (or relative)
+reference label 1–160 when present), marks only on text with a safe
+`http`/`https`/`mailto` (or relative)
 link, LaTeX length 4000 and command screen, mark/attr payload limits, node count
 2000, depth 64 and serialized size 512 000.
+
+BE-01-R1 alignment with `src/domain/content.ts` (and `LIMITS`):
+
+* a text node's `text` is capped at **20 000** characters (`LIMITS.blockText`,
+  previously 8 000 in SQL);
+* JSON `null` `text` is rejected on every node; a non-text node may carry only an
+  absent `text` or the empty string, matching the shared optional-string schema;
+* an `entityReference` `label`, when present, must be a string of 1–160
+  characters (empty and JSON `null` labels are rejected).
 
 LaTeX is stored as source: no generated HTML, no rewriting. `03_research_test.sql`
 and `06_content_test.sql` assert byte-exact round trips through JSONB and the RPC,
@@ -323,7 +346,7 @@ The shared contracts were **not modified**. System 1 owns `src/domain/*` and the
 
 | Contract | Status |
 | --- | --- |
-| C03 field map | Verified unchanged: every mapped column exists, every kind value is accepted by a check constraint, every projection emits exactly the documented key set (`db:verify`: 12/12) |
+| C03 field map | Verified unchanged: every mapped column exists, every kind value is accepted by a check constraint, every projection emits exactly the documented key set, and the committed generated types contain no test artifacts (`db:verify`: 13/13) |
 | C03 `memberIds` | Ordered by `connection_members.ordinal`, contiguous from 0 |
 | C04 RichDoc / RichBlocks | Stored as JSONB; validated by the shared Zod schemas *and* the database guard |
 | C04 LaTeX | Exact source, no normalization |
@@ -348,7 +371,37 @@ FE-03B/BE-03 and is not implemented here.
 
 ---
 
-## 9. Deferred to later milestones
+## 9. BE-01-R1 review corrections (2026-12-16)
+
+Independent review of `902e272` returned **ACCEPTED WITH CONDITIONS** with five
+findings. A sixth item corrects the reported application table count. All are
+fixed in the forward-only migration
+`20261215120500_be01_006_review_corrections.sql`; groups 001–005 are preserved
+unchanged (no table is dropped or recreated).
+
+| # | Finding | Correction | Regression test |
+| --- | --- | --- | --- |
+| F1 | `kind` missing or JSON `null` fell through `NULL NOT IN (...)` and was coerced to a Self-Observation / Self-String | `api.create_observation` and `api.create_connection` require `v_kind is not null` and an explicit union member; otherwise `SY005` (`invalid_kind`) | `02_graph_test.sql`: missing/null `kind` rejected on both RPCs |
+| F2 | SQL text-node limit was 8 000 while the shared contract uses `LIMITS.blockText = 20 000` | `private.tiptap_node_violation` accepts up to 20 000 characters | `06_content_test.sql`: 20 000 accepted, 20 001 rejected, 9 000-character node accepted through the RPC |
+| F3 | JSON `null` text fields and empty `entityReference` labels were accepted even though the shared Zod schema rejects them | non-text `text` must be absent or `""`; JSON `null`/non-empty rejected; label must be 1–160 characters when present | `06_content_test.sql`: null text on text/non-text nodes; empty/null/valid labels |
+| F4 | `private.idempotency_records` was the only private table without RLS (and without the standard `service_role` grant) | RLS enabled with **no policy** (deny by default), `anon`/`authenticated` revoked, `service_role` granted `select, insert, update, delete` | `04_idempotency_test.sql`: `relrowsecurity = true`, no browser `SELECT`, `service_role` `SELECT` |
+| F5 | Committed `types.generated.ts` contained `dblink` test-extension artifacts | Regenerated from a clean `db reset`; the generator now refuses to run while `pgtap`/`dblink` is installed in `public` and supports `--check` (`npm run db:types:check`); `db:verify` asserts the artifact is clean | `db:types:check`; `db:verify` generated-types check |
+| — | Reported application table count was 19 | **17 application tables** (8 `public`, 9 `private`) | Verified against `pg_tables` after `db reset`; no table added/removed by 006 |
+
+Table count breakdown: `public` — profiles, workspaces, observations, connections,
+connection_members, research_entries, graph_layouts, graph_layout_positions (8);
+`private` — workspace_members, observation_revisions, connection_revisions,
+observation_reveals, connection_reveals, sources, observation_sources,
+connection_sources, idempotency_records (9).
+
+Verification after the corrections: clean `db reset` applies **6/6** groups;
+`db:test` **7 files / 177 assertions**; `db:verify` **13/13**; `db:concurrency`
+**4/4**; lint, typecheck, 87 unit tests and production build green;
+`db:types:check` reports no drift.
+
+---
+
+## 10. Deferred to later milestones
 
 | Item | Milestone |
 | --- | --- |

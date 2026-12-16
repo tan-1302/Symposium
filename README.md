@@ -97,9 +97,10 @@ mode fails closed rather than falling back.
 
 ```powershell
 npm run db:start        # local Supabase stack (PostgreSQL 17.12) — needs Docker
-npm run db:reset        # apply the 5 migrations + the deterministic seed
-npm run db:test         # pgTAP: 7 suites / 161 assertions
+npm run db:reset        # apply the 6 migrations + the deterministic seed
+npm run db:test         # pgTAP: 7 suites / 177 assertions
 npm run db:types        # regenerate src/server/database/types.generated.ts
+npm run db:types:check  # clean-schema type drift check (no test artifacts)
 npm run db:verify       # C03 field-map, DTO key-set and Stage 2 canary checks
 npm run db:concurrency  # two independent sessions: idempotency, ordinal, layout, delete
 ```

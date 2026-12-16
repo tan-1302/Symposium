@@ -11,8 +11,9 @@ Run from the repository root, with Docker Desktop running:
 ```powershell
 npm run db:start        # npx supabase@3.6.0 start   (PostgreSQL 17.12)
 npm run db:reset        # migrations + deterministic seed from an empty DB
-npm run db:test         # pgTAP suites in supabase/tests (7 files, 161 assertions)
+npm run db:test         # pgTAP suites in supabase/tests (7 files, 177 assertions)
 npm run db:types        # regenerate src/server/database/types.generated.ts
+npm run db:types:check  # fail if committed generated types drift from a clean schema
 npm run db:verify       # C03 mapping / DTO key / Stage 2 canary checks
 npm run db:concurrency  # two independent psql sessions racing
 npm run db:stop         # keep the volumes; no destructive flags
@@ -26,7 +27,7 @@ dependency, so the frontend install stays unchanged.
 | Path | Contents |
 | --- | --- |
 | `config.jsonc` | local stack configuration (`project_id = symposium`, `auto_expose_new_tables = false`) |
-| `migrations/` | timestamped, forward-only SQL migrations (5 groups: identity, graph, research, idempotency, layout) |
+| `migrations/` | timestamped, forward-only SQL migrations (6 groups: identity, graph, research, idempotency, layout, BE-01-R1 review corrections) |
 | `seed.sql` | synthetic two-user fixtures: all four entity kinds, a three-member Connection, locked and revealed revisions, LaTeX documents, layouts |
 | `tests/` | pgTAP suites run by `supabase test db` |
 
