@@ -243,6 +243,120 @@ async function verifyNoStage2Leak() {
   );
 }
 
+/**
+ * Split the generated `Database` type into its top-level schema blocks by brace
+ * depth (string/comment aware). Function names that legitimately appear inside
+ * e.g. `graph_api` can then never be confused with an `api`-schema leak, and a
+ * real `api`/`private` schema block is detected precisely.
+ */
+function collectGeneratedSchemas(source) {
+  const marker = "export type Database = {";
+  const start = source.indexOf(marker);
+  const schemas = new Map();
+  if (start === -1) return schemas;
+
+  let depth = 0;
+  let index = start;
+  let current = null;
+
+  while (index < source.length) {
+    const char = source[index];
+    const next = source[index + 1];
+
+    if (char === "/" && next === "/") {
+      const end = source.indexOf("\n", index);
+      index = end === -1 ? source.length : end + 1;
+      continue;
+    }
+    if (char === "/" && next === "*") {
+      const end = source.indexOf("*/", index + 2);
+      index = end === -1 ? source.length : end + 2;
+      continue;
+    }
+    if (char === '"') {
+      let cursor = index + 1;
+      while (cursor < source.length) {
+        if (source[cursor] === "\\") {
+          cursor += 2;
+          continue;
+        }
+        if (source[cursor] === '"') break;
+        cursor += 1;
+      }
+      index = cursor + 1;
+      continue;
+    }
+    if (char === "{") {
+      depth += 1;
+      if (depth === 2) {
+        const before = source.slice(Math.max(0, index - 80), index);
+        const match = /"([A-Za-z_][A-Za-z0-9_]*)":\s*$/.exec(before);
+        current = match ? { name: match[1], bodyStart: index } : null;
+      }
+      index += 1;
+      continue;
+    }
+    if (char === "}") {
+      if (depth === 2 && current) {
+        schemas.set(current.name, source.slice(current.bodyStart, index + 1));
+        current = null;
+      }
+      depth -= 1;
+      // Stop at the end of `export type Database = { … }` so `Constants` (which
+      // repeats the schema keys for enum constants) can never overwrite a block.
+      if (depth === 0) break;
+      index += 1;
+      continue;
+    }
+    index += 1;
+  }
+
+  return schemas;
+}
+
+/**
+ * The exact schema set the committed types may describe: the Supabase default
+ * `graphql_public`, the RLS-protected `public` tables and the two deliberately
+ * narrow exposed RPC surfaces. `api` and `private` must never appear.
+ */
+const EXPECTED_GENERATED_SCHEMAS = [
+  "auth_api",
+  "graph_api",
+  "graphql_public",
+  "public",
+];
+
+/** Wrappers BE-03 exposes through the narrow `graph_api` schema. */
+const EXPECTED_GRAPH_API_WRAPPERS = [
+  "archive_connection",
+  "archive_observation",
+  "create_cluster",
+  "create_connection",
+  "create_observation",
+  "get_clusters",
+  "get_connection",
+  "get_graph_snapshot",
+  "get_layout",
+  "get_observation",
+  "patch_layout",
+  "preview_archive",
+  "search_knowledge",
+  "update_cluster",
+  "update_connection",
+  "update_observation",
+];
+
+/** Functions that must never appear in the exposed `graph_api` surface. */
+const FORBIDDEN_GRAPH_API_FUNCTIONS = [
+  "bootstrap_account",
+  "create_research_entry",
+  "delete_research_entry",
+  "get_learning",
+  "get_session_context",
+  "reveal_learning",
+  "update_research_entry",
+];
+
 async function verifyGeneratedTypes() {
   const source = await readFile(
     path.join(repoRoot, "src", "server", "database", "types.generated.ts"),
@@ -254,30 +368,57 @@ async function verifyGeneratedTypes() {
   const artifacts = ["dblink", "pgtap", "has_table(", "results_eq("].filter(
     (needle) => source.includes(needle),
   );
-  const describesObservations = /"observations":\s*\{/.test(source);
-  const describesAuthApi = /"auth_api":\s*\{/.test(source);
-  const exposesBroadApi = [
-    "create_observation",
-    "create_connection",
-    "patch_layout",
-    "delete_research_entry",
-  ].some((name) => source.includes(`"${name}":`));
+
+  const schemas = collectGeneratedSchemas(source);
+  const schemaNames = [...schemas.keys()].sort();
+  const schemasExact =
+    JSON.stringify(schemaNames) === JSON.stringify(EXPECTED_GENERATED_SCHEMAS);
+  const leakedUnexposedSchemas = ["api", "private"].filter((name) =>
+    schemas.has(name),
+  );
+
+  const publicBody = schemas.get("public") ?? "";
+  const authBody = schemas.get("auth_api") ?? "";
+  const graphBody = schemas.get("graph_api") ?? "";
+
+  const describesObservations = /"observations":\s*\{/.test(publicBody);
+  const authFunctions = ["bootstrap_account", "get_session_context"].filter(
+    (name) => authBody.includes(`"${name}":`),
+  );
+  const missingGraphWrappers = EXPECTED_GRAPH_API_WRAPPERS.filter(
+    (name) => !graphBody.includes(`"${name}":`),
+  );
+  const forbiddenGraphFunctions = FORBIDDEN_GRAPH_API_FUNCTIONS.filter((name) =>
+    graphBody.includes(`"${name}":`),
+  );
+
+  const detail =
+    artifacts.length > 0
+      ? `test-extension artifacts: ${artifacts.join(", ")}`
+      : !schemasExact
+        ? `generated schemas ${JSON.stringify(schemaNames)} != ${JSON.stringify(EXPECTED_GENERATED_SCHEMAS)}`
+        : leakedUnexposedSchemas.length > 0
+          ? `unexposed schemas present: ${leakedUnexposedSchemas.join(", ")}`
+          : !describesObservations
+            ? "observations table missing from public"
+            : authFunctions.length !== 2
+              ? `auth_api wrappers incomplete: ${authFunctions.join(", ") || "none"}`
+              : missingGraphWrappers.length > 0
+                ? `graph_api wrappers missing: ${missingGraphWrappers.join(", ")}`
+                : forbiddenGraphFunctions.length > 0
+                  ? `unexpected graph_api functions: ${forbiddenGraphFunctions.join(", ")}`
+                  : `schemas ${schemaNames.join(", ")}; ${EXPECTED_GRAPH_API_WRAPPERS.length} graph_api wrappers; api/private absent`;
 
   record(
     "generated database types describe the migration schema only",
     artifacts.length === 0 &&
+      schemasExact &&
+      leakedUnexposedSchemas.length === 0 &&
       describesObservations &&
-      describesAuthApi &&
-      !exposesBroadApi,
-    artifacts.length > 0
-      ? `test-extension artifacts: ${artifacts.join(", ")}`
-      : !describesObservations
-        ? "observations table missing"
-        : !describesAuthApi
-          ? "auth_api schema missing"
-          : exposesBroadApi
-            ? "broad api RPCs unexpectedly present in generated types"
-            : "no test-extension artifacts; auth_api present; broad api RPCs absent",
+      authFunctions.length === 2 &&
+      missingGraphWrappers.length === 0 &&
+      forbiddenGraphFunctions.length === 0,
+    detail,
   );
 }
 
