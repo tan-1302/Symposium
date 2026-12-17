@@ -49,7 +49,7 @@ export function ToolbarAction({
             disabled={disabled}
             aria-label={label}
           >
-            <Icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
+            <Icon className="size-5" strokeWidth={1.75} aria-hidden="true" />
           </Button>
         </span>
       </TooltipTrigger>

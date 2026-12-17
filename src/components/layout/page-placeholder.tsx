@@ -31,18 +31,18 @@ export function PagePlaceholder({
 }: PagePlaceholderProps) {
   return (
     <div className="scrollbar-subtle h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-2xl px-5 py-8 sm:px-8 sm:py-12">
+      <div className="mx-auto w-full max-w-3xl px-6 py-10 sm:px-10 sm:py-14">
         <header>
           <p className="label-mono text-subtle-foreground">{eyebrow}</p>
-          <h1 className="mt-2.5 text-[22px] leading-tight font-medium tracking-[-0.02em] text-foreground">
+          <h1 className="mt-3 text-display leading-tight font-semibold tracking-[-0.025em] text-foreground">
             {title}
           </h1>
-          <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-muted-foreground">
+          <p className="mt-3 max-w-2xl font-serif text-[18px] leading-relaxed text-muted-foreground">
             {description}
           </p>
         </header>
 
-        <Separator className="my-6" />
+        <Separator className="my-8" />
 
         <EmptyState
           icon={icon}
@@ -51,20 +51,20 @@ export function PagePlaceholder({
           description={emptyDescription}
         />
 
-        <section aria-labelledby="planned-scope" className="mt-8">
+        <section aria-labelledby="planned-scope" className="mt-10">
           <h2
             id="planned-scope"
-            className="label-mono text-subtle-foreground"
+            className="text-heading font-medium tracking-[-0.02em] text-foreground"
           >
             Planned scope
           </h2>
-          <ol className="mt-3 divide-y divide-hairline border-y border-hairline">
+          <ol className="mt-4 divide-y divide-hairline border-y border-hairline">
             {scope.map((item, index) => (
-              <li key={item} className="flex items-baseline gap-3 py-2">
-                <span className="numeric w-6 shrink-0 text-[11px] text-subtle-foreground">
+              <li key={item} className="flex items-baseline gap-4 py-3">
+                <span className="numeric w-6 shrink-0 text-ui-sm text-subtle-foreground">
                   {String(index + 1).padStart(2, "0")}
                 </span>
-                <span className="text-[13px] leading-relaxed text-muted-foreground">
+                <span className="text-ui-lg leading-relaxed text-muted-foreground">
                   {item}
                 </span>
               </li>

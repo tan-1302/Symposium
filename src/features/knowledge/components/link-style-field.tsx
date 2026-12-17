@@ -19,9 +19,9 @@ export function LinkStyleField({
   disabled?: boolean;
 }) {
   return (
-    <div className="glass-inset rounded-xl p-2">
-      <div role="group" aria-label="Edge tone" className="flex items-center gap-1">
-        <span className="label-mono w-14 text-subtle-foreground">Tone</span>
+    <div className="glass-inset rounded-2xl p-3">
+      <div role="group" aria-label="Edge tone" className="flex items-center gap-1.5">
+        <span className="label-mono w-16 text-subtle-foreground">Tone</span>
         {TONES.map((tone) => (
           <Button
             key={tone}
@@ -39,9 +39,9 @@ export function LinkStyleField({
       <div
         role="group"
         aria-label="Edge weight"
-        className="mt-1.5 flex items-center gap-1"
+        className="mt-2 flex items-center gap-1.5"
       >
-        <span className="label-mono w-14 text-subtle-foreground">Weight</span>
+        <span className="label-mono w-16 text-subtle-foreground">Weight</span>
         {WEIGHTS.map((weight) => (
           <Button
             key={weight}
@@ -53,16 +53,16 @@ export function LinkStyleField({
             disabled={disabled}
             onClick={() => onChange({ ...style, weight })}
           >
-            <span className="numeric text-[11px]">{weight}</span>
+            <span className="numeric text-ui-sm">{weight}</span>
           </Button>
         ))}
       </div>
       <div
         role="group"
         aria-label="Edge dash"
-        className="mt-1.5 flex items-center gap-1"
+        className="mt-2 flex items-center gap-1.5"
       >
-        <span className="label-mono w-14 text-subtle-foreground">Dash</span>
+        <span className="label-mono w-16 text-subtle-foreground">Dash</span>
         {DASHES.map((dash) => (
           <Button
             key={dash}

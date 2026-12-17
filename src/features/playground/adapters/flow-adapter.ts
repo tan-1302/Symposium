@@ -25,7 +25,7 @@ export type RelationshipFlowEdge = Edge<
   RelationshipKind
 >;
 
-export const FLOW_NODE_SIZE = { width: 240, height: 112 } as const;
+export const FLOW_NODE_SIZE = { width: 320, height: 150 } as const;
 
 export type FlowHandleSide = "left" | "right" | "top" | "bottom";
 

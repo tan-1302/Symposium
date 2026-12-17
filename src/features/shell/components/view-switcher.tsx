@@ -20,14 +20,14 @@ export function ViewSwitcher() {
     <div
       role="group"
       aria-label="Graph view"
-      className="glass-track relative hidden h-8 w-[252px] shrink-0 items-center rounded-full p-1 lg:flex"
+      className="glass-track relative hidden h-12 w-[356px] shrink-0 items-center rounded-full p-1.5 lg:flex"
     >
       <span
         aria-hidden="true"
         data-glass=""
-        className="glass-thumb pointer-events-none absolute inset-y-1 left-1 rounded-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+        className="glass-thumb pointer-events-none absolute inset-y-1.5 left-1.5 rounded-full transition-transform duration-300 ease-[var(--ease-out-soft)] motion-reduce:transition-none"
         style={{
-          width: `calc((100% - 0.5rem) / ${graphViews.length})`,
+          width: `calc((100% - 0.75rem) / ${graphViews.length})`,
           transform: `translateX(${activeIndex * 100}%)`,
         }}
       />
@@ -43,8 +43,8 @@ export function ViewSwitcher() {
             aria-pressed={active}
             title={item.description}
             className={cn(
-              "relative z-10 h-6 min-w-0 flex-1 rounded-full font-mono text-[10px] font-medium tracking-[0.1em] uppercase outline-none",
-              "transition-[color,translate,scale] duration-200",
+              "relative z-10 h-9 min-w-0 flex-1 rounded-full font-mono text-[11.5px] font-semibold tracking-[0.07em] uppercase outline-none",
+              "transition-[color,translate,scale] duration-200 ease-[var(--ease-out-soft)]",
               "focus-ring",
               "hover:-translate-y-px active:translate-y-0 active:scale-95",
               active

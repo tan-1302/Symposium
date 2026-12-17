@@ -8,7 +8,7 @@ function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
       data-slot="textarea"
       data-glass=""
       className={cn(
-        "flex min-h-[72px] w-full min-w-0 resize-y rounded-xl px-3 py-2 text-[13px] leading-relaxed text-foreground shadow-none outline-none",
+        "flex min-h-[112px] w-full min-w-0 resize-y rounded-2xl px-4 py-3 text-ui leading-relaxed text-foreground shadow-none outline-none",
         "glass-inset",
         "placeholder:text-subtle-foreground",
         "selection:bg-surface-active selection:text-foreground",

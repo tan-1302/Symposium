@@ -5,7 +5,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "group/button relative inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap font-medium select-none outline-none disabled:pointer-events-none disabled:opacity-60 focus-ring [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "group/button relative inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap font-medium select-none outline-none disabled:pointer-events-none disabled:opacity-55 focus-ring [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -14,15 +14,15 @@ const buttonVariants = cva(
         secondary: "glass glass-interactive text-foreground",
         outline: "glass glass-interactive text-foreground",
         ghost:
-          "rounded-full text-muted-foreground transition-colors duration-150 hover:bg-surface-hover/70 hover:text-foreground active:bg-surface-hover",
+          "rounded-full text-muted-foreground transition-[background-color,color,transform] duration-150 ease-[var(--ease-out-soft)] hover:bg-surface-hover/70 hover:text-foreground active:scale-[0.97] active:bg-surface-hover active:duration-100",
         link: "text-foreground underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-8 rounded-full px-3.5 text-[13px]",
-        sm: "h-7 rounded-full px-3 text-xs",
-        lg: "h-9 rounded-full px-4 text-sm",
-        icon: "size-8 rounded-full",
-        "icon-sm": "size-7 rounded-full",
+        default: "h-12 rounded-full px-5 text-ui",
+        sm: "h-11 rounded-full px-4 text-ui-sm",
+        lg: "h-14 rounded-full px-6 text-ui-lg",
+        icon: "size-12 rounded-full",
+        "icon-sm": "size-11 rounded-full",
       },
     },
     defaultVariants: {
@@ -31,6 +31,7 @@ const buttonVariants = cva(
     },
   },
 );
+
 
 function Button({
   className,

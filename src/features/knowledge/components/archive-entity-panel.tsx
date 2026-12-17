@@ -78,13 +78,13 @@ export function ArchiveEntityPanel({
 
   if (preview.isPending) {
     return (
-      <div className="flex flex-1 items-center justify-center px-4 py-10">
+      <div className="flex flex-1 items-center justify-center px-5 py-12">
         <p
           role="status"
-          className="flex items-center gap-2 text-[13px] text-muted-foreground"
+          className="flex items-center gap-2.5 text-ui-sm text-muted-foreground"
         >
           <LoaderCircle
-            className="size-4 animate-spin motion-reduce:animate-none"
+            className="size-5 animate-spin motion-reduce:animate-none"
             aria-hidden="true"
           />
           Building the archive preview…
@@ -95,13 +95,13 @@ export function ArchiveEntityPanel({
 
   if (preview.isError || !preview.data) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-10 text-center">
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-5 py-12 text-center">
         <AlertTriangle
-          className="size-4 text-muted-foreground"
+          className="size-5 text-muted-foreground"
           strokeWidth={1.75}
           aria-hidden="true"
         />
-        <p role="alert" className="text-[13px] text-foreground">
+        <p role="alert" className="text-ui-sm text-foreground">
           {toUserMessage(preview.error)}
         </p>
         <Button
@@ -120,28 +120,28 @@ export function ArchiveEntityPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="scrollbar-subtle flex-1 overflow-y-auto px-4 pb-2">
-        <div className="glass-inset rounded-xl px-3 py-2">
+      <div className="scrollbar-subtle flex-1 overflow-y-auto px-5 pb-4">
+        <div className="glass-inset rounded-2xl px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <span className="label-mono text-subtle-foreground">
               {entityRef.type === "observation" ? "Observation" : "Relationship"}
             </span>
-            <span className="numeric text-[10px] text-subtle-foreground">
+            <span className="numeric text-caption text-subtle-foreground">
               v{data.version}
             </span>
           </div>
-          <p className="mt-1 text-[14px] font-medium text-foreground">
+          <p className="mt-1.5 text-ui-lg font-medium tracking-[-0.01em] text-foreground">
             {title ?? "Untitled entity"}
           </p>
         </div>
 
-        <p className="mt-3 text-[12px] leading-relaxed text-muted-foreground">
+        <p className="mt-4 text-ui-sm leading-relaxed text-muted-foreground">
           Archiving removes this entity from the Playground. Nothing is
           permanently deleted in this milestone: ordered membership, research,
           revisions and sources are preserved for a future restore flow.
         </p>
 
-        <dl className="glass-inset mt-3 divide-y divide-hairline overflow-hidden rounded-xl">
+        <dl className="glass-inset mt-4 divide-y divide-hairline overflow-hidden rounded-2xl">
           {[
             {
               label: "Incident relationships",
@@ -166,26 +166,26 @@ export function ArchiveEntityPanel({
           ].map((row) => (
             <div
               key={row.label}
-              className="flex items-center justify-between gap-3 px-2.5 py-2"
+              className="flex items-center justify-between gap-3 px-3.5 py-2.5"
             >
-              <dt className="text-[12px] text-muted-foreground">{row.label}</dt>
-              <dd className="numeric text-[12px] text-foreground">{row.value}</dd>
+              <dt className="text-ui-sm text-muted-foreground">{row.label}</dt>
+              <dd className="numeric text-ui-sm text-foreground">{row.value}</dd>
             </div>
           ))}
         </dl>
 
         {data.affectedRelationships.length > 0 ? (
           <>
-            <h3 className="label-mono mt-4 text-subtle-foreground">
+            <h3 className="label-mono mt-5 text-subtle-foreground">
               Relationships archived with this observation
             </h3>
-            <ul className="glass-inset mt-2 divide-y divide-hairline overflow-hidden rounded-xl">
+            <ul className="glass-inset mt-2.5 divide-y divide-hairline overflow-hidden rounded-2xl">
               {data.affectedRelationships.map((item) => (
                 <li
                   key={item.id}
-                  className="flex items-center justify-between gap-3 px-2.5 py-2"
+                  className="flex items-center justify-between gap-3 px-3.5 py-2.5"
                 >
-                  <span className="min-w-0 truncate text-[12px] text-foreground">
+                  <span className="min-w-0 truncate text-ui-sm text-foreground">
                     {item.title ?? relationshipFallbackLabel(item.kind)}
                   </span>
                   <span className="label-mono shrink-0 text-subtle-foreground">
@@ -201,10 +201,10 @@ export function ArchiveEntityPanel({
         {message ? (
           <p
             role="alert"
-            className="glass-inset mt-3 flex items-start gap-2 rounded-xl px-2.5 py-2 text-[12px] leading-relaxed text-foreground"
+            className="glass-inset mt-4 flex items-start gap-2.5 rounded-2xl px-3.5 py-3 text-ui-sm leading-relaxed text-foreground"
           >
             <AlertTriangle
-              className="mt-0.5 size-3.5 shrink-0"
+              className="mt-0.5 size-5 shrink-0"
               strokeWidth={1.75}
               aria-hidden="true"
             />
@@ -213,7 +213,7 @@ export function ArchiveEntityPanel({
         ) : null}
       </div>
 
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-hairline px-4 py-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-hairline px-5 py-4">
         <Button
           type="button"
           variant="ghost"

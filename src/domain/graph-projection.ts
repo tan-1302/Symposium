@@ -19,8 +19,8 @@ import {
 } from "@/domain/graph";
 
 const FALLBACK_COLUMNS = 4;
-const FALLBACK_COLUMN_WIDTH = 300;
-const FALLBACK_ROW_HEIGHT = 160;
+const FALLBACK_COLUMN_WIDTH = 460;
+const FALLBACK_ROW_HEIGHT = 300;
 
 /** Deterministic grid position for nodes without a saved layout position. */
 export function getFallbackPosition(index: number): GraphPosition {
