@@ -55,6 +55,8 @@ export function DemoApplicationProvider({
           simulateReadFailure: () => demoRuntime.failNextRead(),
           simulateLayoutWriteFailure: () =>
             demoRuntime.failNextLayoutWriteOnce(),
+          simulateResearchWriteFailure: () =>
+            demoRuntime.failNextResearchWriteOnce(),
         },
       },
     };

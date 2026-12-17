@@ -59,6 +59,10 @@ export function DemoDataControls() {
     demoCapabilities.simulateLayoutWriteFailure();
   }
 
+  function simulateResearchFailure() {
+    demoCapabilities.simulateResearchWriteFailure();
+  }
+
   return (
     <details className="pointer-events-auto group w-full max-w-[300px]">
       <summary className="glass flex h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-full px-3.5">
@@ -127,6 +131,14 @@ export function DemoDataControls() {
             onClick={simulateLayoutFailure}
           >
             Simulate layout write failure
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full justify-start"
+            onClick={simulateResearchFailure}
+          >
+            Simulate research save failure
           </Button>
         </div>
       </div>

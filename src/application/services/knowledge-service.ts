@@ -29,6 +29,7 @@ import type {
   CreateResearchEntryInput,
   Learning,
   ResearchEntry,
+  RevisionSummary,
   UpdateResearchEntryInput,
 } from "@/domain/research";
 
@@ -95,6 +96,10 @@ export interface KnowledgeServiceApi {
     revisionId: string,
     signal?: AbortSignal,
   ): Promise<Learning>;
+  listRevisions(
+    entityRef: EntityRef,
+    signal?: AbortSignal,
+  ): Promise<RevisionSummary[]>;
   listResearch(
     entityRef: EntityRef,
     signal?: AbortSignal,
@@ -230,6 +235,13 @@ export class KnowledgeService implements KnowledgeServiceApi {
     signal?: AbortSignal,
   ): Promise<Learning> {
     return this.ports.learning.reveal(entityRef, revisionId, signal);
+  }
+
+  async listRevisions(
+    entityRef: EntityRef,
+    signal?: AbortSignal,
+  ): Promise<RevisionSummary[]> {
+    return this.ports.learning.listRevisions(entityRef, signal);
   }
 
   async listResearch(

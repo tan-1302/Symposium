@@ -1,31 +1,145 @@
 # Symposium development log
 
-Status: Frontend Phase 03D complete — cinematic entry experience, Home surface
-and canvas polish. First visits open a skippable cinematic Intro; returning
-visitors receive a server-side 307 to Home. Home presents real workspace
-metrics, ranked starting points, quick capture and theme cards. Pure-black
-Obsidian, pure-white Pearl and richer Sand identities, larger editorial
-typography/controls, a CSS/SVG motion layer (intro choreography, orbital
-knowledge sphere, scroll reveal, bounded parallax, route transition) and a
-clearer Playground with 320px cards, hover-expanded labels, lifted horizontal
-labels and a confirmed Arrange layout action. FE-03B behaviour and its 22-check
-browser suite are preserved; the FE-03C suite is re-baselined to the approved
-visual contract; 145 unit/contract tests pass. FE-03D closeout regression passed
-on the production build and in development for all three themes (navigation,
-animations, entity management, zero console errors or hydration messages). The
-previously accepted FE-03B limitations remain outstanding (inspector nudge
-bypasses the layout retry queue; intermittent Self-String style browser timing
-timeout). No production backend, authentication, AI provider or hosted database
-is implemented.
+Status: Frontend Phase 04 complete on `frontend-dev` — Observation and
+Self-Observation research workspaces. `/observations/[id]` renders UUID-addressed
+editorial workspaces for both node kinds with metadata, dimension/tags, safe
+summary, Stage 1 framing, revision metadata, locked/revealed Stage 2, related
+knowledge, authorized sources, exact original personal content and personal
+research editing (create/edit/drafts, idempotent creation, optimistic
+concurrency conflicts, failed-save recovery, versioned deletion with
+confirmation). Personal research uses the approved TipTap-compatible RichDoc
+contract with a reusable block editor (no new dependency) and KaTeX rendering
+with exact-source copy. FE-03D themes, motion, Intro/Home/navigation and
+FE-03B/03C/03D browser suites are preserved. BE-02 was not present on
+`origin/main` or `origin/backend-dev`; FE-04 used the approved frontend
+contracts and IndexedDB demo. **163 unit/contract tests** and all browser gates
+pass; no push, merge or deployment was performed.
 
 ## Current milestone
 
-FE-03D — **done, verified and merged**: `frontend-dev` was synchronized with
-`main` (BE-01 included), pushed and merged into `main`; GitHub CI verified. ADR
-0007 owns the cinematic experience layer and supersedes ADR 0006's palette/size
-values; ADR 0004 still owns the sequence. Next approved slice: FE-04
-(Observation and Self-Observation workspaces) — not started. The FE-03A
-PostgreSQL spike still needs execution before FE-12 acceptance.
+FE-04 — **implementation complete and locally verified; awaiting owner review and
+push**. Committed on `frontend-dev` from the `fa565bc` FE-03D/main baseline.
+BE-02 remains unmerged/unavailable remotely; synchronization with System 2 is
+still pending. Next approved slice after owner review: FE-05 (relationship
+workspaces). The FE-03A PostgreSQL spike still needs execution before FE-12
+acceptance.
+
+---
+
+## 2026-12-17 — FE-04: Observation and Self-Observation research workspaces
+
+- **Task:** complete FE-04 using existing stable UUIDs, routing, C04–C08
+  contracts and the IndexedDB demo. **Branch:** `frontend-dev`, based on
+  `fa565bc` (main / FE-03D closeout; working tree was clean with no uncommitted
+  FE-04 work from Cline). **Recovered progress:** none beyond the existing
+  domain contracts, mock learning/research repositories and minimal content
+  renderer; the baseline was verified at 28 files / 145 tests before edits.
+- **BE-02 synchronization:** `git fetch origin --prune` showed `origin/main` at
+  `fa565bc` (FE-03D closeout, BE-01 included) and `origin/backend-dev` at
+  `18bd26c` (BE-01). BE-02 was not available on either remote branch and was
+  not merged or modified. FE-04 therefore continues against the approved
+  frontend contracts and IndexedDB architecture; no backend migration, RLS,
+  PostgreSQL connection, authentication or provider integration was touched.
+- **Workspace route:** added `/observations/[id]` (Next 16 blocking dynamic
+  route, `instant = false`) supporting formal Observations and
+  Self-Observations. The workspace keeps native scrolling, a sticky workspace
+  bar with Back to Playground and Edit details, sticky section tabs with
+  scroll-spy active state, scroll-reveal sections, collapsible context panels
+  and responsive desktop/mobile layouts.
+- **Formal Observation workspace:** title, kind/origin/status, dimension, tags,
+  safe summary, revision badge, edit affordance through the existing knowledge
+  editor; Overview, Stage 1 (historical period, originators, historical
+  context, significance, intellectual bottleneck, original problem,
+  investigation questions), Personal research (hypotheses separate from
+  investigation/reflection entries), Stage 2, Connections & Self-Strings,
+  Sources and Revisions. Manual observations without generated research show
+  explicit empty/draft states and never fabricate content.
+- **Self-Observation workspace:** prioritizes the original captured thought
+  using `RichDocRenderer` with exact whitespace/pre-wrap, paragraph structure,
+  marks and KaTeX; keeps personal context separate; personal research grouped
+  into follow-up questions & hypotheses, investigations and reflections;
+  dedicated Mathematical exploration section collects entries containing math;
+  optional Stage 1/Stage 2 are clearly optional and work fully without AI.
+  Metadata edits through the existing editor preserve `rawContext` byte-for-
+  byte (verified in browser and IDB).
+- **Personal research editor:** reusable TipTap-compatible block editor over the
+  approved RichDoc contract (paragraphs, headings, quotations, bullet/numbered
+  lists, code, inline/block math, tables, dividers, preserved image/entity
+  reference blocks, marks, undo/redo) rather than adding a TipTap dependency.
+  Supports create/edit, local draft autosave/restore with discard confirmation,
+  idempotent creation keys, optimistic concurrency with Keep my edits / Load
+  latest version, deleted-elsewhere save-as-new recovery, failed-save recovery
+  preserving drafts, versioned deletion with confirmation and conflict reload,
+  and persistent entries. Research writes are isolated by workspace/user/entity
+  through repository ports; UI never accesses IndexedDB directly.
+- **Structured content & mathematics:** extended `ContentRenderer` and added
+  `RichDocRenderer` for headings, paragraphs, lists, definitions, tables, code
+  blocks, quotations, callouts, entity references (observation links),
+  timelines (Stage 2), citations resolved only from authorized sources,
+  images/attachments (graceful placeholder + resolver seam, no unsafe HTML),
+  inline/block KaTeX with trust disabled, exact LaTeX preservation and copy
+  buttons with graceful rendering errors.
+- **Two-stage protection:** locked Stage 2 exposes no content to the browser
+  (verified canary absent from HTML before reveal and after cancel); explicit
+  confirmation dialog triggers `learning.reveal` for the selected revision;
+  only the returned authorized projection renders, along with post-reveal
+  sources and updated revision metadata. Full simulated generation/orchestration
+  remains FE-06; relationship workspaces remain FE-05.
+- **Inspector & navigation:** enabled the Playground inspector “Open workspace”
+  action as a link to `/observations/[id]` for selected nodes (edges remain
+  disabled with an FE-05 hint); Playground sidebar/nav stays active on
+  workspace routes and returning to Playground restores selection/viewport.
+- **Visual identity & motion:** preserved FE-03D Obsidian/Pearl/Sand tokens,
+  pure-black/white bases, glass materials, Intro/Home/theme selection and
+  existing motion layer; added scroll-spy tabs, workspace entrance, collapsible
+  panels, editor/motion states and reduced-motion handling; deterministic SSR
+  (no hydration mismatch).
+- **Contract/interface additions (documented for System 2):** no canonical
+  schema/DTO, IndexedDB mapping, migration or RLS change.
+  `KnowledgeServiceApi.listRevisions(entityRef, signal)` was added as a thin
+  application-service exposure of the existing `LearningRepository.listRevisions`
+  port (no backend change required). Demo-only test seams were added:
+  `MockResearchRepositoryOptions.beforeWrite`, `DemoCapabilities.simulateResearchWriteFailure()`
+  and the demo controls button “Simulate research save failure”.
+- **Actual verification (Windows, Node 26.15.0, installed Chrome headless, production build on port 3100):**
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Lint | `npm run lint` | exit **0** |
+| Types | `npm run typecheck` | exit **0** |
+| Unit/contract | `npm test` | exit **0** — **33 files / 163 tests** |
+| Build | `npm run build` | exit **0** (12 routes incl. `/observations/[id]`) |
+| FE-03B browser checks | `npm run verify:fe03b` | exit **0** — **22 checks** |
+| FE-03C browser checks | `npm run verify:fe03c` | exit **0** — **14 checks** |
+| FE-03D browser checks | `npm run verify:fe03d` | exit **0** — **24 checks** |
+| FE-03 regression | `npm run verify:regression` | exit **0** — **18 checks** |
+| FE-04 browser acceptance | `npm run verify:fe04` | exit **0** — **20 checks** |
+
+- **Screenshots:** `docs/screenshots/fe-04/` contains 14 captures generated by
+  `verify:fe04`: formal Light workspace (top + revealed Stage 2) and
+  Self-Observation workspace (overview + mathematical exploration) in Obsidian,
+  Pearl and Sand, plus 390px mobile Obsidian/Sand captures.
+- **Outstanding limitations / not in FE-04 scope:** attachment upload/preview
+  storage remains behind the future attachment port (renderer shows a safe
+  placeholder); notes/activity backlinks and manual source link/unlink remain
+  later milestones (FE-08 and follow-ups); connection workspaces are FE-05;
+  full simulated generation/reveal orchestration is FE-06; clearing an existing
+  entry title is blocked by the current update contract (documented in UI);
+  BE-02 synchronization with System 2 remains pending. No push, merge or deploy
+  was performed; owner review is required before integration.
+- **Files:** new `src/app/(workstation)/observations/[id]/page.tsx`,
+  `src/features/observations/**`, `src/features/research/**`,
+  `src/components/content/{rich-doc-renderer.tsx,rich-doc-renderer.test.tsx}`,
+  `src/lib/url.ts`, `src/adapters/mock/indexeddb/mock-research-workspace.test.ts`,
+  `scripts/verify-fe04.mjs`, `docs/screenshots/fe-04/**`; modified
+  `src/application/services/knowledge-service.ts`,
+  `src/application/runtime/application-runtime.ts`,
+  `src/adapters/mock/{demo-runtime.ts,demo-application-provider.tsx,indexeddb/mock-research-repository.ts}`,
+  `src/features/demo/components/demo-data-controls.tsx`,
+  `src/features/shell/components/{inspector-content.tsx,sidebar-nav.tsx}`,
+  `src/components/content/{content-renderer.tsx,math-renderer.tsx}`,
+  `src/config/{navigation.ts,site.ts}`, `package.json`, `README.md`,
+  `docs/DEVELOPMENT_LOG.md`.
 
 ---
 

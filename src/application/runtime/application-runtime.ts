@@ -17,6 +17,7 @@ export interface DemoCapabilities {
   resetDemoData(): Promise<void>;
   simulateReadFailure(): void;
   simulateLayoutWriteFailure(): void;
+  simulateResearchWriteFailure(): void;
 }
 
 export interface ApplicationCapabilities {

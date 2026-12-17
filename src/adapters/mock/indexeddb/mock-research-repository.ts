@@ -39,6 +39,8 @@ export interface MockResearchRepositoryOptions {
   readonly userId: UUID;
   readonly createId?: () => UUID;
   readonly now?: () => string;
+  /** Demo-only fault injection for research-save recovery tests. */
+  readonly beforeWrite?: () => void;
 }
 
 function toDto(record: ResearchEntryRecord): ResearchEntry {
@@ -114,6 +116,7 @@ export class MockResearchRepository implements ResearchRepository {
     input: CreateResearchEntryInput,
     options: MutationOptions,
   ): Promise<ResearchEntry> {
+    this.options.beforeWrite?.();
     const parsed = parseContract(
       createResearchEntryInputSchema,
       input,
@@ -227,6 +230,7 @@ export class MockResearchRepository implements ResearchRepository {
     id: UUID,
     input: UpdateResearchEntryInput,
   ): Promise<ResearchEntry> {
+    this.options.beforeWrite?.();
     const patch = parseContract(
       updateResearchEntryInputSchema,
       input,
@@ -275,6 +279,7 @@ export class MockResearchRepository implements ResearchRepository {
   }
 
   async deleteEntry(id: UUID, options: VersionedDeleteOptions): Promise<void> {
+    this.options.beforeWrite?.();
     const parsed = parseContract(
       versionedDeleteInputSchema,
       {

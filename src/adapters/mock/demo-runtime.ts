@@ -34,6 +34,7 @@ export class DemoRuntime implements IdentityPort {
   private initPromise: Promise<void> | null = null;
   private failNextGraphRead = false;
   private failNextLayoutWrite = false;
+  private failNextResearchWrite = false;
 
   getSnapshot = (): DemoSession => {
     if (!this.activeSessionId) {
@@ -104,6 +105,14 @@ export class DemoRuntime implements IdentityPort {
         database: this.database,
         workspaceId: session.workspaceId,
         userId: session.userId,
+        beforeWrite: () => {
+          if (!this.failNextResearchWrite) return;
+          this.failNextResearchWrite = false;
+          throw new SymposiumError(
+            "transient",
+            "Simulated research save failure. Your draft is preserved; retry to save.",
+          );
+        },
       }),
       session: asAppSession(session),
     });
@@ -115,6 +124,10 @@ export class DemoRuntime implements IdentityPort {
 
   failNextLayoutWriteOnce(): void {
     this.failNextLayoutWrite = true;
+  }
+
+  failNextResearchWriteOnce(): void {
+    this.failNextResearchWrite = true;
   }
 
   /** Presentation alias seam; never a key and absent in a real backend. */
