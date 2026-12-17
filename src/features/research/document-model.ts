@@ -213,10 +213,6 @@ export function getInlinesForBlock(block: TipTapNode): TipTapNode[] | null {
   if (block.type === "paragraph" || block.type === "heading") {
     return [...(block.content ?? [])];
   }
-  if (block.type === "blockquote") {
-    const paragraph = block.content?.find((node) => node.type === "paragraph");
-    return paragraph ? [...(paragraph.content ?? [])] : [];
-  }
   return null;
 }
 
@@ -227,55 +223,40 @@ export function setInlinesForBlock(
   if (block.type === "paragraph" || block.type === "heading") {
     return { ...block, content: [...inlines] };
   }
-  if (block.type === "blockquote") {
-    const existing = block.content ?? [];
-    const hasParagraph = existing.some((node) => node.type === "paragraph");
-    const content = hasParagraph
-      ? existing.map((node) =>
-          node.type === "paragraph" ? { ...node, content: [...inlines] } : node,
-        )
-      : [{ type: "paragraph" as const, content: [...inlines] }, ...existing];
-    return { ...block, content };
-  }
   return block;
 }
 
-export function listItemInlines(item: TipTapNode): TipTapNode[] {
-  const paragraph = item.content?.find((node) => node.type === "paragraph");
-  return paragraph ? [...(paragraph.content ?? [])] : [];
-}
-
-export function setListItemInlines(
-  item: TipTapNode,
+export function getInlineLink(
   inlines: readonly TipTapNode[],
-): TipTapNode {
-  const existing = item.content ?? [];
-  const hasParagraph = existing.some((node) => node.type === "paragraph");
-  const content = hasParagraph
-    ? existing.map((node) =>
-        node.type === "paragraph" ? { ...node, content: [...inlines] } : node,
-      )
-    : [{ type: "paragraph" as const, content: [...inlines] }, ...existing];
-  return { ...item, content };
+  index: number,
+): string | null {
+  const node = inlines[index];
+  if (!node || node.type !== "text") return null;
+  const mark = (node.marks ?? []).find((item) => item.type === "link");
+  const href = mark?.attrs?.href;
+  return typeof href === "string" ? href : null;
 }
 
-export function tableCellInlines(cell: TipTapNode): TipTapNode[] {
-  const paragraph = cell.content?.find((node) => node.type === "paragraph");
-  return paragraph ? [...(paragraph.content ?? [])] : [];
-}
-
-export function setTableCellInlines(
-  cell: TipTapNode,
+export function setInlineLink(
   inlines: readonly TipTapNode[],
-): TipTapNode {
-  const existing = cell.content ?? [];
-  const hasParagraph = existing.some((node) => node.type === "paragraph");
-  const content = hasParagraph
-    ? existing.map((node) =>
-        node.type === "paragraph" ? { ...node, content: [...inlines] } : node,
-      )
-    : [{ type: "paragraph" as const, content: [...inlines] }, ...existing];
-  return { ...cell, content };
+  index: number,
+  href: string | null,
+): TipTapNode[] {
+  return inlines.map((node, nodeIndex) => {
+    if (nodeIndex !== index || node.type !== "text") return node;
+    const marks = node.marks ?? [];
+    const existing = marks.find((item) => item.type === "link");
+    const withoutLink = marks.filter((item) => item.type !== "link");
+    if (href === null) {
+      return { ...node, marks: withoutLink };
+    }
+    const target =
+      existing?.attrs?.target === "_self" ? "_self" : "_blank";
+    return {
+      ...node,
+      marks: [...withoutLink, { type: "link", attrs: { href, target } }],
+    };
+  });
 }
 
 export function addTableRow(block: TipTapNode): TipTapNode {
@@ -388,14 +369,6 @@ export function stripEmptyTextInlines(node: TipTapNode): TipTapNode {
     return {
       ...node,
       content: (node.content ?? []).map(stripEmptyTextInlines),
-    };
-  }
-  if (node.type === "codeBlock") {
-    const text = (node.content ?? []).map((child) => child.text ?? "").join("");
-    return {
-      ...node,
-      attrs: { language: typeof node.attrs?.language === "string" ? node.attrs.language : null },
-      content: text ? [{ type: "text", text }] : [],
     };
   }
   return node;

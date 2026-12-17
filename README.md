@@ -3,21 +3,24 @@
 **Learning Across Dimensions.** A private, cross-dimensional learning workstation
 for observations, relationships and research.
 
-> **Milestone status:** Frontend Phase 04 — Observation and Self-Observation
-> research workspaces — complete on `frontend-dev` (not pushed or merged).
-> `/observations/[id]` opens UUID-addressed research workspaces for formal
-> Observations and Self-Observations: metadata and dimension/tags, Stage 1
-> framing, locked or revealed Stage 2, related knowledge, safe sources,
-> revision history, exact original personal content, a structured personal
-> research editor (create/edit/drafts, optimistic concurrency, conflict and
-> failed-save recovery, versioned deletion) and KaTeX inline/block mathematics.
-> All three FE-03D themes (Obsidian, Pearl, Sand), motion and reduced-motion
-> behaviour are preserved. FE-03B/03C/03D browser suites remain green and the
-> new FE-04 suite adds 20 checks; **163 unit/contract tests** pass. BE-02 was not
-> available on `origin/main` or `origin/backend-dev` and remains pending
-> synchronization; FE-04 uses the approved C04–C08 frontend contracts and the
-> versioned IndexedDB demo. No production backend, authentication or AI
-> provider is wired up. See [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md).
+> **Milestone status:** Frontend Phase 04-R1 — research integrity and
+> functional completion — complete on `frontend-dev` (not pushed or merged).
+> `/observations/[id]` research workspaces now preserve canonical nested
+> structured documents, restore drafts with base-version conflict protection,
+> complete structured Self-Observation editing (paragraphs, marks, safe links,
+> lists, quotations, tables, code, inline/block LaTeX), manual source
+> management with pre-reveal visibility, local validated attachment persistence
+> and previews, serialized repository autosave with explicit conflict/error
+> states, per-entry unsupported-document isolation, deleted-elsewhere recovery
+> and keyboard-accessible panels/section navigation. FE-03D Obsidian, Pearl and
+> Sand themes, motion, Intro/Home and all FE-03 regression suites are preserved.
+> `frontend-dev` is synchronized with approved `main` including BE-01/BE-02;
+> BE-03 remains System 2 work and no production backend, authentication UI or AI
+> provider is wired into the running IndexedDB demo. **42 files / 234 tests**
+> and all browser gates (including 18 new FE-04-R1 checks) pass. The FE-03A
+> PostgreSQL compatibility spike was executed under BE-01; live backend adapter
+> integration remains pending. See [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md)
+> and [`docs/FE-04-R1-HANDOFF.md`](docs/FE-04-R1-HANDOFF.md).
 
 ## Requirements
 
@@ -46,6 +49,7 @@ npm run dev        # http://localhost:3000 → Intro (first visit) or /home
 | `npm run verify:fe03d` | Entry flow, Home, cinematic canvas, Arrange, reduced motion, mobile + screenshots |
 | `npm run verify:regression` | Final FE-03 regression: three themes × navigation, motion, entity management, console/hydration audit |
 | `npm run verify:fe04` | FE-04 Observation/Self-Observation workspaces, personal research editor, math, Stage 2 protection, themes + screenshots |
+| `npm run verify:fe04-r1` | FE-04-R1 integrity regressions: nested editing, stale drafts, structured self edit, sources, attachments, autosave, unsupported isolation, keyboard, recovery |
 | `npm run db:*` | Local Supabase/PostgreSQL (BE-01): start/stop/reset/test/types/verify/concurrency |
 
 CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, tests and the
@@ -123,6 +127,7 @@ supabase/                        # local migrations, seed and pgTAP suites (BE-0
 docs/screenshots/fe-03c/         # FE-03C Playground, drawer and inspector themes
 docs/screenshots/fe-03d/         # Intro, Home, Playground, Arrange, mobile captures
 docs/screenshots/fe-04/         # FE-04 workspaces in Obsidian/Pearl/Sand + mobile captures
+docs/screenshots/fe-04-r1/      # FE-04-R1 research integrity captures
 docs/                            # dossier, master plan, guides, log, ADRs
 AGENTS.md                        # repository instructions for coding agents
 ```

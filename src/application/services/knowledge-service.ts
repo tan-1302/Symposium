@@ -1,8 +1,14 @@
 import type {
   EntityRef,
   MutationOptions,
+  UUID,
   VersionedDeleteOptions,
 } from "@/domain/contracts";
+import type { ManualSourceDTO, ManualSourceInput } from "@/domain/sources";
+import type {
+  AttachmentDTO,
+  AttachmentUploadIntentInput,
+} from "@/domain/attachments";
 import type {
   ArchivePreview,
   ArchiveResult,
@@ -29,6 +35,7 @@ import type {
   CreateResearchEntryInput,
   Learning,
   ResearchEntry,
+  ResearchEntryList,
   RevisionSummary,
   UpdateResearchEntryInput,
 } from "@/domain/research";
@@ -36,11 +43,18 @@ import type {
 import type { GraphManagementRepository } from "@/application/ports/graph-repository";
 import type { LearningRepository } from "@/application/ports/learning-repository";
 import type { ResearchRepository } from "@/application/ports/research-repository";
+import type { SourceRepository } from "@/application/ports/source-repository";
+import type {
+  AttachmentContent,
+  AttachmentRepository,
+} from "@/application/ports/attachment-repository";
 
 export interface KnowledgePorts {
   readonly graph: GraphManagementRepository;
   readonly learning: LearningRepository;
   readonly research: ResearchRepository;
+  readonly sources: SourceRepository;
+  readonly attachments: AttachmentRepository;
   readonly session: AppSession;
 }
 
@@ -104,6 +118,10 @@ export interface KnowledgeServiceApi {
     entityRef: EntityRef,
     signal?: AbortSignal,
   ): Promise<ResearchEntry[]>;
+  listResearchWithStatus(
+    entityRef: EntityRef,
+    signal?: AbortSignal,
+  ): Promise<ResearchEntryList>;
   createResearch(
     input: CreateResearchEntryInput,
     options?: Partial<MutationOptions>,
@@ -117,6 +135,34 @@ export interface KnowledgeServiceApi {
     id: string,
     options: VersionedDeleteOptions,
   ): Promise<void>;
+  listManualSources(
+    entityRef: EntityRef,
+    signal?: AbortSignal,
+  ): Promise<ManualSourceDTO[]>;
+  createManualSource(
+    entityRef: EntityRef,
+    input: ManualSourceInput,
+  ): Promise<ManualSourceDTO>;
+  updateManualSource(
+    linkKey: string,
+    input: ManualSourceInput,
+  ): Promise<ManualSourceDTO>;
+  unlinkManualSource(linkKey: string): Promise<void>;
+  listAttachments(
+    entityRef: EntityRef,
+    signal?: AbortSignal,
+  ): Promise<AttachmentDTO[]>;
+  createAttachmentIntent(
+    input: AttachmentUploadIntentInput,
+  ): Promise<AttachmentDTO>;
+  finalizeAttachment(
+    id: UUID,
+    entityRef: EntityRef,
+    blob: Blob,
+  ): Promise<AttachmentDTO>;
+  failAttachment(id: UUID, entityRef: EntityRef): Promise<void>;
+  readAttachment(id: UUID, entityRef: EntityRef): Promise<AttachmentContent>;
+  removeAttachment(id: UUID, entityRef: EntityRef): Promise<void>;
   createObservation(
     input: CreateObservationInput,
     options?: Partial<MutationOptions>,
@@ -251,6 +297,13 @@ export class KnowledgeService implements KnowledgeServiceApi {
     return this.ports.research.listEntries(entityRef, signal);
   }
 
+  async listResearchWithStatus(
+    entityRef: EntityRef,
+    signal?: AbortSignal,
+  ): Promise<ResearchEntryList> {
+    return this.ports.research.listEntriesWithStatus(entityRef, signal);
+  }
+
   async createResearch(
     input: CreateResearchEntryInput,
     options: Partial<MutationOptions> = {},
@@ -274,6 +327,67 @@ export class KnowledgeService implements KnowledgeServiceApi {
     options: VersionedDeleteOptions,
   ): Promise<void> {
     return this.ports.research.deleteEntry(id, options);
+  }
+
+  async listManualSources(
+    entityRef: EntityRef,
+    signal?: AbortSignal,
+  ): Promise<ManualSourceDTO[]> {
+    return this.ports.sources.listManualSources(entityRef, signal);
+  }
+
+  async createManualSource(
+    entityRef: EntityRef,
+    input: ManualSourceInput,
+  ): Promise<ManualSourceDTO> {
+    return this.ports.sources.createManualSource(entityRef, input);
+  }
+
+  async updateManualSource(
+    linkKey: string,
+    input: ManualSourceInput,
+  ): Promise<ManualSourceDTO> {
+    return this.ports.sources.updateManualSource(linkKey, input);
+  }
+
+  async unlinkManualSource(linkKey: string): Promise<void> {
+    return this.ports.sources.unlinkManualSource(linkKey);
+  }
+
+  async listAttachments(
+    entityRef: EntityRef,
+    signal?: AbortSignal,
+  ): Promise<AttachmentDTO[]> {
+    return this.ports.attachments.listAttachments(entityRef, signal);
+  }
+
+  async createAttachmentIntent(
+    input: AttachmentUploadIntentInput,
+  ): Promise<AttachmentDTO> {
+    return this.ports.attachments.createUploadIntent(input);
+  }
+
+  async finalizeAttachment(
+    id: UUID,
+    entityRef: EntityRef,
+    blob: Blob,
+  ): Promise<AttachmentDTO> {
+    return this.ports.attachments.finalizeUpload(id, entityRef, blob);
+  }
+
+  async failAttachment(id: UUID, entityRef: EntityRef): Promise<void> {
+    return this.ports.attachments.failUpload(id, entityRef);
+  }
+
+  async readAttachment(
+    id: UUID,
+    entityRef: EntityRef,
+  ): Promise<AttachmentContent> {
+    return this.ports.attachments.readAttachment(id, entityRef);
+  }
+
+  async removeAttachment(id: UUID, entityRef: EntityRef): Promise<void> {
+    return this.ports.attachments.removeAttachment(id, entityRef);
   }
 
   async createObservation(

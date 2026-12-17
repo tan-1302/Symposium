@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import type { TipTapNode } from "@/domain/content";
+import type { TipTapNode, RichDoc } from "@/domain/content";
+import { parseRichDoc, isSafeDocumentLink } from "@/domain/content";
 
 import {
   appendInlineMath,
+  getInlineLink,
+  replaceBlockAt,
+  setInlineLink,
+  stripEmptyTextInlines,
   blocksFromRichDoc,
   blocksToRichDoc,
   cloneBlocks,
@@ -93,5 +98,160 @@ describe("research document model", () => {
     expect(cloned[1]?.type).toBe("orderedList");
     expect(cloned[2]?.type).toBe("table");
     expect(draftSignature("title", blocks)).toBe(draftSignature("title", cloned));
+  });
+});
+
+describe("research document integrity regressions", () => {
+  it("never lets a block-level inline edit rewrite every nested paragraph", () => {
+    const quote: TipTapNode = {
+      type: "blockquote",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "Quote A" }] },
+        { type: "paragraph", content: [{ type: "text", text: "Quote B" }] },
+      ],
+    };
+    const untouched = setInlinesForBlock(quote, [
+      { type: "text", text: "Should not apply" },
+    ]);
+    expect(untouched).toEqual(quote);
+  });
+
+  it("preserves distinct paragraphs in quotations, list items and table cells through save validation", () => {
+    const doc: RichDoc = parseRichDoc({
+      schemaVersion: 1,
+      doc: {
+        type: "doc",
+        content: [
+          {
+            type: "blockquote",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "Quote one", marks: [{ type: "bold" }] }],
+              },
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "Quote two" }],
+              },
+            ],
+          },
+          {
+            type: "bulletList",
+            content: [
+              {
+                type: "listItem",
+                content: [
+                  { type: "paragraph", content: [{ type: "text", text: "Item one" }] },
+                  { type: "paragraph", content: [{ type: "text", text: "Item two" }] },
+                ],
+              },
+            ],
+          },
+          {
+            type: "table",
+            content: [
+              {
+                type: "tableRow",
+                content: [
+                  {
+                    type: "tableCell",
+                    content: [
+                      { type: "paragraph", content: [{ type: "text", text: "Cell one" }] },
+                      { type: "paragraph", content: [{ type: "text", text: "Cell two" }] },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const stripped = stripEmptyTextInlines(doc.doc);
+    expect(stripped).toEqual(doc.doc);
+    const validation = validateResearchDraft("Integrity", blocksFromRichDoc(doc));
+    expect(validation.ok).toBe(true);
+    expect(JSON.stringify(validation.doc)).toContain("Quote two");
+    expect(JSON.stringify(validation.doc)).toContain("Item two");
+    expect(JSON.stringify(validation.doc)).toContain("Cell two");
+  });
+
+  it("preserves unsupported code-block marks instead of flattening them", () => {
+    const doc: RichDoc = parseRichDoc({
+      schemaVersion: 1,
+      doc: {
+        type: "doc",
+        content: [
+          {
+            type: "codeBlock",
+            attrs: { language: "ts" },
+            content: [{ type: "text", text: "const a = 1;" }],
+          },
+          {
+            type: "codeBlock",
+            attrs: { language: "ts" },
+            content: [
+              { type: "text", text: "const ", marks: [{ type: "bold" }] },
+              { type: "text", text: "b = 2;" },
+            ],
+          },
+        ],
+      },
+    });
+    const stripped = stripEmptyTextInlines(doc.doc);
+    expect(stripped).toEqual(doc.doc);
+  });
+
+  it("edits one paragraph node immutably without touching sibling paragraphs or marks", () => {
+    const blocks: TipTapNode[] = [
+      {
+        type: "blockquote",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "First", marks: [{ type: "italic" }] }] },
+          { type: "paragraph", content: [{ type: "text", text: "Second" }] },
+        ],
+      },
+    ];
+    const quote = blocks[0]!;
+    const firstParagraph = quote.content![0]!;
+    const updatedFirst = setInlinesForBlock(firstParagraph, [
+      ...(firstParagraph.content ?? []),
+      { type: "text", text: " edited" },
+    ]);
+    const nextBlocks = replaceBlockAt(blocks, 0, {
+      ...quote,
+      content: [updatedFirst, quote.content![1]!],
+    });
+    expect(JSON.stringify(nextBlocks)).toContain("First");
+    expect(JSON.stringify(nextBlocks)).toContain(" edited");
+    expect(JSON.stringify(nextBlocks)).toContain("Second");
+    expect(nextBlocks[0]?.content?.[0]?.content?.[0]?.marks?.[0]?.type).toBe("italic");
+    expect(JSON.stringify(blocks)).not.toContain(" edited");
+  });
+
+  it("adds, edits and removes safe link marks without dropping other marks", () => {
+    const inlines: TipTapNode[] = [
+      {
+        type: "text",
+        text: "Reference",
+        marks: [{ type: "bold" }],
+      },
+    ];
+    const linked = setInlineLink(inlines, 0, "https://example.org/source");
+    expect(getInlineLink(linked, 0)).toBe("https://example.org/source");
+    expect(linked[0]?.marks?.some((mark) => mark.type === "bold")).toBe(true);
+    expect(linked[0]?.marks?.find((mark) => mark.type === "link")?.attrs?.target).toBe("_blank");
+
+    const updated = setInlineLink(linked, 0, "mailto:research@example.org");
+    expect(getInlineLink(updated, 0)).toBe("mailto:research@example.org");
+    const removed = setInlineLink(updated, 0, null);
+    expect(getInlineLink(removed, 0)).toBeNull();
+    expect(removed[0]?.marks?.some((mark) => mark.type === "bold")).toBe(true);
+
+    expect(isSafeDocumentLink("https://example.org")).toBe(true);
+    expect(isSafeDocumentLink("mailto:research@example.org")).toBe(true);
+    expect(isSafeDocumentLink("javascript:alert(1)")).toBe(false);
+    expect(isSafeDocumentLink("data:text/html,<script>alert(1)</script>")).toBe(false);
+    expect(isSafeDocumentLink("vbscript:msgbox(1)")).toBe(false);
   });
 });

@@ -11,7 +11,7 @@ import { UUID_PATTERN, SymposiumError, type EntityRef } from "@/domain/contracts
 import type { Observation } from "@/domain/graph";
 import type {
   Learning,
-  ResearchEntry,
+  ResearchEntryList,
   RevisionSummary,
 } from "@/domain/research";
 
@@ -131,7 +131,7 @@ export function useResearchEntries(entityRef: EntityRef, enabled = true) {
   const runtime = useApplicationRuntime();
   const session = runtime.session;
 
-  return useQuery<ResearchEntry[]>({
+  return useQuery<ResearchEntryList>({
     queryKey: researchEntriesKey(session.workspaceId, session.userId, entityRef),
     enabled,
     queryFn: async ({ signal }) => {
@@ -139,7 +139,7 @@ export function useResearchEntries(entityRef: EntityRef, enabled = true) {
         throw new SymposiumError("not_found", "Observation was not found.");
       }
       await runtime.initialize();
-      return runtime.knowledge.listResearch(entityRef, signal);
+      return runtime.knowledge.listResearchWithStatus(entityRef, signal);
     },
   });
 }

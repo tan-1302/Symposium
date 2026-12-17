@@ -61,12 +61,12 @@ export function DeleteResearchDialog({
         (error.code === "conflict" || error.code === "not_found")
       ) {
         try {
-          const list = await runtime.knowledge.listResearch(entityRef);
+          const result = await runtime.knowledge.listResearchWithStatus(entityRef);
           queryClient.setQueryData(
             researchEntriesKey(session.workspaceId, session.userId, entityRef),
-            list,
+            result,
           );
-          const latest = list.find((item) => item.id === target.id);
+          const latest = result.entries.find((item) => item.id === target.id);
           if (!latest) {
             await invalidateResearchState(queryClient);
             onDeleted(target.id);

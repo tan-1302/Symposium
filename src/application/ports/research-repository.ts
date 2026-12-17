@@ -7,6 +7,7 @@ import type {
 import type {
   CreateResearchEntryInput,
   ResearchEntry,
+  ResearchEntryList,
   UpdateResearchEntryInput,
 } from "@/domain/research";
 
@@ -15,6 +16,10 @@ export interface ResearchRepository {
     entityRef: EntityRef,
     signal?: AbortSignal,
   ): Promise<ResearchEntry[]>;
+  listEntriesWithStatus(
+    entityRef: EntityRef,
+    signal?: AbortSignal,
+  ): Promise<ResearchEntryList>;
   createEntry(
     input: CreateResearchEntryInput,
     options: MutationOptions,

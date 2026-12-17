@@ -40,6 +40,15 @@ import {
   WorkspaceSection,
 } from "@/features/observations/components/workspace-sections";
 import { RevealStage2Dialog } from "@/features/observations/components/reveal-stage2-dialog";
+import { ManualSourcesPanel } from "@/features/observations/components/manual-sources-panel";
+import { AttachmentsPanel } from "@/features/observations/components/attachments-panel";
+import {
+  useManualSources,
+} from "@/features/observations/queries/source-queries";
+import {
+  useAttachmentUrls,
+  useEntityAttachments,
+} from "@/features/observations/queries/attachment-queries";
 import {
   buildRelatedRelationships,
   findRevision,
@@ -62,6 +71,8 @@ import {
   useRevealStage2,
 } from "@/features/research/queries/research-queries";
 
+const EMPTY_ATTACHMENTS: never[] = [];
+
 function EntryGroup({
   title,
   entries,
@@ -69,6 +80,7 @@ function EntryGroup({
   disabled,
   onEdit,
   onDelete,
+  resolveAttachmentUrl,
 }: {
   title: string;
   entries: readonly ResearchEntry[];
@@ -76,6 +88,7 @@ function EntryGroup({
   disabled: boolean;
   onEdit: (entry: ResearchEntry) => void;
   onDelete: (entry: ResearchEntry) => void;
+  resolveAttachmentUrl?: (attachmentId: string) => string | null;
 }) {
   return (
     <div className="mt-8 first:mt-0">
@@ -100,6 +113,7 @@ function EntryGroup({
               disabled={disabled}
               onEdit={onEdit}
               onDelete={onDelete}
+              resolveAttachmentUrl={resolveAttachmentUrl}
             />
           ))}
         </div>
@@ -144,6 +158,8 @@ export function ObservationWorkspace({ id }: { id: string }) {
   const learning = useObservationLearning(entityRef, Boolean(entity));
   const revisions = useObservationRevisions(entityRef, Boolean(entity));
   const research = useResearchEntries(entityRef, Boolean(entity));
+  const manualSources = useManualSources(entityRef, Boolean(entity));
+  const attachmentsQuery = useEntityAttachments(entityRef, Boolean(entity));
   const graph = usePlaygroundGraph("canvas");
   const reveal = useRevealStage2(entityRef);
   const openEditEntity = useKnowledgeEditorStore((state) => state.openEdit);
@@ -164,7 +180,10 @@ export function ObservationWorkspace({ id }: { id: string }) {
   const archived = entity?.status === "archived";
 
   const learningData = learning.data;
-  const sources = learningData?.sources ?? [];
+  const sources = React.useMemo(
+    () => learningData?.sources ?? [],
+    [learningData],
+  );
   const stage1 = learningData?.stage1 ?? null;
   const stage2: Stage2Projection = learningData?.stage2 ?? {
     state: "not_generated",
@@ -179,9 +198,24 @@ export function ObservationWorkspace({ id }: { id: string }) {
       ? (findRevision(revisions.data ?? [], stage2.revisionId)?.revisionNo ?? null)
       : null;
 
+  const unavailableResearch = research.data?.unavailable ?? [];
   const groups = React.useMemo(
-    () => groupResearchEntries(research.data ?? []),
+    () => groupResearchEntries(research.data?.entries ?? []),
     [research.data],
+  );
+  const attachments = attachmentsQuery.data ?? EMPTY_ATTACHMENTS;
+  const attachmentUrls = useAttachmentUrls(entityRef, attachments);
+  const resolveAttachmentUrl = React.useCallback(
+    (attachmentId: string) => attachmentUrls.get(attachmentId) ?? null,
+    [attachmentUrls],
+  );
+  const manualSourceIds = React.useMemo(
+    () => new Set((manualSources.data ?? []).map((item) => item.id)),
+    [manualSources.data],
+  );
+  const generatedSources = React.useMemo(
+    () => sources.filter((source) => !manualSourceIds.has(source.id)),
+    [sources, manualSourceIds],
   );
   const relatedRelationships = React.useMemo(
     () => buildRelatedRelationships(graph.data?.snapshot, id),
@@ -200,6 +234,8 @@ export function ObservationWorkspace({ id }: { id: string }) {
             "optional-stages",
             "related",
             "sources",
+            "attachments",
+            "notes-activity",
             "revisions",
           ]
         : [
@@ -209,6 +245,8 @@ export function ObservationWorkspace({ id }: { id: string }) {
             "stage-2",
             "related",
             "sources",
+            "attachments",
+            "notes-activity",
             "revisions",
           ];
 
@@ -368,6 +406,8 @@ export function ObservationWorkspace({ id }: { id: string }) {
         { id: "optional-stages", label: "Optional stages" },
         { id: "related", label: "Related knowledge" },
         { id: "sources", label: "Sources" },
+        { id: "attachments", label: "Attachments" },
+        { id: "notes-activity", label: "Notes & activity" },
         { id: "revisions", label: "Revisions" },
       ]
     : [
@@ -377,11 +417,52 @@ export function ObservationWorkspace({ id }: { id: string }) {
         { id: "stage-2", label: "Stage 2" },
         { id: "related", label: "Connections & self-strings" },
         { id: "sources", label: "Sources" },
+        { id: "attachments", label: "Attachments" },
+        { id: "notes-activity", label: "Notes & activity" },
         { id: "revisions", label: "Revisions" },
       ];
 
   const researchDisabled = Boolean(archived);
   const otherEntries = groups.all.filter((entry) => entry.type !== "hypothesis");
+
+  function handleSectionNav(
+    event: React.MouseEvent<HTMLAnchorElement>,
+    sectionId: string,
+  ) {
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    event.preventDefault();
+    setActiveSection(sectionId);
+    const target = scrollerRef.current?.querySelector<HTMLElement>(
+      `#${sectionId}`,
+    );
+    if (!target) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({
+      behavior: reduced ? "auto" : "smooth",
+      block: "start",
+    });
+    try {
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${window.location.search}#${sectionId}`,
+      );
+    } catch {
+      // Ignore history failures in constrained environments.
+    }
+    const heading =
+      target.querySelector<HTMLElement>(`#${sectionId}-heading`) ?? target;
+    if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
 
   return (
     <div
@@ -436,7 +517,7 @@ export function ObservationWorkspace({ id }: { id: string }) {
                 key={item.id}
                 href={`#${item.id}`}
                 aria-current={active ? "location" : undefined}
-                onClick={() => setActiveSection(item.id)}
+                onClick={(event) => handleSectionNav(event, item.id)}
                 className={
                   active
                     ? "glass-inset inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-ui-sm font-medium text-foreground outline-none focus-ring"
@@ -533,6 +614,7 @@ export function ObservationWorkspace({ id }: { id: string }) {
                         ? entity.rawContext
                         : null
                     }
+                    resolveAttachmentUrl={resolveAttachmentUrl}
                   />
                   <div className="mt-8">
                     <h3 className="text-title-lg font-medium tracking-[-0.01em] text-foreground">
@@ -557,7 +639,7 @@ export function ObservationWorkspace({ id }: { id: string }) {
                       <MetadataRow label="Original content">
                         {entity.kind === "self-observation" &&
                         entity.rawContext
-                          ? "Preserved exactly (read-only here)"
+                          ? "Preserved exactly · explicit structured editing available"
                           : "No original document captured"}
                       </MetadataRow>
                     </dl>
@@ -591,7 +673,11 @@ export function ObservationWorkspace({ id }: { id: string }) {
                         : revealStateLabel(stage2.state)}
                   </MetadataRow>
                   <MetadataRow label="Personal research entries">
-                    {research.data ? String(groups.all.length) : "Loading…"}
+                    {research.data
+                      ? unavailableResearch.length > 0
+                        ? `${groups.all.length} valid · ${unavailableResearch.length} unavailable`
+                        : String(groups.all.length)
+                      : "Loading…"}
                   </MetadataRow>
                   <MetadataRow label="Sources available">
                     {learning.data ? String(sources.length) : "Loading…"}
@@ -676,13 +762,56 @@ export function ObservationWorkspace({ id }: { id: string }) {
                   message={toUserMessage(research.error)}
                   onRetry={() => void research.refetch()}
                 />
-              ) : groups.all.length === 0 ? (
+              ) : groups.all.length === 0 && unavailableResearch.length === 0 ? (
                 <EmptyPanel title="No personal research yet">
                   {isSelf
                     ? "Write a follow-up question, an investigation or a reflection. No AI, dimension or taxonomy is required."
                     : "Record your first hypothesis or investigation note before or after revealing Stage 2. Your entries remain independent of generated research."}
                 </EmptyPanel>
-              ) : isSelf ? (
+              ) : (
+                <>
+                  {unavailableResearch.length > 0 ? (
+                    <div className="mb-6 flex flex-col gap-3">
+                      <h3 className="text-title-lg font-medium tracking-[-0.01em] text-foreground">
+                        Unavailable research entries
+                      </h3>
+                      <p className="text-ui-sm leading-relaxed text-muted-foreground">
+                        These stored documents use an unsupported version or
+                        structure. They are preserved unchanged in storage and
+                        do not block your other research entries.
+                      </p>
+                      {unavailableResearch.map((item) => (
+                        <article
+                          key={item.id}
+                          data-unavailable-research={item.id}
+                          className="rounded-2xl border border-dashed border-hairline px-5 py-4"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge tone="outline">Unavailable</Badge>
+                            {item.type ? (
+                              <Badge tone="neutral">
+                                {item.type.replace("_", " ")}
+                              </Badge>
+                            ) : null}
+                          </div>
+                          <p className="mt-2 text-ui font-medium text-foreground">
+                            This research entry cannot be safely displayed
+                          </p>
+                          <p className="mt-1 text-ui-sm leading-relaxed text-muted-foreground">
+                            {item.message}
+                          </p>
+                          <p className="numeric mt-2 text-caption text-subtle-foreground">
+                            {item.id}
+                          </p>
+                        </article>
+                      ))}
+                    </div>
+                  ) : null}
+                  {groups.all.length === 0 ? (
+                    <p className="text-ui-sm text-subtle-foreground">
+                      No valid personal research entries yet.
+                    </p>
+                  ) : isSelf ? (
                 <>
                   <EntryGroup
                     title="Follow-up questions & hypotheses"
@@ -691,6 +820,7 @@ export function ObservationWorkspace({ id }: { id: string }) {
                     disabled={researchDisabled}
                     onEdit={openEditEditor}
                     onDelete={setDeleteTarget}
+                    resolveAttachmentUrl={resolveAttachmentUrl}
                   />
                   <EntryGroup
                     title="Personal investigations"
@@ -699,6 +829,7 @@ export function ObservationWorkspace({ id }: { id: string }) {
                     disabled={researchDisabled}
                     onEdit={openEditEditor}
                     onDelete={setDeleteTarget}
+                    resolveAttachmentUrl={resolveAttachmentUrl}
                   />
                   <EntryGroup
                     title="Personal reflections"
@@ -707,6 +838,7 @@ export function ObservationWorkspace({ id }: { id: string }) {
                     disabled={researchDisabled}
                     onEdit={openEditEditor}
                     onDelete={setDeleteTarget}
+                    resolveAttachmentUrl={resolveAttachmentUrl}
                   />
                 </>
               ) : (
@@ -718,6 +850,7 @@ export function ObservationWorkspace({ id }: { id: string }) {
                     disabled={researchDisabled}
                     onEdit={openEditEditor}
                     onDelete={setDeleteTarget}
+                    resolveAttachmentUrl={resolveAttachmentUrl}
                   />
                   <EntryGroup
                     title="Research entries"
@@ -726,7 +859,10 @@ export function ObservationWorkspace({ id }: { id: string }) {
                     disabled={researchDisabled}
                     onEdit={openEditEditor}
                     onDelete={setDeleteTarget}
+                    resolveAttachmentUrl={resolveAttachmentUrl}
                   />
+                </>
+                  )}
                 </>
               )}
             </WorkspaceSection>
@@ -771,6 +907,7 @@ export function ObservationWorkspace({ id }: { id: string }) {
                         disabled={researchDisabled}
                         onEdit={openEditEditor}
                         onDelete={setDeleteTarget}
+                        resolveAttachmentUrl={resolveAttachmentUrl}
                       />
                     ))}
                   </div>
@@ -878,12 +1015,57 @@ export function ObservationWorkspace({ id }: { id: string }) {
                   message={toUserMessage(learning.error)}
                   onRetry={() => void learning.refetch()}
                 />
+              ) : generatedSources.length === 0 ? (
+                <p className="rounded-2xl border border-dashed border-hairline px-4 py-6 text-center text-ui-sm text-muted-foreground">
+                  No generated research sources are available for the current
+                  stage. Manual sources below are independent of generated
+                  revisions.
+                </p>
               ) : (
                 <SourcesSectionBody
-                  sources={sources}
+                  sources={generatedSources}
                   isLocked={stage2.state === "locked"}
                 />
               )}
+              <ManualSourcesPanel
+                entityRef={entityRef}
+                items={manualSources.data ?? []}
+                isPending={manualSources.isPending}
+                error={manualSources.error}
+                onRetry={() => void manualSources.refetch()}
+                archived={researchDisabled}
+              />
+            </WorkspaceSection>
+
+            <WorkspaceSection
+              id="attachments"
+              eyebrow="Attachments"
+              title="Local attachments"
+              description="Validated files are stored in this demo workspace and read only through authorized repository methods."
+            >
+              <AttachmentsPanel
+                entityRef={entityRef}
+                attachments={attachments}
+                urls={attachmentUrls}
+                isPending={attachmentsQuery.isPending}
+                error={attachmentsQuery.error}
+                onRetry={() => void attachmentsQuery.refetch()}
+                archived={researchDisabled}
+              />
+            </WorkspaceSection>
+
+            <WorkspaceSection
+              id="notes-activity"
+              eyebrow="Notes & activity"
+              title="Notes and activity"
+              description="An honest integration state: the complete Notes application belongs to a later milestone."
+            >
+              <EmptyPanel title="Notes and activity are not implemented in FE-04">
+                Dedicated Notes (including the full editor and note backlinks)
+                arrive in FE-08. No activity feed exists yet. Research revisions
+                and reveal metadata are recorded in the Research log above, and
+                no note records are fabricated here.
+              </EmptyPanel>
             </WorkspaceSection>
 
             <WorkspaceSection
@@ -961,7 +1143,11 @@ export function ObservationWorkspace({ id }: { id: string }) {
                     {learning.data ? String(sources.length) : "Loading…"}
                   </MetadataRow>
                   <MetadataRow label="Personal entries">
-                    {research.data ? String(groups.all.length) : "Loading…"}
+                    {research.data
+                      ? unavailableResearch.length > 0
+                        ? `${groups.all.length} valid · ${unavailableResearch.length} unavailable`
+                        : String(groups.all.length)
+                      : "Loading…"}
                   </MetadataRow>
                 </dl>
               </CollapsiblePanel>

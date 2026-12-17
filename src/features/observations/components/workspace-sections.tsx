@@ -64,14 +64,29 @@ export function CollapsiblePanel({
 }) {
   const [open, setOpen] = React.useState(defaultOpen);
   const id = React.useId();
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const contentRef = React.useRef<HTMLDivElement>(null);
+
+  function toggle() {
+    if (
+      open &&
+      contentRef.current &&
+      document.activeElement instanceof Node &&
+      contentRef.current.contains(document.activeElement)
+    ) {
+      triggerRef.current?.focus();
+    }
+    setOpen((value) => !value);
+  }
 
   return (
     <div className="border-b border-hairline py-4 last:border-b-0">
       <button
+        ref={triggerRef}
         type="button"
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => setOpen((value) => !value)}
+        onClick={toggle}
         className="flex w-full items-center justify-between gap-3 rounded-lg text-left outline-none focus-ring"
       >
         <span className="label-mono text-subtle-foreground">{title}</span>
@@ -85,8 +100,11 @@ export function CollapsiblePanel({
         />
       </button>
       <div
+        ref={contentRef}
         id={id}
         aria-hidden={open ? undefined : true}
+        inert={open ? undefined : true}
+        data-collapsed={open ? "false" : "true"}
         className={cn(
           "grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease-out-soft)] motion-reduce:transition-none",
           open ? "mt-3 grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
@@ -125,7 +143,8 @@ export function WorkspaceSection({
             <p className="label-mono text-subtle-foreground">{eyebrow}</p>
             <h2
               id={`${id}-heading`}
-              className="mt-2 font-serif text-[1.65rem] leading-tight font-semibold tracking-[-0.015em] text-foreground sm:text-[1.85rem]"
+              tabIndex={-1}
+              className="mt-2 rounded-sm font-serif text-[1.65rem] leading-tight font-semibold tracking-[-0.015em] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-hairline-strong sm:text-[1.85rem]"
             >
               {title}
             </h2>
@@ -627,11 +646,13 @@ export function ResearchEntryCard({
   disabled,
   onEdit,
   onDelete,
+  resolveAttachmentUrl,
 }: {
   entry: ResearchEntry;
   disabled?: boolean;
   onEdit: (entry: ResearchEntry) => void;
   onDelete: (entry: ResearchEntry) => void;
+  resolveAttachmentUrl?: (attachmentId: string) => string | null;
 }) {
   const label = researchEntryTypeLabel(entry.type);
   const title = researchEntryPreview(entry);
@@ -685,7 +706,10 @@ export function ResearchEntryCard({
       </header>
       <div className="mt-3">
         {richDocHasContent(entry.content) ? (
-          <RichDocRenderer doc={entry.content} />
+          <RichDocRenderer
+            doc={entry.content}
+            resolveAttachmentUrl={resolveAttachmentUrl}
+          />
         ) : (
           <p className="text-ui-sm text-subtle-foreground">
             This entry has no document content yet.
@@ -1027,8 +1051,10 @@ export function ObservationMetadataValues({
 
 export function SelfOriginalThought({
   doc,
+  resolveAttachmentUrl,
 }: {
   doc: ResearchEntry["content"] | null;
+  resolveAttachmentUrl?: (attachmentId: string) => string | null;
 }) {
   return (
     <div className="surface-card overflow-hidden rounded-3xl">
@@ -1047,7 +1073,10 @@ export function SelfOriginalThought({
       </div>
       <div className="px-5 py-5 sm:px-7">
         {doc && richDocHasContent(doc) ? (
-          <RichDocRenderer doc={doc} />
+          <RichDocRenderer
+            doc={doc}
+            resolveAttachmentUrl={resolveAttachmentUrl}
+          />
         ) : (
           <p className="text-ui leading-relaxed text-muted-foreground">
             No original thought was captured for this Self-Observation. You can

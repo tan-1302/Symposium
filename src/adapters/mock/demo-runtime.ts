@@ -13,6 +13,8 @@ import { DemoDatabase } from "@/adapters/mock/indexeddb/demo-database";
 import { MockGraphRepository } from "@/adapters/mock/indexeddb/mock-graph-repository";
 import { MockLearningRepository } from "@/adapters/mock/indexeddb/mock-learning-repository";
 import { MockResearchRepository } from "@/adapters/mock/indexeddb/mock-research-repository";
+import { MockSourceRepository } from "@/adapters/mock/indexeddb/mock-source-repository";
+import { MockAttachmentRepository } from "@/adapters/mock/indexeddb/mock-attachment-repository";
 import { demoRelationshipAliases } from "@/adapters/mock/fixtures/demo-ids";
 import { initializeDemoData } from "@/adapters/mock/indexeddb/seed";
 
@@ -113,6 +115,16 @@ export class DemoRuntime implements IdentityPort {
             "Simulated research save failure. Your draft is preserved; retry to save.",
           );
         },
+      }),
+      sources: new MockSourceRepository({
+        database: this.database,
+        workspaceId: session.workspaceId,
+        userId: session.userId,
+      }),
+      attachments: new MockAttachmentRepository({
+        database: this.database,
+        workspaceId: session.workspaceId,
+        userId: session.userId,
       }),
       session: asAppSession(session),
     });

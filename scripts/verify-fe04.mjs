@@ -553,7 +553,7 @@ try {
   await dialog.getByRole("button", { name: "Add math block" }).click();
   await dialog.getByRole("textbox", { name: "LaTeX expression 3" }).fill("\\frac{d}{dx}x^2=2x");
   await dialog.getByRole("button", { name: "Add quote block" }).click();
-  await dialog.getByRole("textbox", { name: "Quotation 4 text" }).fill("A quotation kept as structured content.");
+  await dialog.getByRole("textbox", { name: "Quotation 4 paragraph 1 text" }).fill("A quotation kept as structured content.");
   assert.ok((await dialog.locator('[data-math-block="true"]').count()) >= 1);
   await dialog.getByRole("button", { name: "Save hypothesis" }).click();
   await dialog.waitFor({ state: "detached", timeout: 10_000 });
@@ -585,7 +585,7 @@ try {
   await reloadedCard.getByRole("button", { name: /Edit Structured math note/ }).click();
   dialog = page.getByRole("dialog");
   await dialog.waitFor();
-  await dialog.getByRole("textbox", { name: "Paragraph 1 text" }).fill("What carries the wave picture now?");
+  await dialog.getByRole("textbox", { name: "Paragraph 1 text", exact: true }).fill("What carries the wave picture now?");
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await dialog.waitFor({ state: "detached", timeout: 10_000 });
   const editedCard = page

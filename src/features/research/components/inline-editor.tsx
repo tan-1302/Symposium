@@ -3,14 +3,16 @@
 import * as React from "react";
 import { Plus, Trash2 } from "lucide-react";
 
-import type { TipTapNode } from "@/domain/content";
+import { isSafeDocumentLink, type TipTapNode } from "@/domain/content";
 
 import { MathRenderer } from "@/components/content/math-renderer";
 import {
   appendInlineMath,
   appendInlineText,
+  getInlineLink,
   removeInlineAt,
   replaceInlineText,
+  setInlineLink,
   toggleInlineMark,
   updateInlineMath,
 } from "@/features/research/document-model";
@@ -40,6 +42,43 @@ export function InlineEditor({
   label?: string;
   compact?: boolean;
 }) {
+  const [linkEditor, setLinkEditor] = React.useState<{
+    index: number;
+    value: string;
+    hadLink: boolean;
+    error: string | null;
+  } | null>(null);
+
+  function openLinkEditor(index: number) {
+    const existing = getInlineLink(inlines, index);
+    setLinkEditor({
+      index,
+      value: existing ?? "",
+      hadLink: existing !== null,
+      error: null,
+    });
+  }
+
+  function applyLink() {
+    if (!linkEditor) return;
+    const href = linkEditor.value.trim();
+    if (!isSafeDocumentLink(href)) {
+      setLinkEditor({
+        ...linkEditor,
+        error: "Enter a safe http, https or mailto link. Unsupported protocols are rejected.",
+      });
+      return;
+    }
+    onChange(setInlineLink(inlines, linkEditor.index, href));
+    setLinkEditor(null);
+  }
+
+  function removeLink() {
+    if (!linkEditor) return;
+    onChange(setInlineLink(inlines, linkEditor.index, null));
+    setLinkEditor(null);
+  }
+
   return (
     <div className="flex flex-col gap-2" aria-label={label} role="group">
       {inlines.length === 0 ? (
@@ -53,6 +92,8 @@ export function InlineEditor({
           const text = node.text ?? "";
           const rows = Math.min(10, Math.max(1, text.split("\n").length));
           const marks = node.marks ?? [];
+          const existingLink = getInlineLink(inlines, index);
+          const editingLink = linkEditor?.index === index;
           return (
             <div
               key={`${index}-${node.type}`}
@@ -85,6 +126,28 @@ export function InlineEditor({
                 <button
                   type="button"
                   disabled={disabled}
+                  aria-label={
+                    existingLink !== null
+                      ? "Edit link on text segment"
+                      : "Add link to text segment"
+                  }
+                  aria-pressed={existingLink !== null}
+                  title={existingLink !== null ? "Edit link" : "Add link"}
+                  onClick={() =>
+                    editingLink ? setLinkEditor(null) : openLinkEditor(index)
+                  }
+                  className={cn(
+                    iconButtonClass(),
+                    "w-auto px-2 text-caption",
+                    existingLink !== null &&
+                      "border-hairline-strong bg-surface-active text-foreground",
+                  )}
+                >
+                  Link
+                </button>
+                <button
+                  type="button"
+                  disabled={disabled}
                   aria-label="Remove text segment"
                   title="Remove text segment"
                   onClick={() => onChange(removeInlineAt(inlines, index))}
@@ -109,6 +172,78 @@ export function InlineEditor({
                   compact && "text-ui-sm leading-relaxed",
                 )}
               />
+              {existingLink !== null && !editingLink ? (
+                <p className="mt-1 truncate px-1 text-caption text-subtle-foreground">
+                  Link: {existingLink}
+                </p>
+              ) : null}
+              {editingLink && linkEditor ? (
+                <div className="mt-2 rounded-lg border border-hairline bg-surface p-2.5">
+                  <label
+                    htmlFor={`${label}-link-${index}`}
+                    className="label-mono block text-subtle-foreground"
+                  >
+                    Safe link URL
+                  </label>
+                  <input
+                    id={`${label}-link-${index}`}
+                    type="text"
+                    value={linkEditor.value}
+                    disabled={disabled}
+                    aria-label="Link URL"
+                    aria-invalid={Boolean(linkEditor.error)}
+                    placeholder="https://example.org/reference"
+                    spellCheck={false}
+                    onChange={(event) =>
+                      setLinkEditor({
+                        ...linkEditor,
+                        value: event.target.value,
+                        error: null,
+                      })
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        applyLink();
+                      }
+                    }}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-hairline bg-surface-recessed px-2.5 text-ui-sm text-foreground outline-none placeholder:text-subtle-foreground focus-ring focus-visible:border-hairline-strong"
+                  />
+                  {linkEditor.error ? (
+                    <p role="alert" className="mt-1.5 text-caption text-foreground">
+                      {linkEditor.error}
+                    </p>
+                  ) : null}
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={applyLink}
+                      className="inline-flex h-8 items-center rounded-full border border-hairline-strong bg-surface-active px-3 text-caption text-foreground transition-colors hover:bg-surface-hover focus-ring disabled:pointer-events-none disabled:opacity-50"
+                    >
+                      Apply link
+                    </button>
+                    {linkEditor.hadLink ? (
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={removeLink}
+                        className="inline-flex h-8 items-center rounded-full border border-hairline px-3 text-caption text-muted-foreground transition-colors hover:border-hairline-strong hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-50"
+                      >
+                        Remove link
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => setLinkEditor(null)}
+                      className="inline-flex h-8 items-center rounded-full px-3 text-caption text-muted-foreground transition-colors hover:text-foreground focus-ring"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : null}
             </div>
           );
         }

@@ -9,6 +9,8 @@ import { initializeDemoData } from "@/adapters/mock/indexeddb/seed";
 import { MockGraphRepository } from "@/adapters/mock/indexeddb/mock-graph-repository";
 import { MockLearningRepository } from "@/adapters/mock/indexeddb/mock-learning-repository";
 import { MockResearchRepository } from "@/adapters/mock/indexeddb/mock-research-repository";
+import { MockSourceRepository } from "@/adapters/mock/indexeddb/mock-source-repository";
+import { MockAttachmentRepository } from "@/adapters/mock/indexeddb/mock-attachment-repository";
 import { KnowledgeService } from "@/application/services/knowledge-service";
 import { asAppSession, defaultDemoSession } from "@/adapters/mock/demo-sessions";
 
@@ -115,6 +117,8 @@ describe("FE-04 research workspace adapters", () => {
       graph: new MockGraphRepository(options),
       learning: new MockLearningRepository(options),
       research: new MockResearchRepository(options),
+      sources: new MockSourceRepository(options),
+      attachments: new MockAttachmentRepository(options),
       session: asAppSession(defaultDemoSession),
     });
 

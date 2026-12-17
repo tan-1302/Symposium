@@ -292,3 +292,27 @@ export const updateResearchEntryInputSchema = z
 export type UpdateResearchEntryInput = z.infer<
   typeof updateResearchEntryInputSchema
 >;
+
+export const researchEntryUnavailableSchema = z
+  .object({
+    id: uuidSchema,
+    entityRef: entityRefSchema,
+    type: researchEntryTypeSchema.nullable(),
+    version: versionSchema.nullable(),
+    reason: z.enum(["unsupported_document", "invalid_record"]),
+    message: z.string().min(1).max(300),
+  })
+  .strict();
+
+export type ResearchEntryUnavailable = z.infer<
+  typeof researchEntryUnavailableSchema
+>;
+
+export const researchEntryListSchema = z
+  .object({
+    entries: z.array(researchEntrySchema).max(500),
+    unavailable: z.array(researchEntryUnavailableSchema).max(500),
+  })
+  .strict();
+
+export type ResearchEntryList = z.infer<typeof researchEntryListSchema>;

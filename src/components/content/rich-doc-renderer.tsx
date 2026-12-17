@@ -149,7 +149,11 @@ function renderInlineNode(node: TipTapNode, key: string): ReactNode {
   }
 }
 
-function renderBlockNode(node: TipTapNode, key: string): ReactNode {
+function renderBlockNode(
+  node: TipTapNode,
+  key: string,
+  resolveAttachmentUrl?: (attachmentId: string) => string | null,
+): ReactNode {
   switch (node.type) {
     case "paragraph":
       return (
@@ -187,7 +191,7 @@ function renderBlockNode(node: TipTapNode, key: string): ReactNode {
           className="my-3.5 list-disc space-y-1.5 pl-6 marker:text-subtle-foreground"
         >
           {(node.content ?? []).map((child, index) =>
-            renderBlockNode(child, `${key}-${index}`),
+            renderBlockNode(child, `${key}-${index}`, resolveAttachmentUrl),
           )}
         </ul>
       );
@@ -200,7 +204,7 @@ function renderBlockNode(node: TipTapNode, key: string): ReactNode {
           className="my-3.5 list-decimal space-y-1.5 pl-6 marker:text-subtle-foreground"
         >
           {(node.content ?? []).map((child, index) =>
-            renderBlockNode(child, `${key}-${index}`),
+            renderBlockNode(child, `${key}-${index}`, resolveAttachmentUrl),
           )}
         </ol>
       );
@@ -212,7 +216,7 @@ function renderBlockNode(node: TipTapNode, key: string): ReactNode {
           className="pl-1 text-muted-foreground [&>p]:my-1"
         >
           {(node.content ?? []).map((child, index) =>
-            renderBlockNode(child, `${key}-${index}`),
+            renderBlockNode(child, `${key}-${index}`, resolveAttachmentUrl),
           )}
         </li>
       );
@@ -223,7 +227,7 @@ function renderBlockNode(node: TipTapNode, key: string): ReactNode {
           className="my-5 border-l-2 border-hairline-strong pl-5 font-serif text-ui-lg leading-[1.8] text-muted-foreground"
         >
           {(node.content ?? []).map((child, index) =>
-            renderBlockNode(child, `${key}-${index}`),
+            renderBlockNode(child, `${key}-${index}`, resolveAttachmentUrl),
           )}
         </blockquote>
       );
@@ -257,7 +261,7 @@ function renderBlockNode(node: TipTapNode, key: string): ReactNode {
           <table className="w-full border-collapse text-ui-sm">
             <tbody>
               {(node.content ?? []).map((row, rowIndex) =>
-                renderBlockNode(row, `${key}-${rowIndex}`),
+                renderBlockNode(row, `${key}-${rowIndex}`, resolveAttachmentUrl),
               )}
             </tbody>
           </table>
@@ -267,7 +271,7 @@ function renderBlockNode(node: TipTapNode, key: string): ReactNode {
       return (
         <tr key={key} className="border-b border-hairline last:border-b-0">
           {(node.content ?? []).map((cell, index) =>
-            renderBlockNode(cell, `${key}-${index}`),
+            renderBlockNode(cell, `${key}-${index}`, resolveAttachmentUrl),
           )}
         </tr>
       );
@@ -284,7 +288,7 @@ function renderBlockNode(node: TipTapNode, key: string): ReactNode {
         >
           <div className="whitespace-pre-wrap break-words [&>p]:my-1">
             {(node.content ?? []).map((child, index) =>
-              renderBlockNode(child, `${key}-${index}`),
+              renderBlockNode(child, `${key}-${index}`, resolveAttachmentUrl),
             )}
           </div>
         </th>
@@ -302,7 +306,7 @@ function renderBlockNode(node: TipTapNode, key: string): ReactNode {
         >
           <div className="whitespace-pre-wrap break-words [&>p]:my-1">
             {(node.content ?? []).map((child, index) =>
-              renderBlockNode(child, `${key}-${index}`),
+              renderBlockNode(child, `${key}-${index}`, resolveAttachmentUrl),
             )}
           </div>
         </td>
@@ -314,25 +318,44 @@ function renderBlockNode(node: TipTapNode, key: string): ReactNode {
         typeof node.attrs?.attachmentId === "string"
           ? node.attrs.attachmentId
           : "";
+      const resolved = attachmentId
+        ? resolveAttachmentUrl?.(attachmentId) ?? null
+        : null;
+      const safeResolved =
+        resolved &&
+        (resolved.startsWith("blob:") ||
+          resolved.startsWith("https://") ||
+          resolved.startsWith("http://"))
+          ? resolved
+          : null;
       return (
         <figure
           key={key}
           data-attachment-id={attachmentId || undefined}
           className="surface-card my-5 overflow-hidden rounded-2xl"
         >
-          <div className="glass-inset flex min-h-32 flex-col items-center justify-center gap-2 rounded-none px-5 py-8 text-center">
-            <ImageOff
-              className="size-5 text-subtle-foreground"
-              strokeWidth={1.5}
-              aria-hidden="true"
+          {safeResolved ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={safeResolved}
+              alt={alt || "Attached image"}
+              className="h-auto max-h-[32rem] w-full object-contain"
             />
-            <p className="text-ui-sm text-muted-foreground">
-              {alt || "Attached image"}
-            </p>
-            <p className="label-mono text-subtle-foreground">
-              Attachment preview unavailable
-            </p>
-          </div>
+          ) : (
+            <div className="glass-inset flex min-h-32 flex-col items-center justify-center gap-2 rounded-none px-5 py-8 text-center">
+              <ImageOff
+                className="size-5 text-subtle-foreground"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <p className="text-ui-sm text-muted-foreground">
+                {alt || "Attached image"}
+              </p>
+              <p className="label-mono text-subtle-foreground">
+                Attachment preview unavailable
+              </p>
+            </div>
+          )}
         </figure>
       );
     }
@@ -366,7 +389,7 @@ function renderBlockNode(node: TipTapNode, key: string): ReactNode {
       return (
         <div key={key} className="contents">
           {(node.content ?? []).map((child, index) =>
-            renderBlockNode(child, `${key}-${index}`),
+            renderBlockNode(child, `${key}-${index}`, resolveAttachmentUrl),
           )}
         </div>
       );
@@ -383,14 +406,16 @@ function renderBlockNode(node: TipTapNode, key: string): ReactNode {
 export function RichDocRenderer({
   doc,
   className,
+  resolveAttachmentUrl,
 }: {
   doc: RichDoc;
   className?: string;
+  resolveAttachmentUrl?: (attachmentId: string) => string | null;
 }) {
   return (
     <div data-rich-doc="true" className={className}>
       {(doc.doc.content ?? []).map((node, index) =>
-        renderBlockNode(node, `doc-${index}`),
+        renderBlockNode(node, `doc-${index}`, resolveAttachmentUrl),
       )}
     </div>
   );

@@ -17,9 +17,12 @@ import { parseRichDoc } from "@/domain/content";
 import {
   createResearchEntryInputSchema,
   researchEntrySchema,
+  researchEntryTypeSchema,
   updateResearchEntryInputSchema,
   type CreateResearchEntryInput,
   type ResearchEntry,
+  type ResearchEntryList,
+  type ResearchEntryUnavailable,
   type UpdateResearchEntryInput,
 } from "@/domain/research";
 
@@ -43,9 +46,13 @@ export interface MockResearchRepositoryOptions {
   readonly beforeWrite?: () => void;
 }
 
-function toDto(record: ResearchEntryRecord): ResearchEntry {
+type DtoResult =
+  | { readonly ok: true; readonly entry: ResearchEntry }
+  | { readonly ok: false; readonly reason: "unsupported_document" | "invalid_record" };
+
+function toDtoResult(record: ResearchEntryRecord): DtoResult {
   try {
-    return parseContract(
+    const entry = parseContract(
       researchEntrySchema,
       {
         id: record.id,
@@ -60,15 +67,71 @@ function toDto(record: ResearchEntryRecord): ResearchEntry {
       },
       "research entry",
     );
-  } catch (error) {
-    // Legacy local rows are preserved. Surface an explicit typed incompatibility
-    // instead of silently deleting or rewriting the user document.
+    return { ok: true, entry };
+  } catch {
+    // Legacy/unknown rows stay in storage untouched. Never surface their raw
+    // content or parser details through errors.
+    const reason =
+      record.type === "hypothesis" ||
+      record.type === "raw_thought" ||
+      record.type === "investigation"
+        ? "unsupported_document"
+        : "invalid_record";
+    return { ok: false, reason };
+  }
+}
+
+function toDto(record: ResearchEntryRecord): ResearchEntry {
+  const result = toDtoResult(record);
+  if (result.ok) return result.entry;
+  throw new SymposiumError(
+    "unsupported",
+    "A stored research document uses an unsupported structure. It was preserved unchanged.",
+  );
+}
+
+function assertSupportedRecord(record: ResearchEntryRecord): void {
+  if (!toDtoResult(record).ok) {
     throw new SymposiumError(
       "unsupported",
-      "A stored personal document uses unsupported version-1 features. It was not modified.",
-      { cause: error },
+      "A stored research document uses an unsupported structure. It was preserved unchanged.",
     );
   }
+}
+
+function toUnavailable(
+  record: ResearchEntryRecord,
+  fallbackRef: EntityRef,
+): ResearchEntryUnavailable | null {
+  const result = toDtoResult(record);
+  if (result.ok) return null;
+  const idOk = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    record.id,
+  );
+  if (!idOk) return null;
+  const entityRefOk =
+    record.entityRef &&
+    (record.entityRef.type === "observation" ||
+      record.entityRef.type === "connection") &&
+    typeof record.entityRef.id === "string" &&
+    record.entityRef.id === record.entityId;
+  const typeResult = researchEntryTypeSchema.safeParse(record.type);
+  return {
+    id: record.id,
+    entityRef: entityRefOk ? record.entityRef : fallbackRef,
+    type: typeResult.success ? typeResult.data : null,
+    version:
+      typeof record.version === "number" &&
+      Number.isInteger(record.version) &&
+      record.version > 0
+        ? record.version
+        : null,
+    reason: result.reason,
+    message:
+      result.reason === "unsupported_document"
+        ? "This research entry uses a document version or structure this workspace cannot safely display. Its original stored content was left unchanged."
+        : "This stored research entry could not be validated and was left unchanged in storage.",
+  };
 }
 
 export class MockResearchRepository implements ResearchRepository {
@@ -97,9 +160,9 @@ export class MockResearchRepository implements ResearchRepository {
     }
   }
 
-  async listEntries(
+  async listEntriesWithStatus(
     entityRef: EntityRef,
-  ): Promise<ResearchEntry[]> {
+  ): Promise<ResearchEntryList> {
     const db = await this.open();
     await this.assertEntity(db, entityRef);
     const records = await db.getAllFromIndex("researchEntries", "by-entity", [
@@ -107,9 +170,27 @@ export class MockResearchRepository implements ResearchRepository {
       entityRef.type,
       entityRef.id,
     ]);
-    return records
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .map(toDto);
+    const sorted = [...records].sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt),
+    );
+    const entries: ResearchEntry[] = [];
+    const unavailable: ResearchEntryUnavailable[] = [];
+    for (const record of sorted) {
+      const converted = toDtoResult(record);
+      if (converted.ok) {
+        entries.push(converted.entry);
+      } else {
+        const item = toUnavailable(record, entityRef);
+        if (item) unavailable.push(item);
+      }
+    }
+    unavailable.sort((a, b) => a.id.localeCompare(b.id));
+    return { entries, unavailable };
+  }
+
+  async listEntries(entityRef: EntityRef): Promise<ResearchEntry[]> {
+    const result = await this.listEntriesWithStatus(entityRef);
+    return result.entries;
   }
 
   async createEntry(
@@ -246,6 +327,7 @@ export class MockResearchRepository implements ResearchRepository {
       if (!record || record.workspaceId !== this.options.workspaceId) {
         throw new SymposiumError("not_found", "Research entry was not found.");
       }
+      assertSupportedRecord(record);
       if (record.version !== patch.expectedVersion) {
         throw new SymposiumError(
           "conflict",
@@ -296,6 +378,7 @@ export class MockResearchRepository implements ResearchRepository {
       if (!record || record.workspaceId !== this.options.workspaceId) {
         throw new SymposiumError("not_found", "Research entry was not found.");
       }
+      assertSupportedRecord(record);
       if (record.version !== parsed.expectedVersion) {
         throw new SymposiumError(
           "conflict",
