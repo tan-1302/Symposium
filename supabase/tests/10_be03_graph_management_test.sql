@@ -7,7 +7,7 @@ create extension if not exists pgtap;
 
 begin;
 
-select plan(37);
+select plan(58);
 
 set local role authenticated;
 set local request.jwt.claims =
@@ -470,9 +470,331 @@ select is(
   'clusters remain workspace scoped'
 );
 
+-- ---------------------------------------------------------------------------
+-- 7. Historical preservation across membership replacement and archival
+-- ---------------------------------------------------------------------------
+-- The earlier membership assertion uses a connection without research. This
+-- section seeds real historical records (two revisions, a source, a source
+-- link, a reveal and a research entry) plus a non-null active revision on a
+-- `ready` connection, then proves membership replacement invalidates the active
+-- pointer while preserving every historical row, and that archival preserves
+-- them as well.
+
+select set_config(
+  'h.m1',
+  (api.create_observation(
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    '{"kind":"observation","title":"History member one"}'::jsonb,
+    repeat('6', 64), 'hist-member-0001'
+  ) ->> 'id'),
+  true
+);
+
+select set_config(
+  'h.m2',
+  (api.create_observation(
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    '{"kind":"observation","title":"History member two"}'::jsonb,
+    repeat('7', 64), 'hist-member-0002'
+  ) ->> 'id'),
+  true
+);
+
+select set_config(
+  'h.m3',
+  (api.create_observation(
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    '{"kind":"observation","title":"History member three"}'::jsonb,
+    repeat('8', 64), 'hist-member-0003'
+  ) ->> 'id'),
+  true
+);
+
+select set_config(
+  'h.conn',
+  (api.create_connection(
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    jsonb_build_object(
+      'kind', 'connection',
+      'title', 'Historical connection',
+      'memberIds', jsonb_build_array(current_setting('h.m1'), current_setting('h.m2'))
+    ),
+    repeat('9', 64), 'hist-connection-0001'
+  ) ->> 'id'),
+  true
+);
+
+select set_config(
+  'h.research',
+  (api.create_research_entry(
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    jsonb_build_object(
+      'entityRef', jsonb_build_object('type', 'connection', 'id', current_setting('h.conn')),
+      'type', 'investigation',
+      'content', jsonb_build_object(
+        'schemaVersion', 1,
+        'doc', jsonb_build_object(
+          'type', 'doc',
+          'content', jsonb_build_array(
+            jsonb_build_object(
+              'type', 'paragraph',
+              'content', jsonb_build_array(
+                jsonb_build_object('type', 'text', 'text', 'historical research')
+              )
+            )
+          )
+        )
+      )
+    ),
+    repeat('e', 64), 'hist-research-0001'
+  ) ->> 'id'),
+  true
+);
+
+reset role;
+
+insert into private.connection_revisions (
+  id, workspace_id, connection_id, revision_no, member_snapshot, provenance,
+  schema_version, created_by
+)
+values (
+  'dd000000-0000-4000-8000-000000000001',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  current_setting('h.conn')::uuid,
+  1,
+  jsonb_build_object('memberIds', jsonb_build_array(current_setting('h.m1'), current_setting('h.m2'))),
+  '{}'::jsonb, 1, '11111111-1111-4111-8111-111111111111'
+), (
+  'dd000000-0000-4000-8000-000000000002',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  current_setting('h.conn')::uuid,
+  2,
+  jsonb_build_object('memberIds', jsonb_build_array(current_setting('h.m2'), current_setting('h.m1'))),
+  '{}'::jsonb, 1, '11111111-1111-4111-8111-111111111111'
+);
+
+insert into private.sources (id, workspace_id, created_by, title, authors, source_type, metadata)
+values (
+  'ee000000-0000-4000-8000-000000000001',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '11111111-1111-4111-8111-111111111111',
+  'Historical source', array['Historian'], 'manual', '{}'::jsonb
+);
+
+insert into private.connection_sources (
+  id, workspace_id, connection_id, revision_id, source_id, citation_key, visibility
+)
+values (
+  'ef000000-0000-4000-8000-000000000001',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  current_setting('h.conn')::uuid,
+  'dd000000-0000-4000-8000-000000000002',
+  'ee000000-0000-4000-8000-000000000001',
+  '[H1]', 'post_reveal'
+);
+
+insert into private.connection_reveals (workspace_id, user_id, connection_id, revision_id)
+values (
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '11111111-1111-4111-8111-111111111111',
+  current_setting('h.conn')::uuid,
+  'dd000000-0000-4000-8000-000000000002'
+);
+
+update public.connections
+   set active_revision_id = 'dd000000-0000-4000-8000-000000000002',
+       status = 'ready',
+       version = 1
+ where id = current_setting('h.conn')::uuid;
+
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub": "11111111-1111-4111-8111-111111111111", "role": "authenticated"}';
+
+select set_config(
+  'h.updated',
+  api.update_connection(
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    current_setting('h.conn')::uuid,
+    jsonb_build_object(
+      'expectedVersion', 1,
+      'memberIds', jsonb_build_array(
+        current_setting('h.m3'), current_setting('h.m1'), current_setting('h.m2')
+      )
+    )
+  )::text,
+  true
+);
+
+select ok(
+  (current_setting('h.updated')::jsonb ->> 'activeRevisionId') is null,
+  'membership replacement clears a non-null active research revision'
+);
+
+select is(
+  current_setting('h.updated')::jsonb ->> 'status',
+  'draft',
+  'membership replacement returns a ready relationship to draft'
+);
+
+select is(
+  (current_setting('h.updated')::jsonb ->> 'version')::integer,
+  2,
+  'membership replacement increments the relationship version'
+);
+
+reset role;
+
+select is(
+  (select count(*)::integer from private.connection_revisions
+    where connection_id = current_setting('h.conn')::uuid),
+  2,
+  'all historical revisions survive membership replacement'
+);
+
+select is(
+  (select jsonb_agg(member_snapshot order by revision_no)
+     from private.connection_revisions
+    where connection_id = current_setting('h.conn')::uuid),
+  jsonb_build_array(
+    jsonb_build_object('memberIds', jsonb_build_array(current_setting('h.m1'), current_setting('h.m2'))),
+    jsonb_build_object('memberIds', jsonb_build_array(current_setting('h.m2'), current_setting('h.m1')))
+  ),
+  'historical member snapshots are preserved unchanged and ordered'
+);
+
+select is(
+  (select count(*)::integer from private.connection_reveals
+    where connection_id = current_setting('h.conn')::uuid),
+  1,
+  'the reveal record survives membership replacement'
+);
+
+select is(
+  (select revision_id from private.connection_reveals
+    where connection_id = current_setting('h.conn')::uuid),
+  'dd000000-0000-4000-8000-000000000002'::uuid,
+  'the reveal stays scoped to its historical revision'
+);
+
+select is(
+  (select count(*)::integer from private.connection_reveals
+    where connection_id = current_setting('h.conn')::uuid
+      and revision_id <> 'dd000000-0000-4000-8000-000000000002'::uuid),
+  0,
+  'no reveal is transferred to another revision'
+);
+
+select is(
+  (select count(*)::integer from private.connection_sources
+    where connection_id = current_setting('h.conn')::uuid),
+  1,
+  'the source link survives membership replacement'
+);
+
+select is(
+  (select count(*)::integer from private.sources
+    where id = 'ee000000-0000-4000-8000-000000000001'::uuid),
+  1,
+  'the source record survives membership replacement'
+);
+
+select is(
+  (select count(*)::integer from public.research_entries
+    where connection_id = current_setting('h.conn')::uuid),
+  1,
+  'the research entry survives membership replacement'
+);
+
+select is(
+  (select count(*)::integer from public.connection_members
+    where connection_id = current_setting('h.conn')::uuid),
+  3,
+  'ordered membership was replaced with the three new members'
+);
+
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub": "11111111-1111-4111-8111-111111111111", "role": "authenticated"}';
+
+select set_config(
+  'h.archived',
+  api.archive_connection(
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    current_setting('h.conn')::uuid,
+    2
+  )::text,
+  true
+);
+
+select is(
+  (current_setting('h.archived')::jsonb ->> 'entityType'),
+  'connection',
+  'archival result identifies the archived relationship'
+);
+
+select is(
+  (current_setting('h.archived')::jsonb ->> 'version')::integer,
+  3,
+  'archival increments the relationship version'
+);
+
+reset role;
+
+select is(
+  (select status from public.connections
+    where id = current_setting('h.conn')::uuid),
+  'archived',
+  'the relationship is archived'
+);
+
+select is(
+  (select count(*)::integer from private.connection_revisions
+    where connection_id = current_setting('h.conn')::uuid),
+  2,
+  'archival preserves historical revisions'
+);
+
+select is(
+  (select count(*)::integer from private.connection_reveals
+    where connection_id = current_setting('h.conn')::uuid),
+  1,
+  'archival preserves reveal records'
+);
+
+select is(
+  (select count(*)::integer from private.connection_sources
+    where connection_id = current_setting('h.conn')::uuid),
+  1,
+  'archival preserves source links'
+);
+
+select is(
+  (select count(*)::integer from private.sources
+    where id = 'ee000000-0000-4000-8000-000000000001'::uuid),
+  1,
+  'archival preserves source records'
+);
+
+select is(
+  (select count(*)::integer from public.research_entries
+    where connection_id = current_setting('h.conn')::uuid),
+  1,
+  'archival preserves research entries'
+);
+
+select is(
+  (select count(*)::integer from public.connection_members
+    where connection_id = current_setting('h.conn')::uuid),
+  3,
+  'archival preserves historical membership'
+);
+
 reset role;
 
 select * from finish();
 rollback;
+
+
 
 

@@ -1,16 +1,18 @@
 # Symposium development log
 
-Status: Frontend **Phase 03D complete** (cinematic Intro, Home surface, three themes,
-motion layer, canvas polish) and **backend BE-01 + BE-01-R1 + BE-02 + BE-02-R1
-complete** — the versioned IndexedDB demo includes manual knowledge management,
-imperative layout persistence, safe local search, archive/membership preservation
-and the premium FE-03C/FE-03D experience. The local PostgreSQL/Auth foundation has
-8 forward-only migration groups, a deterministic seed, **287 pgTAP assertions**, 18
-mapping compatibility checks, generated types and a server-side auth/mapping layer
-(17 application tables: 8 `public`, 9 `private`; only the narrow `auth_api` schema
-is exposed to PostgREST). FE-03C, FE-03D and the FE-03 closeout regression are
-merged into `main`; BE-00, BE-01, BE-01-R1, BE-02 and BE-02-R1 are merged into
-`main` by the BE-02 integration. The running frontend still uses the IndexedDB
+Status: Frontend **Phase 03D complete** (cinematic Intro, Home surface, three
+themes, motion layer, canvas polish) and **backend BE-01 + BE-01-R1 + BE-02 +
+BE-02-R1 + BE-03 + BE-03-R1 complete** — the versioned IndexedDB demo includes
+manual knowledge management, imperative layout persistence, safe local search,
+archive/membership preservation and the premium FE-03C/FE-03D experience. The
+local PostgreSQL/Auth foundation has 10 forward-only migration groups, a
+deterministic seed, **345 pgTAP assertions**, 18 schema-precise mapping checks,
+generated types and a server-side auth/graph layer (19 application tables: 10
+`public` including `clusters`/`cluster_members`, 9 `private`; only the narrow
+`auth_api` and `graph_api` schemas are exposed to PostgREST). FE-03C, FE-03D and
+the FE-03 closeout regression are merged into `main`; BE-00, BE-01, BE-01-R1,
+BE-02 and BE-02-R1 are merged into `main`. BE-03 and BE-03-R1 are on
+`backend-dev` awaiting review. The running frontend still uses the IndexedDB
 demo adapter: no production backend, AI provider or hosted database is wired up.
 
 ## Current milestone
@@ -30,6 +32,53 @@ system), FE-11 auth interfaces and BE-03 (graph services; implemented locally on
 `backend-dev`, awaiting review).
 
 ---
+
+## 2026-12-17 — BE-03-R1: close concurrency and verification gaps
+
+- **Task:** BE-03-R1 corrective milestone after the independent BE-03 review.
+  **Branch:** `backend-dev`, new commit on top of `9984414` (history preserved).
+  **No push, merge or deploy; no frontend file changed; BE-04 not started.**
+- **Migration:** new forward-only
+  `20261217100000_be03_r1_member_locking.sql` (001–009 untouched). `api.create_connection`
+  and `api.update_connection` now lock every referenced observation row with
+  `SELECT … ORDER BY o.id FOR SHARE` and evaluate existence/status from the
+  locked rows, serialising against the `FOR UPDATE` taken by
+  `api.archive_observation`.
+- **P2-1 (mapping gate):** `scripts/db/verify-mapping.mjs` replaced its naive
+  substring check with a brace-depth schema-block parser over
+  `export type Database`, asserting the exact generated schema set
+  (`auth_api`, `graph_api`, `graphql_public`, `public`), the 16 expected
+  `graph_api` wrappers, the two `auth_api` wrappers, the presence of `public.observations`
+  and the absence of `api`/`private` blocks and of research/learning/network
+  functions inside `graph_api`. The generator banner now lists
+  `public + auth_api + graph_api` and the types were regenerated.
+- **P2-2 (archived-member race):** two new real two-session scenarios in
+  `scripts/db/concurrency-probe.mjs` (now 7): archival-first rejects the
+  concurrent relationship with `archived_member` and writes nothing;
+  relationship-first makes the archive wait, re-read incident relationships and
+  archive the new relationship (its id appears in `archivedRelationshipIds`).
+  Both assert zero active relationships holding archived members and the probe
+  stays repeatable (canaries created and cleaned per run).
+- **P2-3 (historical preservation):** suite 10 now seeds two
+  `private.connection_revisions` with distinct ordered `member_snapshot`s, a
+  `private.sources` row, a `private.connection_sources` link, a
+  `private.connection_reveals` row and a `public.research_entries` entry, plus a
+  non-null `active_revision_id` and `status = 'ready'`. It proves membership
+  replacement clears the active pointer, returns `ready → draft`, bumps the
+  version and preserves every historical row (reveals stay bound to their
+  revision, none transferred), and that archival preserves revisions, reveals,
+  sources, research and membership. Suite 10: 37 → 58 assertions (total 345).
+- **Documentation:** corrected the "raw personal context is never indexed or
+  returned" statement (derived Self-Observation title caveat, P3-2) and recorded
+  the deferred P3 follow-ups (P3-1 … P3-5) in
+  `docs/BE-03-GRAPH-PERSISTENCE.md` §6–§7; updated README/supabase README counts.
+- **Notes:** the BE-03 entry below recorded mapping 18/18, which was only true
+  after this fix (at `9984414` the gate reported 17/18 because `graph_api`
+  wrappers tripped the old substring check).
+- **Next task:** independent re-review of BE-03-R1.
+
+---
+
 
 ## 2026-12-17 — BE-03: authenticated graph persistence and knowledge-management services
 
