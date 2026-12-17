@@ -54,7 +54,7 @@ export function MathRenderer({
         role="math"
         aria-label="Unsupported mathematical expression"
         title={result.error ?? undefined}
-        className={cn("numeric rounded bg-surface px-1 text-[12px]", className)}
+        className={cn("numeric rounded bg-surface px-1 text-ui-sm", className)}
       >
         {latex}
       </span>

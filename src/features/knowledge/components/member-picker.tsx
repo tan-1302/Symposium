@@ -64,28 +64,28 @@ export function MemberPicker({
 
   return (
     <div>
-      <div className="glass-inset rounded-xl p-2">
+      <div className="glass-inset rounded-2xl p-3">
         <p className="label-mono px-1 text-subtle-foreground">
           Selected members ({value.length}
           {exact ? `/${exact}` : `/${LIMITS.members}`})
         </p>
         {value.length === 0 ? (
-          <p className="px-1 py-2 text-[12px] text-subtle-foreground">
+          <p className="px-1 py-2.5 text-ui-sm text-subtle-foreground">
             Choose {exact ?? min} or more observations below.
           </p>
         ) : (
-          <ol aria-label="Ordered relationship members" className="mt-1">
+          <ol aria-label="Ordered relationship members" className="mt-1.5">
             {value.map((memberId, index) => {
               const label = byId.get(memberId)?.title ?? "Unknown observation";
               return (
                 <li
                   key={memberId}
-                  className="flex items-center gap-1.5 border-t border-hairline py-1 first:border-t-0"
+                  className="flex items-center gap-1.5 border-t border-hairline py-1.5 first:border-t-0"
                 >
-                  <span className="numeric w-4 shrink-0 text-center text-[10px] text-subtle-foreground">
+                  <span className="numeric w-5 shrink-0 text-center text-caption text-subtle-foreground">
                     {index + 1}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-[12px] text-foreground">
+                  <span className="min-w-0 flex-1 truncate text-ui-sm text-foreground">
                     {label}
                   </span>
                   <Button
@@ -97,7 +97,7 @@ export function MemberPicker({
                     aria-label={`Move ${label} earlier`}
                   >
                     <ArrowUp
-                      className="size-3"
+                      className="size-4"
                       strokeWidth={2}
                       aria-hidden="true"
                     />
@@ -111,7 +111,7 @@ export function MemberPicker({
                     aria-label={`Move ${label} later`}
                   >
                     <ArrowDown
-                      className="size-3"
+                      className="size-4"
                       strokeWidth={2}
                       aria-hidden="true"
                     />
@@ -126,7 +126,7 @@ export function MemberPicker({
                     }
                     aria-label={`Remove ${label}`}
                   >
-                    <X className="size-3" strokeWidth={2} aria-hidden="true" />
+                    <X className="size-4" strokeWidth={2} aria-hidden="true" />
                   </Button>
                 </li>
               );
@@ -143,16 +143,16 @@ export function MemberPicker({
         value={filter}
         onChange={(event) => setFilter(event.target.value)}
         placeholder="Filter observations by title, kind or dimension"
-        className="mt-2"
+        className="mt-3"
         autoComplete="off"
       />
 
       <ul
         aria-label="Available observations"
-        className="scrollbar-subtle mt-1.5 max-h-48 overflow-y-auto rounded-xl border border-hairline"
+        className="scrollbar-subtle mt-2 max-h-56 overflow-y-auto rounded-2xl border border-hairline"
       >
         {available.length === 0 ? (
-          <li className="px-2.5 py-3 text-[12px] text-subtle-foreground">
+          <li className="px-3.5 py-3.5 text-ui-sm text-subtle-foreground">
             {candidates.length === 0
               ? "Create an observation first, then build a relationship."
               : "No unselected observations match this filter."}
@@ -167,15 +167,15 @@ export function MemberPicker({
                 type="button"
                 disabled={disabled || atLimit}
                 onClick={() => onChange([...value, node.id])}
-                className="flex w-full items-center gap-2 px-2.5 py-2 text-left outline-none transition-colors hover:bg-surface-hover/50 focus-ring disabled:opacity-50"
+                className="flex w-full items-center gap-2.5 px-3.5 py-3 text-left outline-none transition-colors duration-150 hover:bg-surface-hover/50 focus-ring disabled:opacity-50"
                 aria-label={`Add ${node.title}`}
               >
                 <Plus
-                  className="size-3 shrink-0 text-subtle-foreground"
+                  className="size-4 shrink-0 text-subtle-foreground"
                   strokeWidth={2}
                   aria-hidden="true"
                 />
-                <span className="min-w-0 flex-1 truncate text-[12px] text-foreground">
+                <span className="min-w-0 flex-1 truncate text-ui-sm text-foreground">
                   {node.title}
                 </span>
                 {node.dimension ? (
@@ -193,11 +193,11 @@ export function MemberPicker({
       </ul>
 
       {error ? (
-        <p role="alert" className="mt-1 text-[11px] text-foreground">
+        <p role="alert" className="mt-1.5 text-ui-sm text-foreground">
           {error}
         </p>
       ) : (
-        <p className="mt-1 text-[11px] text-subtle-foreground">
+        <p className="mt-1.5 text-caption text-subtle-foreground">
           {exact
             ? `Exactly ${exact} distinct nodes; order is preserved.`
             : "At least two distinct nodes; order is preserved."}

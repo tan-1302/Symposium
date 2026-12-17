@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutGrid,
@@ -7,6 +8,7 @@ import {
   PanelRight,
   PanelRightClose,
   PanelRightOpen,
+  Play,
   Plus,
   SlidersHorizontal,
 } from "lucide-react";
@@ -39,6 +41,8 @@ export function AppToolbar() {
   const openCreate = useKnowledgeEditorStore((state) => state.openCreate);
   const selection = useGraphSelectionStore((state) => state.selection);
   const isPlayground = pathname === "/playground";
+  const isHome = pathname === "/home";
+  const canCreate = isPlayground || isHome;
 
   const handleCreate = () => {
     const seedMemberIds =
@@ -47,8 +51,8 @@ export function AppToolbar() {
   };
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-hairline bg-surface px-2 sm:px-3">
-      <div className="flex min-w-0 items-center gap-2">
+    <header className="glass-chrome relative z-30 flex h-16 shrink-0 items-center gap-2 border-b border-hairline px-3 sm:px-5">
+      <div className="flex min-w-0 items-center gap-3">
         <Button
           variant="secondary"
           size="icon-sm"
@@ -56,51 +60,66 @@ export function AppToolbar() {
           onClick={() => setMobileNavOpen(true)}
           aria-label="Open navigation"
         >
-          <Menu className="size-4" strokeWidth={1.75} aria-hidden="true" />
+          <Menu className="size-5" strokeWidth={1.75} aria-hidden="true" />
         </Button>
 
-        <div className="flex min-w-0 items-baseline gap-2">
+        <div className="flex min-w-0 items-baseline gap-3">
           <span className="label-mono hidden text-subtle-foreground lg:inline">
             Workspace
           </span>
           <span
             aria-hidden="true"
-            className="hidden text-xs text-hairline-strong lg:inline"
+            className="hidden text-ui-sm text-hairline-strong lg:inline"
           >
             /
           </span>
-          <span className="truncate text-[13px] font-medium tracking-[-0.01em] text-foreground">
+          <span className="truncate text-ui-lg font-semibold tracking-[-0.02em] text-foreground">
             {activeItem?.label ?? "Playground"}
           </span>
         </div>
       </div>
 
-      <div className="ml-1 hidden min-w-0 flex-1 items-center sm:ml-3 sm:flex">
+      <div className="ml-2 hidden min-w-0 flex-1 items-center sm:ml-6 sm:flex">
         <CommandSearch />
       </div>
 
-      <div className="ml-auto flex items-center gap-1">
-        <ViewSwitcher />
+      <div className="ml-auto flex items-center gap-1.5">
+        {isPlayground ? (
+          <>
+            <ViewSwitcher />
+            <Separator
+              orientation="vertical"
+              className="mx-1 hidden h-6 lg:block"
+            />
+            <ToolbarAction
+              label="Filter"
+              icon={SlidersHorizontal}
+              disabled
+              hint="M02"
+              className="hidden xl:inline-flex"
+            />
+            <ToolbarAction
+              label="Layout"
+              icon={LayoutGrid}
+              disabled
+              hint="M02"
+              className="hidden xl:inline-flex"
+            />
+          </>
+        ) : null}
 
-        <Separator
-          orientation="vertical"
-          className="mx-1 hidden h-4 lg:block"
-        />
-
-        <ToolbarAction
-          label="Filter"
-          icon={SlidersHorizontal}
-          disabled
-          hint="M02"
-          className="hidden xl:inline-flex"
-        />
-        <ToolbarAction
-          label="Layout"
-          icon={LayoutGrid}
-          disabled
-          hint="M02"
-          className="hidden xl:inline-flex"
-        />
+        {isHome ? (
+          <Button
+            asChild
+            size="sm"
+            className="hidden h-12 gap-1.5 px-5 xl:inline-flex"
+          >
+            <Link href="/playground">
+              <Play className="size-4" strokeWidth={1.9} aria-hidden="true" />
+              Enter Playground
+            </Link>
+          </Button>
+        ) : null}
 
         <Tooltip>
           <TooltipTrigger asChild>
@@ -110,17 +129,17 @@ export function AppToolbar() {
                 size="sm"
                 className="gap-1.5"
                 onClick={handleCreate}
-                disabled={!isPlayground}
+                disabled={!canCreate}
                 aria-label="Create knowledge"
               >
-                <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
+                <Plus className="size-4" strokeWidth={2} aria-hidden="true" />
                 Create
               </Button>
             </span>
           </TooltipTrigger>
           <TooltipContent side="bottom" className="flex items-center gap-1.5">
             <span>
-              {isPlayground
+              {canCreate
                 ? "Create an observation, self-observation or relationship"
                 : "Open the Playground to create knowledge"}
             </span>
@@ -132,53 +151,62 @@ export function AppToolbar() {
           size="icon-sm"
           className="xl:hidden"
           onClick={handleCreate}
-          disabled={!isPlayground}
+          disabled={!canCreate}
           aria-label="Create knowledge"
         >
-          <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
+          <Plus className="size-5" strokeWidth={1.75} aria-hidden="true" />
         </Button>
 
-        <Separator orientation="vertical" className="mx-1 h-4" />
+        {isPlayground ? (
+          <>
+            <Separator orientation="vertical" className="mx-1 h-6" />
 
-        <Tooltip>
-          <TooltipTrigger asChild>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="secondary"
+                  size="icon-sm"
+                  className="hidden xl:inline-flex"
+                  onClick={toggleInspector}
+                  aria-label={inspectorOpen ? "Hide inspector" : "Show inspector"}
+                  aria-pressed={inspectorOpen}
+                >
+                  {inspectorOpen ? (
+                    <PanelRightClose
+                      className="size-5"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <PanelRightOpen
+                      className="size-5"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="flex items-center gap-1.5">
+                {inspectorOpen ? "Hide inspector" : "Show inspector"}{" "}
+                <Kbd>]</Kbd>
+              </TooltipContent>
+            </Tooltip>
+
             <Button
               variant="secondary"
               size="icon-sm"
-              className="hidden xl:inline-flex"
-              onClick={toggleInspector}
-              aria-label={inspectorOpen ? "Hide inspector" : "Show inspector"}
-              aria-pressed={inspectorOpen}
+              className="xl:hidden"
+              onClick={() => setMobileInspectorOpen(true)}
+              aria-label="Open inspector"
             >
-              {inspectorOpen ? (
-                <PanelRightClose
-                  className="size-4"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              ) : (
-                <PanelRightOpen
-                  className="size-4"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              )}
+              <PanelRight
+                className="size-5"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
             </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" className="flex items-center gap-1.5">
-            {inspectorOpen ? "Hide inspector" : "Show inspector"} <Kbd>]</Kbd>
-          </TooltipContent>
-        </Tooltip>
-
-        <Button
-          variant="secondary"
-          size="icon-sm"
-          className="xl:hidden"
-          onClick={() => setMobileInspectorOpen(true)}
-          aria-label="Open inspector"
-        >
-          <PanelRight className="size-4" strokeWidth={1.75} aria-hidden="true" />
-        </Button>
+          </>
+        ) : null}
       </div>
     </header>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import { useStore } from "@xyflow/react";
 
 import { cn } from "@/lib/utils";
@@ -11,6 +12,8 @@ interface RelationshipLabelProps {
   selected: boolean;
   labelX: number;
   labelY: number;
+  /** Flow-space vertical nudge that keeps labels off node text. */
+  offsetY?: number;
   onSelect: () => void;
 }
 
@@ -18,6 +21,10 @@ interface RelationshipLabelProps {
  * HTML label rendered above the edge path. It is intentionally clickable so
  * the relationship can be selected by its label, while the edge itself stays
  * keyboard-focusable through React Flow's built-in edge navigation.
+ *
+ * Zoom-aware: at overview zoom the label collapses to its mono identifier;
+ * ordinary working zoom, hover or selection reveals the full title. Collision
+ * avoidance is handled by the caller via `offsetY`.
  */
 export function RelationshipLabel({
   relationshipId,
@@ -26,55 +33,56 @@ export function RelationshipLabel({
   selected,
   labelX,
   labelY,
+  offsetY = 0,
   onSelect,
 }: RelationshipLabelProps) {
   const isSelfString = relationshipKind === "self-string";
   const zoom = useStore((state) => state.transform[2]);
-  /**
-   * HTML labels do not scale with the viewport. Below working zoom only the
-   * relationship identifier is shown so a fitted overview stays legible; the
-   * full title returns on zoom or selection.
-   */
-  const compact = !selected && zoom < 0.75;
+  const [hovered, setHovered] = React.useState(false);
+  const compact = !selected && !hovered && zoom < 0.72;
 
   return (
     <button
       type="button"
       tabIndex={-1}
       title={`${relationshipId}: ${title}`}
+      data-relationship-label=""
+      data-compact={compact ? "true" : "false"}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
       onClick={(event) => {
         event.stopPropagation();
         onSelect();
       }}
       onPointerDown={(event) => event.stopPropagation()}
       className={cn(
-        "nodrag nopan pointer-events-auto absolute rounded-md border text-left",
-        "transition-[border-color,background-color,box-shadow] duration-150",
-        compact ? "px-1.5 py-0.5" : "max-w-[150px] px-2 py-1",
+        "nodrag nopan pointer-events-auto absolute rounded-xl border text-left",
+        "transition-[border-color,background-color,box-shadow,opacity] duration-150 ease-[var(--ease-out-soft)]",
+        compact ? "px-2.5 py-1" : "max-w-[200px] rounded-2xl px-3 py-2",
         isSelfString ? "border-dashed" : "border-solid",
         selected
-          ? "border-foreground/70 bg-surface-raised shadow-[0_8px_18px_-12px_oklch(0_0_0/90%)]"
-          : "border-hairline bg-surface/95",
+          ? "[border-color:var(--label-border-selected)] [background-color:var(--label-surface-selected)] [box-shadow:var(--label-shadow)]"
+          : "[border-color:var(--label-border)] [background-color:var(--label-surface)] [box-shadow:var(--label-shadow)]",
       )}
       style={{
-        transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
-        zIndex: selected ? 2 : 1,
+        transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY + offsetY}px)`,
+        zIndex: selected ? 3 : hovered ? 2 : 1,
       }}
     >
       {compact ? (
-        <span className="label-mono text-subtle-foreground">
+        <span className="label-mono text-[10.5px] text-muted-foreground">
           {relationshipId}
         </span>
       ) : (
         <>
-          <span className="label-mono flex items-center gap-1.5 text-subtle-foreground">
+          <span className="label-mono flex items-center gap-1.5 text-[10px] text-subtle-foreground">
             <span>{relationshipId}</span>
             <span aria-hidden="true">·</span>
             <span>{isSelfString ? "Self-string" : "Connection"}</span>
           </span>
           <span
             className={cn(
-              "mt-0.5 block truncate text-[11px] leading-tight tracking-[-0.01em] text-foreground/90",
+              "mt-1 block truncate text-[14px] leading-snug font-medium tracking-[-0.01em] text-foreground",
               isSelfString && "italic",
             )}
           >

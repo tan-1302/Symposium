@@ -229,11 +229,11 @@ export function CreateEntityPanel({
 
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
-      <div className="scrollbar-subtle flex-1 overflow-y-auto px-4 pb-2">
+      <div className="scrollbar-subtle flex-1 overflow-y-auto px-5 pb-4">
         <div
           role="group"
           aria-label="Entity kind"
-          className="grid grid-cols-2 gap-1"
+          className="grid grid-cols-2 gap-2"
         >
           {KINDS.map((item) => (
             <Button
@@ -253,18 +253,18 @@ export function CreateEntityPanel({
           ))}
         </div>
 
-        <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
+        <p className="mt-3 text-ui-sm leading-relaxed text-muted-foreground">
           {KIND_COPY[kind]}
         </p>
 
         {kind === "observation" ? (
-          <div className="mt-2 flex items-center justify-between gap-2">
+          <div className="mt-3 flex items-center justify-between gap-2">
             <span className="label-mono text-subtle-foreground">
               Manual draft
             </span>
             <Button type="button" variant="secondary" size="sm" disabled>
               <Sparkles
-                className="size-3.5"
+                className="size-4"
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
@@ -276,10 +276,10 @@ export function CreateEntityPanel({
         {message ? (
           <p
             role="alert"
-            className="glass-inset mt-3 flex items-start gap-2 rounded-xl px-2.5 py-2 text-[12px] leading-relaxed text-foreground"
+            className="glass-inset mt-4 flex items-start gap-2.5 rounded-2xl px-3.5 py-3 text-ui-sm leading-relaxed text-foreground"
           >
             <AlertTriangle
-              className="mt-0.5 size-3.5 shrink-0"
+              className="mt-0.5 size-5 shrink-0"
               strokeWidth={1.75}
               aria-hidden="true"
             />
@@ -310,7 +310,7 @@ export function CreateEntityPanel({
         {parallelRelationship ? (
           <p
             role="status"
-            className="glass-inset mt-2 rounded-xl px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground"
+            className="glass-inset mt-3 rounded-2xl px-3.5 py-3 text-ui-sm leading-relaxed text-muted-foreground"
           >
             A relationship between these same nodes already exists (
             {parallelRelationship.title ?? "untitled"}). Parallel relationships
@@ -445,7 +445,7 @@ export function CreateEntityPanel({
           </>
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-hairline px-4 py-3">
+      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-hairline px-5 py-4">
         <Button
           type="button"
           variant="ghost"

@@ -25,7 +25,7 @@ export function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div className="mt-3 first:mt-0">
+    <div className="mt-4 first:mt-0">
       <div className="flex items-center justify-between gap-2">
         <label htmlFor={htmlFor} className="label-mono text-subtle-foreground">
           {label}
@@ -33,13 +33,13 @@ export function Field({
         </label>
         {secondary}
       </div>
-      <div className="mt-1">{children}</div>
+      <div className="mt-1.5">{children}</div>
       {error ? (
-        <p role="alert" className="mt-1 text-[11px] text-foreground">
+        <p role="alert" className="mt-1.5 text-ui-sm text-foreground">
           {error}
         </p>
       ) : hint ? (
-        <p className="mt-1 text-[11px] leading-relaxed text-subtle-foreground">
+        <p className="mt-1.5 text-caption leading-relaxed text-subtle-foreground">
           {hint}
         </p>
       ) : null}
@@ -119,7 +119,7 @@ export function TagField({
 
   return (
     <div>
-      <div className="flex gap-1">
+      <div className="flex gap-2">
         <Input
           id={id}
           value={draft}
@@ -151,21 +151,21 @@ export function TagField({
           aria-label="Add tag"
           disabled={!draft.trim() || value.length >= LIMITS.tags}
         >
-          <Plus className="size-3.5" strokeWidth={2} aria-hidden="true" />
+          <Plus className="size-4" strokeWidth={2} aria-hidden="true" />
         </Button>
       </div>
-      <ul aria-label="Selected tags" className="mt-1.5 flex flex-wrap gap-1">
+      <ul aria-label="Selected tags" className="mt-2 flex flex-wrap gap-1.5">
         {value.map((tag) => (
           <li key={tag}>
-            <span className="glass inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2 text-[11px] text-foreground">
+            <span className="glass inline-flex items-center gap-1.5 rounded-full py-1 pr-1.5 pl-3 text-ui-sm text-foreground">
               {tag}
               <button
                 type="button"
                 onClick={() => removeTag(tag)}
                 aria-label={`Remove tag ${tag}`}
-                className="flex size-4 items-center justify-center rounded-full text-subtle-foreground outline-none focus-ring hover:text-foreground"
+                className="flex size-5 items-center justify-center rounded-full text-subtle-foreground outline-none focus-ring hover:text-foreground"
               >
-                <X className="size-2.5" strokeWidth={2} aria-hidden="true" />
+                <X className="size-3" strokeWidth={2} aria-hidden="true" />
               </button>
             </span>
           </li>
@@ -173,7 +173,7 @@ export function TagField({
       </ul>
       <p
         id={`${inputId}-count`}
-        className="numeric mt-1 text-[10px] text-subtle-foreground"
+        className="numeric mt-1.5 text-caption text-subtle-foreground"
       >
         {value.length}/{LIMITS.tags} tags
       </p>

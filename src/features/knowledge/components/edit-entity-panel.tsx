@@ -205,13 +205,13 @@ export function EditEntityPanel({
 
   if (detail.isPending || (!values && !detail.isError)) {
     return (
-      <div className="flex flex-1 items-center justify-center px-4 py-10">
+      <div className="flex flex-1 items-center justify-center px-5 py-12">
         <p
           role="status"
-          className="flex items-center gap-2 text-[13px] text-muted-foreground"
+          className="flex items-center gap-2.5 text-ui-sm text-muted-foreground"
         >
           <LoaderCircle
-            className="size-4 animate-spin motion-reduce:animate-none"
+            className="size-5 animate-spin motion-reduce:animate-none"
             aria-hidden="true"
           />
           Loading the latest version…
@@ -222,13 +222,13 @@ export function EditEntityPanel({
 
   if (detail.isError || !values || !entity) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-10 text-center">
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-5 py-12 text-center">
         <AlertTriangle
-          className="size-4 text-muted-foreground"
+          className="size-5 text-muted-foreground"
           strokeWidth={1.75}
           aria-hidden="true"
         />
-        <p role="alert" className="text-[13px] text-foreground">
+        <p role="alert" className="text-ui-sm text-foreground">
           {toUserMessage(detail.error)}
         </p>
         <Button variant="secondary" size="sm" onClick={() => void detail.refetch()}>
@@ -260,23 +260,23 @@ export function EditEntityPanel({
 
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
-      <div className="scrollbar-subtle flex-1 overflow-y-auto px-4 pb-2">
-        <div className="glass-inset rounded-xl px-3 py-2">
+      <div className="scrollbar-subtle flex-1 overflow-y-auto px-5 pb-4">
+        <div className="glass-inset rounded-2xl px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <span className="label-mono text-subtle-foreground">
               {kindLabel}
             </span>
-            <span className="numeric text-[10px] text-subtle-foreground">
+            <span className="numeric text-caption text-subtle-foreground">
               v{version}
             </span>
           </div>
           <p
-            className="numeric mt-1 truncate text-[10px] text-subtle-foreground"
+            className="numeric mt-1.5 truncate text-caption text-subtle-foreground"
             title={entity.id}
           >
             {entity.id}
           </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">
+          <p className="mt-1.5 text-ui-sm text-muted-foreground">
             {getStatusLabel(entity.status)} · created{" "}
             {entity.createdAt.slice(0, 10)} · updated{" "}
             {entity.updatedAt.slice(0, 10)}
@@ -286,10 +286,10 @@ export function EditEntityPanel({
         {message ? (
           <p
             role="alert"
-            className="glass-inset mt-3 flex items-start gap-2 rounded-xl px-2.5 py-2 text-[12px] leading-relaxed text-foreground"
+            className="glass-inset mt-4 flex items-start gap-2.5 rounded-2xl px-3.5 py-3 text-ui-sm leading-relaxed text-foreground"
           >
             <AlertTriangle
-              className="mt-0.5 size-3.5 shrink-0"
+              className="mt-0.5 size-5 shrink-0"
               strokeWidth={1.75}
               aria-hidden="true"
             />
@@ -298,11 +298,11 @@ export function EditEntityPanel({
         ) : null}
 
         {conflict ? (
-          <div role="alert" className="glass-inset mt-3 rounded-xl px-2.5 py-2">
-            <p className="text-[12px] text-foreground">
+          <div role="alert" className="glass-inset mt-4 rounded-2xl px-3.5 py-3">
+            <p className="text-ui-sm text-foreground">
               This entity changed since you opened it. Nothing was overwritten.
             </p>
-            <div className="mt-2 flex flex-wrap gap-1">
+            <div className="mt-2.5 flex flex-wrap gap-2">
               <Button
                 type="button"
                 variant="secondary"
@@ -310,7 +310,7 @@ export function EditEntityPanel({
                 onClick={() => void reloadLatest(true)}
               >
                 <RefreshCw
-                  className="size-3.5"
+                  className="size-4"
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
@@ -329,7 +329,7 @@ export function EditEntityPanel({
         ) : null}
 
         {membershipChanged ? (
-          <p className="glass-inset mt-3 rounded-xl px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground">
+          <p className="glass-inset mt-4 rounded-2xl px-3.5 py-3 text-ui-sm leading-relaxed text-muted-foreground">
             Changing membership clears the active research pointer and returns
             this relationship to draft. Historical membership, research and
             revisions are preserved.
@@ -339,7 +339,7 @@ export function EditEntityPanel({
         {parallelRelationship ? (
           <p
             role="status"
-            className="glass-inset mt-2 rounded-xl px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground"
+            className="glass-inset mt-3 rounded-2xl px-3.5 py-3 text-ui-sm leading-relaxed text-muted-foreground"
           >
             Another relationship between these nodes already exists (
             {parallelRelationship.title ?? "untitled"}). Parallel relationships
@@ -502,7 +502,7 @@ export function EditEntityPanel({
         ) : null}
       </div>
 
-      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-hairline px-4 py-3">
+      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-hairline px-5 py-4">
         <Button
           type="button"
           variant="ghost"

@@ -42,7 +42,7 @@ export function SelectionActions({ details }: { details: SelectionDetails }) {
   const entityRef = selectionEntityRef(details);
 
   return (
-    <div className="mt-3 flex gap-1">
+    <div className="mt-4 flex gap-2">
       <Button
         type="button"
         variant="secondary"
@@ -50,7 +50,7 @@ export function SelectionActions({ details }: { details: SelectionDetails }) {
         className="flex-1"
         onClick={() => openEdit(entityRef)}
       >
-        <Pencil className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+        <Pencil className="size-4" strokeWidth={1.75} aria-hidden="true" />
         Edit
       </Button>
       <Button
@@ -60,7 +60,7 @@ export function SelectionActions({ details }: { details: SelectionDetails }) {
         className="flex-1"
         onClick={() => openArchive(entityRef)}
       >
-        <Archive className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+        <Archive className="size-4" strokeWidth={1.75} aria-hidden="true" />
         Archive
       </Button>
     </div>
@@ -142,11 +142,11 @@ export function NodeArrangeControls({ nodeId }: { nodeId: string }) {
   }
 
   return (
-    <section aria-labelledby="inspector-position" className="mt-5">
+    <section aria-labelledby="inspector-position" className="mt-6">
       <h2 id="inspector-position" className="label-mono text-subtle-foreground">
         Position
       </h2>
-      <div className="glass-inset mt-2 flex items-center justify-between gap-2 rounded-xl px-2.5 py-2">
+      <div className="glass-inset mt-2.5 flex items-center justify-between gap-3 rounded-2xl px-3 py-2.5">
         <div
           role="group"
           aria-label="Nudge node position"
@@ -158,7 +158,7 @@ export function NodeArrangeControls({ nodeId }: { nodeId: string }) {
             0,
             -NUDGE,
             <ArrowUp
-              className="size-3.5"
+              className="size-4"
               strokeWidth={1.75}
               aria-hidden="true"
             />,
@@ -169,12 +169,12 @@ export function NodeArrangeControls({ nodeId }: { nodeId: string }) {
             -NUDGE,
             0,
             <ArrowLeft
-              className="size-3.5"
+              className="size-4"
               strokeWidth={1.75}
               aria-hidden="true"
             />,
           )}
-          <span className="numeric flex items-center justify-center text-[9px] text-subtle-foreground">
+          <span className="numeric flex items-center justify-center text-[11px] text-subtle-foreground">
             {NUDGE}
           </span>
           {direction(
@@ -182,7 +182,7 @@ export function NodeArrangeControls({ nodeId }: { nodeId: string }) {
             NUDGE,
             0,
             <ArrowRight
-              className="size-3.5"
+              className="size-4"
               strokeWidth={1.75}
               aria-hidden="true"
             />,
@@ -193,24 +193,24 @@ export function NodeArrangeControls({ nodeId }: { nodeId: string }) {
             0,
             NUDGE,
             <ArrowDown
-              className="size-3.5"
+              className="size-4"
               strokeWidth={1.75}
               aria-hidden="true"
             />,
           )}
           <span />
         </div>
-        <p className="numeric text-right text-[10px] text-subtle-foreground">
+        <p className="numeric text-right text-ui-sm text-subtle-foreground">
           x {Math.round(position.x)}
           <br />y {Math.round(position.y)}
         </p>
       </div>
       {error ? (
-        <p role="alert" className="mt-1 text-[11px] text-foreground">
+        <p role="alert" className="mt-1.5 text-ui-sm text-foreground">
           {error}
         </p>
       ) : (
-        <p className="mt-1 text-[11px] text-subtle-foreground">
+        <p className="mt-1.5 text-caption leading-relaxed text-subtle-foreground">
           Keyboard alternative to dragging. Saves on every press.
         </p>
       )}

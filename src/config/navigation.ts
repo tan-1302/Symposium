@@ -1,4 +1,5 @@
 import {
+  House,
   ListChecks,
   NotebookPen,
   Settings2,
@@ -12,17 +13,23 @@ export interface NavItem {
   label: string;
   /** Stable route handled by the workstation route group. */
   href: string;
-  /** Lucide icon rendered at 16px. */
+  /** Lucide icon rendered at 22px. */
   icon: LucideIcon;
   /** Supporting copy for the mobile sheet and future command menu. */
   description: string;
 }
 
 /**
- * The five primary destinations defined by the product dossier (§3).
- * Order is meaningful: it mirrors the user's learning loop.
+ * The primary destinations. Home precedes the Playground as the workstation
+ * entry surface; the remaining order mirrors the learning loop.
  */
 export const primaryNavigation: NavItem[] = [
+  {
+    label: "Home",
+    href: "/home",
+    icon: House,
+    description: "Your research workspace overview",
+  },
   {
     label: "Playground",
     href: "/playground",

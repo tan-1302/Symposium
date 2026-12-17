@@ -1,3 +1,9 @@
+> **Amendment (FE-03C, 2026-12-16):** the palette rule below remains the
+> baseline for the default Obsidian Glass theme. FE-03C introduced Pearl Glass
+> (cool-neutral light) and Sand Glass (an owner-approved warm-neutral light
+> theme) as complete selectable themes. Hues are still never used to distinguish
+> entity kinds or state. See ADR 0006.
+
 # ADR 0001 — Strictly monochromatic visual system
 
 - **Status:** Accepted (owner directive, Frontend Phase 01 brief)
