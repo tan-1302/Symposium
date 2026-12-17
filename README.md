@@ -142,34 +142,47 @@ AGENTS.md                        # repository instructions for coding agents
   operation; research deletion requires `expectedVersion`. See
   `docs/SYMPOSIUM_INTEGRATION_CONTRACT.md` C08.
 
+## Local database and authentication (BE-01 / BE-02)
 
-## Local database (BE-01)
-
-The PostgreSQL foundation lives in `supabase/` and is **not** connected to the
-running frontend: the Playground still uses the IndexedDB demo adapter, and API
-mode fails closed rather than falling back. The 6 forward-only migration groups,
-deterministic seed, 7 pgTAP suites / 177 assertions, generated types and
-server-side mapping layer were approved in BE-01/BE-01-R1 and merged into `main`.
+The PostgreSQL and Supabase Auth foundation lives in `supabase/` and is **not**
+connected to the running frontend: the Playground still uses the IndexedDB demo
+adapter, and API mode fails closed rather than falling back. BE-01/BE-01-R1,
+BE-02 and BE-02-R1 (8 forward-only migration groups, deterministic seed, 9 pgTAP
+suites / 287 assertions, generated types, server-side mapping and Supabase Auth
+SSR) are approved and merged into `main`.
 
 ```powershell
 npm run db:start        # local Supabase stack (PostgreSQL 17.12) — needs Docker
-npm run db:reset        # apply the 6 migrations + the deterministic seed
-npm run db:test         # pgTAP: 7 suites / 177 assertions
+npm run db:reset        # apply the 8 migrations + the deterministic seed
+npm run db:test         # pgTAP: 9 suites / 287 assertions
 npm run db:types        # regenerate src/server/database/types.generated.ts
 npm run db:types:check  # clean-schema type drift check (no test artifacts)
 npm run db:verify       # C03 mapping, DTO key-set, Stage 2 and FE-03B compatibility checks
-npm run db:concurrency  # two independent sessions: idempotency, ordinal, layout, delete
+npm run db:concurrency  # five two-session races (incl. concurrent provisioning)
+npm run verify:be02     # authenticated auth/isolation/stage-2 acceptance (needs running api-mode server)
 ```
 
 - `public` holds scoped resources (profiles, workspaces, observations,
   connections, connection_members, research_entries, layouts) and is read-only
-  for `authenticated`, filtered by RLS.
+  for `authenticated`, filtered by RLS (self profile columns are updateable).
 - `private` holds membership, revisions, sources, reveals and the idempotency
-  ledger. It is not exposed to the Data API and has no browser grants.
-- `api` holds the narrow security-definer RPCs every write goes through.
+  ledger. It is never in `api.schemas` and has no browser grants. The broad `api`
+  schema (all business RPCs) is deliberately **not** exposed either: only the
+  narrow `auth_api` schema with `get_session_context` and `bootstrap_account` is
+  reachable through PostgREST.
+- `api` holds the security-definer RPCs. BE-02 added `auth_api` as the only
+  exposed RPC schema (BE-02-R1) so the server can call session bootstrap with the
+  verified user JWT; anonymous execute is revoked and every function derives the
+  actor from `auth.uid()` and verifies workspace membership.
+- Supabase Auth uses email/password with email confirmation (local Mailpit at
+  `http://127.0.0.1:54324`), PKCE SSR cookies (HttpOnly, SameSite=Lax, Secure in
+  production), and server-side `getUser()` verification. See
+  [`docs/BE-02-AUTHENTICATION.md`](docs/BE-02-AUTHENTICATION.md) and
+  [`docs/BE-02-HANDOFF.md`](docs/BE-02-HANDOFF.md).
 
 Schema, RPC and security reference: [`docs/BE-01-DATABASE_SCHEMA.md`](docs/BE-01-DATABASE_SCHEMA.md).
 Executed compatibility spike: [`docs/BE-01-POSTGRES-COMPATIBILITY.md`](docs/BE-01-POSTGRES-COMPATIBILITY.md).
+Auth architecture: [`docs/BE-02-AUTHENTICATION.md`](docs/BE-02-AUTHENTICATION.md).
 
 ## Design system
 

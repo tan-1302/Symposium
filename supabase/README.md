@@ -1,8 +1,8 @@
 # Symposium — local database project
 
-This directory is the authoritative database project for Symposium (BE-01). It is
-**local only**: there is no hosted Supabase project, and no remote credential is
-stored in this repository.
+This directory is the authoritative database and Supabase Auth project for
+Symposium (BE-01/BE-02). It is **local only**: there is no hosted Supabase
+project, and no remote credential is stored in this repository.
 
 ## Commands
 
@@ -11,11 +11,11 @@ Run from the repository root, with Docker Desktop running:
 ```powershell
 npm run db:start        # npx supabase@3.6.0 start   (PostgreSQL 17.12)
 npm run db:reset        # migrations + deterministic seed from an empty DB
-npm run db:test         # pgTAP suites in supabase/tests (7 files, 177 assertions)
+npm run db:test         # pgTAP suites in supabase/tests (9 files, 287 assertions)
 npm run db:types        # regenerate src/server/database/types.generated.ts
 npm run db:types:check  # fail if committed generated types drift from a clean schema
 npm run db:verify       # C03 mapping / DTO key / Stage 2 / FE-03B compatibility checks
-npm run db:concurrency  # two independent psql sessions racing
+npm run db:concurrency  # two independent psql sessions racing (5 scenarios)
 npm run db:stop         # keep the volumes; no destructive flags
 ```
 
@@ -26,9 +26,9 @@ dependency, so the frontend install stays unchanged.
 
 | Path | Contents |
 | --- | --- |
-| `config.jsonc` | local stack configuration (`project_id = symposium`, `auto_expose_new_tables = false`) |
-| `migrations/` | timestamped, forward-only SQL migrations (6 groups: identity, graph, research, idempotency, layout, BE-01-R1 review corrections) |
-| `seed.sql` | synthetic two-user fixtures: all four entity kinds, a three-member Connection, locked and revealed revisions, LaTeX documents, layouts |
+| `config.jsonc` | local stack configuration (`project_id = symposium`, `auto_expose_new_tables = false`, `auth_api` schema exposed for auth RPCs, email confirmations enabled) |
+| `migrations/` | timestamped, forward-only SQL migrations (8 groups: identity, graph, research, idempotency, layout, BE-01-R1 review corrections, BE-02 authentication/authorization, BE-02-R1 security corrections) |
+| `seed.sql` | synthetic two-user fixtures: auth users with GoTrue token columns, all four entity kinds, a three-member Connection, locked and revealed revisions, LaTeX documents, layouts |
 | `tests/` | pgTAP suites run by `supabase test db` |
 
 ## Local connection
@@ -42,12 +42,26 @@ beyond this host and never reuse them as production credentials.
 
 ## Security notes
 
-* `private` is not in `api.schemas`: revisions, sources and reveals are not
-  reachable through the Data API at all.
-* Browser roles have `SELECT` only, filtered by RLS. Writes go through the
-  membership-verifying RPCs in the `api` schema.
+* `private` is not in `api.schemas`: revisions, sources, reveals, membership and
+  the idempotency ledger are not reachable through the Data API at all.
+* `api` is **not** exposed in `api.schemas` (BE-02-R1): exposing the whole schema
+  would have published all BE-01/BE-02 business RPCs, including graph, research
+  and layout writes. Only `auth_api` — two thin wrappers over
+  `api.get_session_context` / `api.bootstrap_account` — is reachable over
+  PostgREST. See `docs/BE-02-AUTHENTICATION.md` §12.
+  Anonymous execute is revoked; every function derives the actor from
+  `auth.uid()` and verifies workspace membership; `private` helper/trigger
+  functions have no PUBLIC execute.
+* Browser roles have `SELECT` only on `public` tables, filtered by RLS (profiles
+  expose the documented self-editable columns). Writes go through the RPCs.
+* Local Auth enables email confirmation, minimum 8-character letters+digits
+  passwords and `secure_password_change`; the local email rate limit is raised
+  for deterministic tests (Mailpit at `http://127.0.0.1:54324`). Never use local
+  keys/settings in production.
 * `supabase db reset` is destructive and must only ever target a disposable local
   database.
 
 Schema, RPC and security details: [`docs/BE-01-DATABASE_SCHEMA.md`](../docs/BE-01-DATABASE_SCHEMA.md).
+Auth architecture and local verification: [`docs/BE-02-AUTHENTICATION.md`](../docs/BE-02-AUTHENTICATION.md).
+FE-11 handoff: [`docs/BE-02-HANDOFF.md`](../docs/BE-02-HANDOFF.md).
 Spike results: [`docs/BE-01-POSTGRES-COMPATIBILITY.md`](../docs/BE-01-POSTGRES-COMPATIBILITY.md).

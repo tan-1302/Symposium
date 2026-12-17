@@ -23,6 +23,9 @@ begin;
 
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  confirmation_token, recovery_token, email_change_token_new, email_change,
+  email_change_token_current, phone_change, phone_change_token,
+  reauthentication_token,
   created_at, updated_at, raw_app_meta_data, raw_user_meta_data
 )
 values
@@ -31,7 +34,9 @@ values
     '00000000-0000-0000-0000-000000000000',
     'authenticated', 'authenticated', 'avery@symposium.local',
     extensions.crypt('symposium-local-seed-only', extensions.gen_salt('bf')),
-    '2026-12-12T09:00:00Z', '2026-12-12T09:00:00Z', '2026-12-12T09:00:00Z',
+    '2026-12-12T09:00:00Z',
+    '', '', '', '', '', '', '', '',
+    '2026-12-12T09:00:00Z', '2026-12-12T09:00:00Z',
     '{"provider": "email", "providers": ["email"]}'::jsonb,
     '{"username": "avery"}'::jsonb
   ),
@@ -40,7 +45,9 @@ values
     '00000000-0000-0000-0000-000000000000',
     'authenticated', 'authenticated', 'rowan@symposium.local',
     extensions.crypt('symposium-local-seed-only', extensions.gen_salt('bf')),
-    '2026-12-12T09:00:00Z', '2026-12-12T09:00:00Z', '2026-12-12T09:00:00Z',
+    '2026-12-12T09:00:00Z',
+    '', '', '', '', '', '', '', '',
+    '2026-12-12T09:00:00Z', '2026-12-12T09:00:00Z',
     '{"provider": "email", "providers": ["email"]}'::jsonb,
     '{"username": "rowan"}'::jsonb
   )
