@@ -343,6 +343,57 @@ isOneToOne: false
           CompositeTypes: {
             [_ in never]: never
           }
+        },"research_api": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "create_research_entry":
+{ Args: { "p_idempotency_key": string,"p_input": Json,"p_request_hash": string,"p_workspace_id": string }; Returns: Json
+                           },
+"create_source":
+{ Args: { "p_input": Json,"p_workspace_id": string }; Returns: Json
+                           },
+"delete_research_entry":
+{ Args: { "p_entry_id": string,"p_expected_version": number,"p_idempotency_key": string,"p_request_hash": string }; Returns: Json
+                           },
+"get_learning":
+{ Args: { "p_entity_id": string,"p_entity_type": string,"p_workspace_id": string }; Returns: Json
+                           },
+"get_learning_revision":
+{ Args: { "p_entity_id": string,"p_entity_type": string,"p_revision_id": string,"p_workspace_id": string }; Returns: Json
+                           },
+"link_source":
+{ Args: { "p_entity_id": string,"p_entity_type": string,"p_input": Json,"p_workspace_id": string }; Returns: Json
+                           },
+"list_research_entries":
+{ Args: { "p_entity_id": string,"p_entity_type": string,"p_workspace_id": string }; Returns: Json
+                           },
+"list_research_revisions":
+{ Args: { "p_entity_id": string,"p_entity_type": string,"p_workspace_id": string }; Returns: Json
+                           },
+"list_sources":
+{ Args: { "p_workspace_id": string }; Returns: Json
+                           },
+"reveal_learning":
+{ Args: { "p_entity_id": string,"p_entity_type": string,"p_revision_id": string,"p_workspace_id": string }; Returns: Json
+                           },
+"unlink_source":
+{ Args: { "p_entity_id": string,"p_entity_type": string,"p_link_id": string,"p_workspace_id": string }; Returns: Json
+                           },
+"update_research_entry":
+{ Args: { "p_entry_id": string,"p_expected_version": number,"p_input": Json }; Returns: Json
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
         }
 }
 
@@ -465,6 +516,10 @@ export const Constants = {
 
           }
         },"public": {
+          Enums: {
+
+          }
+        },"research_api": {
           Enums: {
 
           }

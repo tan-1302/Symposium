@@ -491,6 +491,85 @@ commit;
   await cleanupArchiveCanaries();
 }
 
+/** Two sessions publishing research for one entity must allocate distinct revisions. */
+const BE04_STAGE1_JSON =
+  '\'{"schemaVersion":1,"originators":[],"historicalPeriod":null,' +
+  '"originalContext":[{"type":"paragraph","text":"concurrency context"}],' +
+  '"significance":[{"type":"paragraph","text":"concurrency significance"}],' +
+  '"bottleneck":[{"type":"paragraph","text":"concurrency bottleneck"}],' +
+  '"problemStatement":[{"type":"paragraph","text":"concurrency problem"}],' +
+  '"investigationQuestions":[],"sourceIds":[]}\'::jsonb';
+
+async function scenarioConcurrentPublication() {
+  const observationId = await queryValue(`
+begin;
+${asUser(OWNER)}
+select api.create_observation(
+  '${WORKSPACE}',
+  '{"kind": "observation", "title": "CONCURRENCY_CANARY_PUBLICATION"}'::jsonb,
+  repeat('e', 64),
+  'concurrency-publication-obs'
+) ->> 'id';
+commit;
+`);
+
+  const publish = `
+begin;
+select private.publish_research_revision(
+  '${WORKSPACE}',
+  'observation',
+  '${observationId}',
+  ${BE04_STAGE1_JSON},
+  null,
+  '{"fixture": "concurrency"}'::jsonb,
+  'synthetic',
+  'fixture',
+  'v1',
+  1,
+  null,
+  '[]'::jsonb,
+  true
+) ->> 'revisionNo';
+select pg_sleep(0.6);
+commit;
+`;
+
+  const [first, second] = await runConcurrently([publish, publish]);
+  const numbers = [first, second]
+    .filter((session) => session.code === 0)
+    .map((session) => session.stdout.trim().split("\n").filter(Boolean).pop());
+  const revisionCount = await queryValue(`
+    select count(*) from private.observation_revisions
+     where observation_id = '${observationId}';`);
+  const activeCount = await queryValue(`
+    select count(*) from public.observations o
+     where o.id = '${observationId}'
+       and o.active_revision_id is not null
+       and exists (
+         select 1 from private.observation_revisions r
+          where r.id = o.active_revision_id and r.observation_id = o.id
+       );`);
+  const distinct = new Set(numbers).size === 2;
+
+  record(
+    "concurrent publication allocates distinct revision numbers and one active pointer",
+    numbers.length === 2 &&
+      distinct &&
+      revisionCount === "2" &&
+      activeCount === "1",
+    `revisions=${numbers.join(",") || "none"} rows=${revisionCount} activePointer=${activeCount}`,
+  );
+
+  await runSql(`
+    delete from private.observation_revisions
+     where workspace_id = '${WORKSPACE}' and observation_id = '${observationId}';
+    delete from public.observations
+     where workspace_id = '${WORKSPACE}' and id = '${observationId}';
+    delete from private.idempotency_records
+     where workspace_id = '${WORKSPACE}' and idempotency_key = 'concurrency-publication-obs';
+  `);
+}
+
 async function main() {
   const reachable = await runSql("select 1;");
   if (reachable.code !== 0) {
@@ -508,6 +587,7 @@ async function main() {
   await scenarioConcurrentProvisioning();
   await scenarioArchivalBeatsRelationshipCreation();
   await scenarioRelationshipBeatsArchival();
+  await scenarioConcurrentPublication();
 
   const failed = results.filter((result) => !result.ok);
   for (const result of results) {

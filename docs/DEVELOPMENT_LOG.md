@@ -33,6 +33,46 @@ system), FE-11 auth interfaces and BE-03 (graph services; implemented locally on
 
 ---
 
+## 2026-12-17 — BE-04: research persistence, immutable revisions and secure learning services
+
+- **Task:** BE-04. **Branch:** `backend-dev` from the approved `main` baseline
+  `8f2ef6c` (BE-03 merged, CI green). **No push, merge or deploy; no frontend
+  source changed; BE-05 not started.** FE-04/FE-04-R1 were not present on the
+  remote; documented coordination notes only.
+- **Migration:** new forward-only
+  `20261217110000_be04_research_and_learning.sql` (001–010 untouched):
+  structural Stage 1/Stage 2 validators, `private.publish_research_revision`
+  (service_role only — never exposed), `api.list_research_revisions`,
+  `api.get_learning_revision` (+ `private.revision_learning_dto`),
+  `api.list_research_entries`, manual source RPCs (`create_source`,
+  `list_sources`, `link_source`, `unlink_source`) and the narrow
+  PostgREST-exposed `research_api` schema (12 thin security-definer wrappers).
+- **Server:** `src/server/research/{rpc,postgres-research-repository,postgres-learning-repository,route-support}.ts`
+  implementing `ResearchRepository`, `LearningRepository` (+ revision-pinned
+  projection) and `PostgresSourceService`; additive `src/domain/research-sources.ts`;
+  9 HTTP route files under `src/app/api/v1/{learning,research,sources}/**`;
+  `research_api` added to `supabase/config.jsonc`.
+- **Stage 2 protection:** locked projections, revision history and historical
+  revision reads never contain Stage 2 content or post-reveal sources (canaries
+  `STAGE2_CANARY_DO_NOT_LEAK`, `POST_REVEAL_SOURCE_CANARY`,
+  `STAGE2_CANARY_BE04_SOLUTION` asserted absent); reveal is per user, per entity
+  and per exact revision, idempotent and never inherited.
+- **Actual results:** `db reset` **11/11 migrations + seed**; pgTAP **11 files /
+  391 assertions PASS** (suite 11 adds 46); mapping **18/18** (5 schemas, 16
+  graph + 12 research wrappers, `api`/`private` absent, publication helpers not
+  exposed); concurrency **8/8** (new concurrent-publication scenario); `npm run
+  db:types` regenerated + `db:types:check` up to date; `verify:be04` **16 HTTP
+  checks**; `verify:be03` 13 and `verify:be02` 51 regression checks;
+  `lint`/`typecheck` exit 0; `npm test` 35 files / 200 tests; `build` exit 0.
+- **Deferred:** shared TypeScript contract suites still run against IndexedDB only
+  (PostgreSQL parity suite pending the researched-history fixture harness);
+  performance unmeasured; attachments (BE-05); AI generation/Exa (later);
+  source metadata editing.
+- **Next task:** independent review of BE-04, then BE-05.
+
+---
+
+
 ## 2026-12-17 — BE-03 final verification and integration into `main`
 
 - **Task:** final BE-03/BE-03-R1 verification and GitHub integration. **Branch:**

@@ -142,19 +142,20 @@ The PostgreSQL and Supabase Auth foundation lives in `supabase/` and is **not**
 connected to the running frontend: the Playground still uses the IndexedDB demo
 adapter, and API mode fails closed rather than falling back. BE-01/BE-01-R1,
 BE-02 and BE-02-R1 (8 forward-only migration groups, deterministic seed, 9 pgTAP
-suites / 345 assertions, generated types, server-side mapping and Supabase Auth
+suites / 391 assertions, generated types, server-side mapping and Supabase Auth
 SSR) are approved and merged into `main`.
 
 ```powershell
 npm run db:start        # local Supabase stack (PostgreSQL 17.12) — needs Docker
-npm run db:reset        # apply the 10 migrations + the deterministic seed
-npm run db:test         # pgTAP: 10 suites / 345 assertions
+npm run db:reset        # apply the 11 migrations + the deterministic seed
+npm run db:test         # pgTAP: 11 suites / 391 assertions
 npm run db:types        # regenerate src/server/database/types.generated.ts
 npm run db:types:check  # clean-schema type drift check (no test artifacts)
 npm run db:verify       # C03 mapping, DTO key-set, Stage 2 and FE-03B compatibility checks
 npm run db:concurrency  # five two-session races (incl. concurrent provisioning)
 npm run verify:be02     # authenticated auth/isolation/stage-2 acceptance (needs running api-mode server)
 npm run verify:be03     # authenticated graph HTTP acceptance (needs running api-mode server)
+npm run verify:be04     # authenticated research/learning HTTP acceptance (needs running api-mode server)
 ```
 
 - `public` holds scoped resources (profiles, workspaces, observations,
