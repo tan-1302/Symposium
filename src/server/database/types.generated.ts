@@ -1,13 +1,34 @@
 // AUTO-GENERATED — do not edit.
 // Source: npx supabase@3.6.0 gen types typescript --local
-// Schema: public (the private schema is deliberately not exposed to any client).
+// Schemas: public + auth_api (api and private are deliberately not exposed to any client).
 
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
-  
-  "graphql_public": {
+
+  "auth_api": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "bootstrap_account":
+{ Args: { "p_username": string,"p_workspace_name": string }; Returns: string
+                           },
+"get_session_context":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        },"graphql_public": {
           Tables: {
             [_ in never]: never
           }
@@ -151,7 +172,7 @@ isOneToOne: false
                     "avatar_path"?: string | null,"bio"?: string,"created_at"?: string,"preferences"?: NonNullable<Json>,"updated_at"?: string,"user_id"?: string,"username"?: string,"version"?: number
                   }
                   Relationships: [
-                    
+
                   ]
                 },"research_entries": {
                   Row: {
@@ -197,7 +218,7 @@ isOneToOne: false
                     "created_at"?: string,"id"?: string,"name"?: string,"owner_id"?: string,"updated_at"?: string,"version"?: number
                   }
                   Relationships: [
-                    
+
                   ]
                 }
           }
@@ -322,13 +343,17 @@ export type CompositeTypes<
   : never
 
 export const Constants = {
-  "graphql_public": {
+  "auth_api": {
           Enums: {
-            
+
+          }
+        },"graphql_public": {
+          Enums: {
+
           }
         },"public": {
           Enums: {
-            
+
           }
         }
 } as const

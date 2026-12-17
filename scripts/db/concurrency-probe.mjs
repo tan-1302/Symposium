@@ -17,6 +17,8 @@
  *      the other is a stale-version conflict.
  *   4. Two sessions update and delete the same research entry at one version:
  *      exactly one succeeds, no newer edit is discarded silently.
+ *   5. Two sessions provision the same account at once: exactly one private
+ *      workspace, one owner membership, one profile, identical workspace id.
  *
  * Usage: node scripts/db/concurrency-probe.mjs
  * Requires the local stack: npx supabase@3.6.0 start
@@ -265,6 +267,57 @@ commit;
   `);
 }
 
+async function scenarioConcurrentProvisioning() {
+  const userId = "55555555-5555-4555-8555-555555555555";
+  const workspaceA = "77777777-7777-4777-8777-777777777771";
+  const workspaceB = "77777777-7777-4777-8777-777777777772";
+
+  await runSql(`
+    insert into auth.users (id, aud, role, email)
+    values ('${userId}', 'authenticated', 'authenticated', 'provision-race@symposium.local')
+    on conflict (id) do nothing;
+  `);
+
+  const provision = (workspaceId) => `
+begin;
+select private.provision_account('${userId}', 'raceuser', '${workspaceId}', 'Race workspace');
+select pg_sleep(0.6);
+commit;
+`;
+
+  const [first, second] = await runConcurrently([
+    provision(workspaceA),
+    provision(workspaceB),
+  ]);
+  const workspaceCount = await queryValue(`
+    select count(*) from public.workspaces where owner_id = '${userId}';`);
+  const memberCount = await queryValue(`
+    select count(*) from private.workspace_members
+     where user_id = '${userId}' and role = 'owner';`);
+  const profileCount = await queryValue(`
+    select count(*) from public.profiles where user_id = '${userId}';`);
+
+  const ids = [first, second]
+    .filter((session) => session.code === 0)
+    .map((session) => session.stdout.trim().split("\n")[0]);
+  const sameId = ids.length === 2 && ids[0] === ids[1] && ids[0].length === 36;
+
+  record(
+    "concurrent provisioning yields one workspace and one owner membership",
+    sameId &&
+      workspaceCount === "1" &&
+      memberCount === "1" &&
+      profileCount === "1",
+    `ids=${ids.join(",") || "none"} workspaces=${workspaceCount} members=${memberCount} profiles=${profileCount}`,
+  );
+
+  await runSql(`
+    delete from public.workspaces where owner_id = '${userId}';
+    delete from public.profiles where user_id = '${userId}';
+    delete from auth.users where id = '${userId}';
+  `);
+}
+
 async function main() {
   const reachable = await runSql("select 1;");
   if (reachable.code !== 0) {
@@ -279,6 +332,7 @@ async function main() {
   await scenarioMemberOrdinal();
   await scenarioLayoutVersion();
   await scenarioResearchEditDelete();
+  await scenarioConcurrentProvisioning();
 
   const failed = results.filter((result) => !result.ok);
   for (const result of results) {
