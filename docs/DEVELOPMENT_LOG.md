@@ -1,45 +1,88 @@
-﻿# Symposium development log
+# Symposium development log
 
-Status: Frontend **Phase 03D complete** (cinematic Intro, Home surface, three
-themes, motion layer, canvas polish) and **backend BE-01 + BE-01-R1 + BE-02 +
-BE-02-R1 complete** â€” the versioned IndexedDB demo includes manual knowledge
-management, imperative layout persistence, safe local search, archive/membership
-preservation and the premium FE-03C/FE-03D experience. The local
-PostgreSQL/Auth foundation has 8 forward-only migration groups, a deterministic
-seed, **287 pgTAP assertions**, 18 mapping compatibility checks, generated types
-and a server-side auth/mapping layer (17 application tables: 8 `public`, 9
-`private`; only the narrow `auth_api` schema is exposed to PostgREST). FE-03C,
-FE-03D and the FE-03 closeout regression are merged into `main`; BE-00, BE-01,
-BE-01-R1, BE-02 and BE-02-R1 are merged into `main` by this integration. The
-running frontend still uses the IndexedDB demo adapter: no production backend,
-authentication, AI provider or hosted database is wired up.
+Status: Frontend **Phase 03D complete** (cinematic Intro, Home surface, three themes,
+motion layer, canvas polish) and **backend BE-01 + BE-01-R1 + BE-02 + BE-02-R1
+complete** — the versioned IndexedDB demo includes manual knowledge management,
+imperative layout persistence, safe local search, archive/membership preservation
+and the premium FE-03C/FE-03D experience. The local PostgreSQL/Auth foundation has
+8 forward-only migration groups, a deterministic seed, **287 pgTAP assertions**, 18
+mapping compatibility checks, generated types and a server-side auth/mapping layer
+(17 application tables: 8 `public`, 9 `private`; only the narrow `auth_api` schema
+is exposed to PostgREST). FE-03C, FE-03D and the FE-03 closeout regression are
+merged into `main`; BE-00, BE-01, BE-01-R1, BE-02 and BE-02-R1 are merged into
+`main` by the BE-02 integration. The running frontend still uses the IndexedDB
+demo adapter: no production backend, AI provider or hosted database is wired up.
 
 ## Current milestone
 
 Frontend: FE-03A shared architecture, FE-03B manual knowledge management,
-FE-03B-R1 content-integrity corrections, FE-03C themed liquid-glass design
-system and FE-03D cinematic experience layer â€” **done, verified and merged**
-(ADR 0001/0002/0006-FE themes, ADR 0007 cinematic layer; ADR 0004 owns the
-sequence). Backend: BE-01 (database schema and migrations), the
-independent-review corrections **BE-01-R1**, **BE-02 (authentication, workspace
-isolation and security)** and the review corrections **BE-02-R1** â€” **done,
-verified and merged**; ADR 0006 (backend) records the BE-02 auth/server-RPC
-decisions, amended for the BE-02-R1 `auth_api` surface.
+FE-03B-R1 content-integrity corrections, FE-03C themed liquid-glass design system
+and FE-03D cinematic experience layer — **done, verified and merged** (ADR
+0001/0002/0006-FE themes, ADR 0007 cinematic layer; ADR 0004 owns the sequence).
+Backend: BE-01 (database schema and migrations), the independent-review
+corrections **BE-01-R1**, **BE-02 (authentication, workspace isolation and
+security)** and the review corrections **BE-02-R1** — **done, verified and
+merged**; ADR 0006 (backend) records the BE-02 auth/server-RPC decisions, amended
+for the BE-02-R1 `auth_api` surface.
 
 Next slices: FE-04 (Observation and Self-Observation workspaces and the content
 system), FE-11 auth interfaces and BE-03 (graph services; not started).
 
 ---
 
-## 2026-12-16 â€” BE-02-R1: security corrections after independent BE-02 review
+## 2026-12-17 — BE-02 final verification and integration into `main`
 
+- **Task:** final BE-02 verification and GitHub integration. **Branch:**
+  `backend-dev`; backup branch `backup/be-02-pre-sync` created at `f2f8021`
+  before synchronization. No force-push, no history rewrite, no frontend source
+  changed, BE-03 not started.
+- **Frontend status:** FE-03C, FE-03D, FE-03D-R1 and the FE-03 closeout
+  regression were already merged into `main` (`fa565bc`, including `4797236`,
+  `d384b2a`, `b6cfcc6`, `b72ad4c`). They were preserved unchanged; the backend
+  merge only resolved shared `README.md`, `package.json` and
+  `docs/DEVELOPMENT_LOG.md` (kept `verify:be02` alongside
+  `verify:fe03c`/`verify:fe03d`/`verify:regression`, and kept both FE and BE
+  entries in the log).
+- **Synchronization:** `origin/main` merged into `backend-dev` as `3efc078`
+  (`merge(main): synchronize backend-dev with FE-03C and FE-03D`). All 8
+  migrations, 9 pgTAP suites, auth services, RLS policies, `supabase/config.jsonc`
+  and `src/server/**` were preserved; no frontend file was modified by the merge.
+- **Verification on the merged tree (actual results):** `npm ci` exit 0;
+  `npm run lint` exit 0; `npm run typecheck` exit 0; `npm test` **35 files / 200
+  tests**; `npm run build` exit 0 (22 routes + proxy); `db reset` **8/8
+  migrations + seed**; `npm run db:types:check` **Up to date**;
+  `npx supabase@3.6.0 test db` **9 files / 287 assertions, PASS**;
+  `node scripts/db/verify-mapping.mjs` **18/18**;
+  `node scripts/db/concurrency-probe.mjs` **5/5**; `npm run verify:be02` **51
+  checks passed** against the production build in api mode with real Supabase
+  Auth sessions; frontend regressions in demo mode: `verify:fe03b` **22/22**,
+  `verify:fe03d` **24/24**, `verify:regression` **18/18**, `verify:fe03c`
+  **14/14** (passed twice, failed twice on its machine-dependent FPS
+  thresholds — `large drag FPS 17.6` — so it is recorded as a flaky perf gate).
+- **Environment note:** `NEXT_PUBLIC_*` values are inlined by Turbopack when
+  present at build time and read from `process.env` at runtime when absent. The
+  demo build must therefore be produced without those variables and the api-mode
+  server started with them; an `NEXT_PUBLIC_SYMPOSIUM_DATA_MODE=api` build fails
+  at prerender because the demo-only frontend pages refuse api composition. This
+  is the documented gap until FE-11 wires the real provider.
+- **Documentation:** combined FE-03D and BE status header, added BE-02-R1 + BE-02
+  entries (reconstructed without re-encoding corruption), recorded the merged
+  state, and noted the pre-existing double-encoded characters in some older
+  `main` log entries as an outstanding cosmetic issue.
+- **Next task:** independent review of the merged `main`, then BE-03 (graph
+  services) after approval.
+
+---
+
+
+## 2026-12-16 — BE-02-R1: security corrections after independent BE-02 review
 
 - **Task:** BE-02-R1. **Branch:** `backend-dev`, new commit on top of the reviewed
   BE-02 commit `004db2c` (history preserved, no amend/reset). **No push, merge or
   deploy; no frontend source changed; BE-03/BE-04 not started.**
 - **Migration:** new forward-only
   `supabase/migrations/20261216130000_be02_r1_security_corrections.sql`
-  (migrations 001â€“007 untouched; no table or column added/dropped).
+  (migrations 001–007 untouched; no table or column added/dropped).
 - **P2-1 `service_role` privileges restored:** migration 007's private-function
   revoke also removed `service_role`'s inherited execute, breaking privileged
   table writes that evaluate those helpers in CHECK constraints/triggers.
@@ -65,7 +108,7 @@ system), FE-11 auth interfaces and BE-03 (graph services; not started).
   `public + auth_api`.
 - **BE-01 NULL-validation blockers fixed (P2):** `private.link_style_is_valid`
   returns an explicit boolean for every input; `private.tiptap_attrs_violation`
-  requires an exact `{type,id}` entityRef (missing/null/invalid/extra keys â†’
+  requires an exact `{type,id}` entityRef (missing/null/invalid/extra keys →
   `invalid_entity_ref`); `private.tiptap_marks_violation` requires an explicit
   allowlisted mark type, object-or-absent attrs, safe `href` and explicit
   `_blank`/`_self` target; `api.create_research_entry` requires non-null
@@ -85,13 +128,13 @@ system), FE-11 auth interfaces and BE-03 (graph services; not started).
   `src/server/auth/provisioning.test.ts` asserts only `auth_api` is called;
   `scripts/db/generate-types.mjs` banner updated.
 
-- **Commands / actual results:** `npx --yes supabase@3.6.0 db reset` â†’ 8/8
-  migrations + seed; `npm run db:types:check` â†’ Up to date; `npx --yes
-  supabase@3.6.0 test db` â†’ **9 files / 287 assertions, PASS**;
-  `node scripts/db/verify-mapping.mjs` â†’ **18/18**;
-  `node scripts/db/concurrency-probe.mjs` â†’ **5/5**; `npm run verify:be02` â†’
-  **51 checks**; `npm run verify:fe03b` â†’ **22/22**; `npm run lint` exit 0;
-  `npm run typecheck` exit 0; `npm test` â†’ **29 files / 182 tests**;
+- **Commands / actual results:** `npx --yes supabase@3.6.0 db reset` → 8/8
+  migrations + seed; `npm run db:types:check` → Up to date; `npx --yes
+  supabase@3.6.0 test db` → **9 files / 287 assertions, PASS**;
+  `node scripts/db/verify-mapping.mjs` → **18/18**;
+  `node scripts/db/concurrency-probe.mjs` → **5/5**; `npm run verify:be02` →
+  **51 checks**; `npm run verify:fe03b` → **22/22**; `npm run lint` exit 0;
+  `npm run typecheck` exit 0; `npm test` → **29 files / 182 tests**;
   `npm run build` exit 0. Additional rolled-back SQL probes confirmed
   `service_role` can write every affected table and that new functions are
   non-executable by `anon`/`authenticated`/`service_role`.
@@ -101,7 +144,7 @@ system), FE-11 auth interfaces and BE-03 (graph services; not started).
   owner-role level because the schema-scoped form is a no-op on this stack.
 - **Outstanding risks / limitations:** any new migration must grant execute
   explicitly (future functions are deny-by-default). pgTAP suites assume a fresh
-  seed â€” running `verify:be02` first mutates the seeded profile version and makes
+  seed — running `verify:be02` first mutates the seeded profile version and makes
   `01_identity_test.sql` #14 fail until `db reset`. Local stack still binds
   `0.0.0.0` with shared dev keys. FE-11 auth UI/route guards, BE-03 graph
   services and BE-04 research services remain future work; broad write RPCs stay
@@ -110,7 +153,7 @@ system), FE-11 auth interfaces and BE-03 (graph services; not started).
 
 ---
 
-## 2026-12-16 â€” BE-02: secure authentication, workspace isolation and security
+## 2026-12-16 — BE-02: secure authentication, workspace isolation and security
 
 - **Task:** BE-02. **Branch:** `backend-dev`, fast-forwarded to the approved
   `main` baseline `2275213` before implementation. **No push, merge or deploy;
@@ -170,7 +213,7 @@ system), FE-11 auth interfaces and BE-03 (graph services; not started).
 | Command | Result |
 | --- | --- |
 | `npx --yes supabase@3.6.0 start` / `db reset` | stack ready; **7/7 migrations + seed**, exit 0 |
-| `npm run db:types:check` | exit 0 â€” Up to date (no drift) |
+| `npm run db:types:check` | exit 0 — Up to date (no drift) |
 | `npx --yes supabase@3.6.0 test db` | **8 files / 226 assertions, PASS** |
 | `node scripts/db/verify-mapping.mjs` | **18/18** |
 | `node scripts/db/concurrency-probe.mjs` | **5/5** (incl. concurrent provisioning) |
@@ -178,7 +221,7 @@ system), FE-11 auth interfaces and BE-03 (graph services; not started).
 | `npm run lint` | exit 0 |
 | `npm run typecheck` | exit 0 |
 | `npm test` | **29 files / 181 tests passed** |
-| `npm run build` | exit 0 â€” auth/profile routes dynamic, existing static routes unchanged |
+| `npm run build` | exit 0 — auth/profile routes dynamic, existing static routes unchanged |
 | `npm run verify:fe03b` | **22/22 browser checks passed** (demo/IndexedDB Playground preserved) |
 
 ### Decisions recorded
@@ -238,13 +281,14 @@ docs/DEVELOPMENT_LOG.md                               this entry
 
 ### Next task
 
-Independent review/approval of the local BE-02 commit. **Do not push or merge
-and do not begin BE-03** until owner approval; FE-11 can consume
-`docs/BE-02-HANDOFF.md` after approval.
+Approved and integrated: BE-02 was reviewed, merged into `main` and its
+verification repeated on the merged tree (see the 2026-12-17 BE-02 final
+verification entry). FE-11 can consume `docs/BE-02-HANDOFF.md`; BE-03 has not
+started.
 
 ---
 
-## 2026-12-17 â€” FE-03D closeout: final FE-03 regression verification
+## 2026-12-17 — FE-03D closeout: final FE-03 regression verification
 
 - **Task:** final FE-03 regression verification, documentation and branch
   synchronization before FE-04. **Branch:** `frontend-dev` from `b6cfcc6`
@@ -253,7 +297,7 @@ and do not begin BE-03** until owner approval; FE-11 can consume
   contract, schema, migration, dependency or lockfile change, no FE-04 work.
 - **Synchronization with `main`:** `git fetch origin --prune` reported
   `origin/main` at `2275213` (BE-01 integration) and `origin/backend-dev` at
-  `18bd26c` â€” both unchanged since the earlier merge. `origin/main` is already
+  `18bd26c` — both unchanged since the earlier merge. `origin/main` is already
   an ancestor of `frontend-dev` through merge `04af149`, so no additional merge
   commit was required; System 2's BE-01 backend files, migrations and
   `supabase/` tests were not modified, overwritten or rebased.
@@ -263,12 +307,12 @@ and do not begin BE-03** until owner approval; FE-11 can consume
   fresh IndexedDB) it verifies: first-visit Intro (h1 SYMPOSIUM, pre-paint theme,
   `intro-mark`/`intro-rise` choreography, `data-paused="false"` sphere,
   `symposium-orbit-spin` transform advancing over 420ms, 167 sphere numeric
-  attributes matching `^-?\d+(\.\d{1,3})?$` with no `-0`), Enter â†’ `/home`
+  attributes matching `^-?\d+(\.\d{1,3})?$` with no `-0`), Enter → `/home`
   (route transition `symposium-route-in`, metrics 10/4/8/5, bounded parallax,
   scroll reveal), every primary navigation destination with `aria-current="page"`
   and the expected heading, the returning-visitor **307** to `/home`, `/intro`
-  replay, and an Observation create â†’ edit â†’ archive round-trip (14/13 â†’ 15/13 â†’
-  15/13 â†’ 14/13) with no AI call. Any `console.error`, page error or message
+  replay, and an Observation create → edit → archive round-trip (14/13 → 15/13 →
+  15/13 → 14/13) with no AI call. Any `console.error`, page error or message
   containing "hydrat" fails the run.
 
 ### Actual verification (Windows, Node 26.15.0, installed Chrome headless)
@@ -277,13 +321,13 @@ and do not begin BE-03** until owner approval; FE-11 can consume
 | --- | --- | --- |
 | Lint | `npm run lint` | exit **0** |
 | Types | `npm run typecheck` | exit **0** |
-| Unit/contract | `npm test` | exit **0** â€” **28 files / 145 tests** |
-| Build | `npm run build` | exit **0** â€” 10 routes + Proxy middleware |
-| FE-03B browser regression | `npm run verify:fe03b` | exit **0** â€” **22 checks** |
-| FE-03C re-baselined browser suite | `npm run verify:fe03c` | exit **0** â€” **14 checks** |
-| FE-03D browser acceptance | `npm run verify:fe03d` | exit **0** â€” **24 checks** |
-| Final regression (production, `next start -p 3100`) | `npm run verify:regression` | exit **0** â€” **18 checks** |
-| Final regression (development, `next dev -p 3101`) | `SYMPOSIUM_URL=http://localhost:3101 node scripts/verify-regression.mjs` | exit **0** â€” **18 checks** |
+| Unit/contract | `npm test` | exit **0** — **28 files / 145 tests** |
+| Build | `npm run build` | exit **0** — 10 routes + Proxy middleware |
+| FE-03B browser regression | `npm run verify:fe03b` | exit **0** — **22 checks** |
+| FE-03C re-baselined browser suite | `npm run verify:fe03c` | exit **0** — **14 checks** |
+| FE-03D browser acceptance | `npm run verify:fe03d` | exit **0** — **24 checks** |
+| Final regression (production, `next start -p 3100`) | `npm run verify:regression` | exit **0** — **18 checks** |
+| Final regression (development, `next dev -p 3101`) | `SYMPOSIUM_URL=http://localhost:3101 node scripts/verify-regression.mjs` | exit **0** — **18 checks** |
 
 Measured results from the closeout runs:
 
@@ -294,20 +338,20 @@ Measured results from the closeout runs:
   10.30 / 10.59 / 4.89 / 3.34, Pearl 21.00 / 7.95 / 5.33 / 2.81 / 3.45, Sand
   10.68 / 7.92 / 4.01 / 2.91 / 3.19 (fg/canvas, muted/surface, edge/canvas,
   edge-muted, node border).
-- **Navigation.** Primary nav order `/home â†’ /playground â†’ /notes â†’ /checklist â†’
-  /profile â†’ /settings`; every click set `aria-current="page"`, reached the
-  route and rendered its expected surface (`Welcome back, â€¦`, Playground graph
+- **Navigation.** Primary nav order `/home → /playground → /notes → /checklist →
+  /profile → /settings`; every click set `aria-current="page"`, reached the
+  route and rendered its expected surface (`Welcome back, …`, Playground graph
   14/13, "Research notebook", "Research tracking", "Researcher identity",
   "Workspace configuration" with three theme cards). Returning visits returned a
   real HTTP **307** with `location: /home`; `/intro` replayed without redirect.
-- **Animations.** Intro `symposium-intro-mark` plus â‰¥3 `symposium-intro-rise`
+- **Animations.** Intro `symposium-intro-mark` plus ≥3 `symposium-intro-rise`
   elements, sphere `data-paused="false"` with `symposium-orbit-spin` on
   `.sphere-orbit--a` and a changing computed transform; Home
-  `symposium-route-in` route transition, parallax 2.9â€“3.5px at rest â†’ 31.1px at
+  `symposium-route-in` route transition, parallax 2.9–3.5px at rest → 31.1px at
   460px scroll (42px cap) and the below-fold `scroll-reveal` staying hidden until
   scrolled into view. Reduced motion remains covered by `verify:fe03c` and
   `verify:fe03d`.
-- **Entity management.** Per theme: Observation created (14/13 â†’ 15/13), edited
+- **Entity management.** Per theme: Observation created (14/13 → 15/13), edited
   through the inspector with expected-version save, then archived with
   confirmation (back to 14/13, node removed). Full create/edit/archive/search/
   conflict/layout behaviour remains covered by the 22-check FE-03B suite, which
@@ -358,7 +402,7 @@ MOD docs/SYMPOSIUM_FRONTEND_GUIDE.md                FE-03D note in F03, `/`, `/i
 - Previously recorded FE-03C/FE-03D limitations still stand: relationship labels
   are HTML overlays, React Flow virtualization unmounts offscreen nodes at
   working zoom, retained hidden routes during client navigation, lower synthetic
-  120-node frame rate with 320Ã—150 cards, `--font-serif` without a webfont
+  120-node frame rate with 320×150 cards, `--font-serif` without a webfont
   package, no cross-device theme sync, glass relies on `backdrop-filter` with
   opaque fallbacks.
 - No production backend, authentication, AI provider or hosted database is
@@ -366,12 +410,12 @@ MOD docs/SYMPOSIUM_FRONTEND_GUIDE.md                FE-03D note in F03, `/`, `/i
 
 ### Next task
 
-FE-04 â€” Observation and Self-Observation workspaces and the content system.
+FE-04 — Observation and Self-Observation workspaces and the content system.
 Not started by instruction.
 
 ---
 
-## 2026-12-16 â€” FE-03D-R1: KnowledgeSphere hydration mismatch correction
+## 2026-12-16 — FE-03D-R1: KnowledgeSphere hydration mismatch correction
 
 - **Task:** FE-03D correction. **Branch:** `frontend-dev` from `d384b2a`. Not
   pushed, merged or deployed. Presentation-only; no visual redesign, no data,
@@ -415,20 +459,20 @@ Not started by instruction.
 | --- | --- | --- |
 | Lint | `npm run lint` | exit **0** |
 | Types | `npm run typecheck` | exit **0** |
-| Unit/contract | `npm test` | exit **0** â€” **28 files / 145 tests** (+2 sphere tests) |
-| Build | `npm run build` | exit **0** â€” 10 routes + Proxy middleware |
-| FE-03B browser regression | `npm run verify:fe03b` | exit **0** â€” **22 checks** |
-| FE-03C re-baselined browser suite | `npm run verify:fe03c` | exit **0** â€” **14 checks** |
-| FE-03D browser acceptance | `npm run verify:fe03d` | exit **0** â€” **24 checks** |
+| Unit/contract | `npm test` | exit **0** — **28 files / 145 tests** (+2 sphere tests) |
+| Build | `npm run build` | exit **0** — 10 routes + Proxy middleware |
+| FE-03B browser regression | `npm run verify:fe03b` | exit **0** — **22 checks** |
+| FE-03C re-baselined browser suite | `npm run verify:fe03c` | exit **0** — **14 checks** |
+| FE-03D browser acceptance | `npm run verify:fe03d` | exit **0** — **24 checks** |
 
 Development and production hydration audit (fresh browser contexts, fresh loads
 and hard refreshes of `/`, `/home` and `/playground` in Obsidian, Pearl and
 Sand, plus the Enter flow and `/intro` replay):
 
-- **Dev (`next dev`, port 3101): 10/10 scenarios passed** â€” zero hydration
+- **Dev (`next dev`, port 3101): 10/10 scenarios passed** — zero hydration
   mismatch messages, zero console errors or warnings.
 - **Production (`next build` + `next start`, port 3100): 10/10 scenarios
-  passed** â€” zero console errors, zero hydration mismatch messages.
+  passed** — zero console errors, zero hydration mismatch messages.
 - For every theme, Intro and Home fresh loads/hard refreshes compared SSR HTML
   against the hydrated DOM: **154 SVG coordinate/transform attributes identical**
   and all matched `^-?\d+(\.\d{1,3})?$`.
@@ -438,7 +482,7 @@ Sand, plus the Enter flow and `/intro` replay):
 - Theme transitions remained smooth: `data-theme-transition` was present
   immediately after switching, body `transition-duration` was `0.32s`, the
   target palette applied exactly, and the flag cleared afterwards for all
-  Obsidianâ†’Pearlâ†’Sandâ†’Obsidian transitions.
+  Obsidian→Pearl→Sand→Obsidian transitions.
 - Existing FE-03B/03C/03D browser suites passed unchanged; historical
   `docs/screenshots/fe-03c/` and fe-03d captures were left untouched.
 
@@ -452,7 +496,7 @@ Sand, plus the Enter flow and `/intro` replay):
 
 ---
 
-## 2026-12-16 â€” FE-03D: cinematic UI, entry flow, Home and canvas polish
+## 2026-12-16 — FE-03D: cinematic UI, entry flow, Home and canvas polish
 
 - **Task:** FE-03D (cinematic experience). **Branch:** `frontend-dev` from
   `04af149`. Not pushed, merged or deployed. Implementation was interrupted by
@@ -467,7 +511,7 @@ Sand, plus the Enter flow and `/intro` replay):
 - **Cinematic entry flow.** `/` renders a new `IntroScreen` (large SYMPOSIUM
   wordmark, "Learning Across Dimensions", Enter/Skip actions, three-theme
   selector, procedural `KnowledgeSphere`) on first visit. Entering is immediate
-  (measured 53â€“110ms) and marks `symposium_intro_seen=1` (one-year cookie) plus
+  (measured 53–110ms) and marks `symposium_intro_seen=1` (one-year cookie) plus
   `symposium.intro.seen` in localStorage. Returning visits are redirected to
   `/home` with a real **HTTP 307** from new `src/proxy.ts`; `/` also keeps its
   server cookie check and a client localStorage fallback for cookie-restricted
@@ -485,12 +529,12 @@ Sand, plus the Enter flow and `/intro` replay):
 - **Cinematic identities.** Obsidian is now true `#000000` canvas with `#FFFFFF`
   text; Pearl is pure `#FFFFFF` canvas with `#000000` text; Sand is richer
   `#E5D3B8` with espresso `#302015` text and `#FFF9EF` ivory surfaces. Sand's
-  `--edge-muted` was darkened to `#93764c` so secondary edges keep â‰¥2.5:1.
-- **Scale and canvas.** Controls 44â€“56px, headings to 40px, node cards 320Ã—150
+  `--edge-muted` was darkened to `#93764c` so secondary edges keep ≥2.5:1.
+- **Scale and canvas.** Controls 44–56px, headings to 40px, node cards 320×150
   with 18px titles, 11px visible connection anchors on each side, Connections
-  2.5px solid, Self-Strings 2.25â€“3.75px dashed, inspector 380px, creation drawer
+  2.5px solid, Self-Strings 2.25–3.75px dashed, inspector 380px, creation drawer
   500px. Relationship labels collapse to mono identifiers below 0.72 zoom,
-  expand on hover/selection, use 14px titles (â‰¤~200px) and horizontal
+  expand on hover/selection, use 14px titles (≤~200px) and horizontal
   connections lift labels into the row gap above the nodes.
 - **Motion layer (CSS/SVG only).** `intro-rise`/`intro-mark` choreography with
   staggered delays; `KnowledgeSphere` orbital SVG that pauses offscreen/hidden;
@@ -501,7 +545,7 @@ Sand, plus the Enter flow and `/intro` replay):
   content stays visible and drawers remain usable.
 - **Arrange layout.** Explicit "Arrange graph layout" button with a confirmation
   dialog (new themed `Dialog` primitive). Cancel/Escape preserves positions;
-  confirming writes a centred deterministic grid (480Ã—320 pitch, 5Ã—3 for the
+  confirming writes a centred deterministic grid (480×320 pitch, 5×3 for the
   seeded graph), persists through the existing layout write queue and fits view.
 - **Test suites.** New FE-03D browser suite `scripts/verify-fe03d.mjs`
   (`npm run verify:fe03d`). `scripts/verify-fe03c.mjs` re-baselined to the
@@ -544,7 +588,7 @@ MOD README.md, docs/DEVELOPMENT_LOG.md, docs/adr/0006-*.md
 
 ### Decisions / ADR references
 
-- **ADR 0007 â€” cinematic experience layer.** Records the entry-cookie/307
+- **ADR 0007 — cinematic experience layer.** Records the entry-cookie/307
   contract, Home surface, cross-route selection seeding, pure-black/white/Sand
   palettes, scale and label rules, motion layer, Arrange dialog and verification
   strategy. ADR 0006 carries an amendment pointer; its token architecture, glass
@@ -556,8 +600,8 @@ MOD README.md, docs/DEVELOPMENT_LOG.md, docs/adr/0006-*.md
 - **Cross-route selection.** Playground seeds initial flow nodes/edges from the
   selection store so a Home/search selection is not cleared by React Flow's
   first `onSelectionChange`. The store still clears when leaving Playground.
-- **Sand contrast adjustment.** `--edge-muted` changed `#a58a64` â†’ `#93764c`
-  to keep the established â‰¥2.5:1 secondary-edge gate (2.23 â†’ 2.91).
+- **Sand contrast adjustment.** `--edge-muted` changed `#a58a64` → `#93764c`
+  to keep the established ≥2.5:1 secondary-edge gate (2.23 → 2.91).
 - **FE-03C verification re-baselined, not deleted.** Visual constants changed by
   an approved milestone are updated in place; all behavioural gates remain.
 - **No new motion dependency.** CSS keyframes, IntersectionObserver and rAF cover
@@ -569,25 +613,25 @@ MOD README.md, docs/DEVELOPMENT_LOG.md, docs/adr/0006-*.md
 | --- | --- | --- |
 | Lint | `npm run lint` | exit **0** |
 | Types | `npm run typecheck` | exit **0** |
-| Unit/contract | `npm test` | exit **0** â€” **27 files / 143 tests** |
-| Build | `npm run build` | exit **0** â€” 10 routes + Proxy middleware |
-| FE-03B browser regression | `npm run verify:fe03b` | exit **0** â€” **22 checks** |
-| FE-03C re-baselined browser suite | `npm run verify:fe03c` | exit **0** â€” **14 checks** |
-| FE-03D browser acceptance | `npm run verify:fe03d` | exit **0** â€” **24 checks** |
+| Unit/contract | `npm test` | exit **0** — **27 files / 143 tests** |
+| Build | `npm run build` | exit **0** — 10 routes + Proxy middleware |
+| FE-03B browser regression | `npm run verify:fe03b` | exit **0** — **22 checks** |
+| FE-03C re-baselined browser suite | `npm run verify:fe03c` | exit **0** — **14 checks** |
+| FE-03D browser acceptance | `npm run verify:fe03d` | exit **0** — **24 checks** |
 
 `verify:fe03d` checks (all passed, zero console errors): SSR Intro with default
 Obsidian bootstrap; first-visit choreography, orbital sphere and no seen cookie;
-intro theme switching; immediate Enter (53â€“110ms) persisting cookie/localStorage;
+intro theme switching; immediate Enter (53–110ms) persisting cookie/localStorage;
 real 307 `/home` for returning visits; localStorage fallback when cookies are
 cleared; `/intro` replay without auto-redirect; Home nav order and active state;
 Home-only surface without inspector; real metrics (10/4/8/5) and ranked starting
-points; quick capture drawer; transparentâ†’glass sticky header; bounded parallax
-(3.5px â†’ 31.1px, max 42); scroll reveal; three theme palettes, persistence and
+points; quick capture drawer; transparent→glass sticky header; bounded parallax
+(3.5px → 31.1px, max 42); scroll reveal; three theme palettes, persistence and
 contrast; featured entity opens Playground with inspector selection; 320px
 cards/18px titles/112 anchors/2.5px edges at 0.386 fit zoom; compact labels at
 overview with hover reveal; CN-01 lifted above its row; working-zoom expansion;
 theme captures; 380px inspector and 500px drawer; seeded pan 144.1 FPS and drag
-144 FPS; Arrange cancel/confirm 5Ã—3 grid persisting across reload; reduced
+144 FPS; Arrange cancel/confirm 5×3 grid persisting across reload; reduced
 motion (static intro/home, working drawers); keyboard focus rings, Enter/Space
 themes, search selection; 390px Intro/Home/nav sheet/theme/quick capture without
 overflow.
@@ -596,12 +640,12 @@ Measured contrast (theme tokens): Obsidian foreground/canvas 21.00,
 muted/surface 10.30, edge/canvas 10.59, edge-muted 4.89, node border 3.34;
 Pearl 21.00 / 7.95 / 5.33 / 2.81 / 3.45; Sand 10.68 / 7.92 / 4.01 / 2.91 / 3.19.
 
-Measured interaction frame cadence (Playwright rAF sampling, 1440Ã—900, production
+Measured interaction frame cadence (Playwright rAF sampling, 1440×900, production
 build, headless Chrome, final run): FE-03D seeded 14-node pan 138.3 FPS, drag
 140.4 FPS; FE-03C re-baseline run seeded pan 138.4 / drag 144 / zoom 144 FPS and
 synthetic 120-node/110-relationship pan 73.4 FPS, drag 44.5 FPS (above the
 30 FPS gate; lower than FE-03C's original ~123 FPS because cards are now
-320Ã—150).
+320×150).
 
 Screenshots committed under `docs/screenshots/fe-03d/` (17): Intro in
 Obsidian/Pearl/Sand; Home in Obsidian/Pearl/Sand plus the Appearance section;
@@ -627,11 +671,11 @@ historical `docs/screenshots/fe-03c/` captures are preserved unchanged (re-runni
   nodes/edges at working zoom, so the 13-label count only applies at fit view;
   working-zoom checks assert all rendered labels expand.
 - Client-side navigation keeps the previous route mounted but hidden in the DOM
-  (observed with the Introâ†’Home push), so targeted selectors scope to the active
+  (observed with the Intro→Home push), so targeted selectors scope to the active
   surface.
 - Larger 320px cards/labels lowered synthetic 120-node frame rate (73.4 pan /
   44.5 drag FPS in the final run) versus FE-03C; still above the 30 FPS gate, and
-  the 14-node demo graph stayed at ~138â€“144 FPS. Headless cadence is not a
+  the 14-node demo graph stayed at ~138–144 FPS. Headless cadence is not a
   substitute for profiling on target hardware.
 - `--font-serif` still names Source Serif 4 without a webfont package (system
   serif fallback until long-form research content arrives).
@@ -642,18 +686,18 @@ historical `docs/screenshots/fe-03c/` captures are preserved unchanged (re-runni
 
 ### Next task
 
-FE-04 â€” Observation and Self-Observation workspaces and the content system. Do
+FE-04 — Observation and Self-Observation workspaces and the content system. Do
 not start automatically.
 
 ---
 
-## 2026-12-16 â€” FE-03C: premium liquid glass themes and interaction refinement
+## 2026-12-16 — FE-03C: premium liquid glass themes and interaction refinement
 
 - **Task:** FE-03C. **Branch:** `frontend-dev` from FE-03B-R1 (`ff96686`). Not
   pushed, merged or deployed.
-- **Objective:** visual and interaction refinement only â€” three themes, liquid
+- **Objective:** visual and interaction refinement only — three themes, liquid
   glass material system, typography/readability scale, refined Playground,
-  spring motion and smooth performance â€” with all functionality, data contracts
+  spring motion and smooth performance — with all functionality, data contracts
   and architecture preserved.
 
 ### Implemented
@@ -675,20 +719,20 @@ not start automatically.
   `glass-floating`/`glass-panel` (search results, demo panel, tooltips,
   notifications), `glass-drawer` (all sheets), `glass-float` (graph controls,
   counts/minimap), plus themed `glass`, `glass-interactive`, `glass-primary`,
-  `glass-inset`, `glass-track`, `glass-thumb`. Translucency is 76â€“96% opaque for
+  `glass-inset`, `glass-track`, `glass-thumb`. Translucency is 76–96% opaque for
   readability; blur is limited to panel-level surfaces (never nodes/buttons);
-  opaque fallbacks use `@supports not (backdrop-filter â€¦)` and
+  opaque fallbacks use `@supports not (backdrop-filter …)` and
   `prefers-reduced-transparency`. Unprefixed `backdrop-filter` is declared last
   so Lightning CSS does not reduce it to the unsupported `-webkit-` alias.
 - **Typography and sizing:** scale tokens 13/14/15/16/17/18/22/26/32px;
-  interface text 15â€“16px, navigation 15px, node titles 16.5px, research prose
-  17px, section headings 22px, page headings 32px, icons 20â€“24px, buttons
-  40â€“44px, touch targets ~40â€“44px, drawers 440px / inspector 360px / sidebar
+  interface text 15–16px, navigation 15px, node titles 16.5px, research prose
+  17px, section headings 22px, page headings 32px, icons 20–24px, buttons
+  40–44px, touch targets ~40–44px, drawers 440px / inspector 360px / sidebar
   288px (76px rail). Geist/Geist Mono retained; `--font-serif` Source Serif 4
   stack declared and used on scaffold descriptions.
 - **Playground:** 288px nodes with larger internal padding (solid rectangular
   Observations, rounded dashed Self-Observations, stronger borders and selected
-  ring); Connections 2.25px (3px selected); Self-Strings map weight 1â€“4 to
+  ring); Connections 2.25px (3px selected); Self-Strings map weight 1–4 to
   2/2.5/3/3.75px dashed strokes (weight 3 remains 3px for the FE-03B browser
   contract); relationship labels full detail at working zoom and identifier-only
   below 0.6 zoom; themed dot grid (`--xy-background-pattern-color`), minimap via
@@ -725,7 +769,7 @@ src/features/shell/components/inspector-panel.tsx    360px glass inspector, 300m
 src/features/shell/components/inspector-content.tsx  typography/spacing refresh
 src/features/shell/components/mobile-inspector-sheet.tsx  360px drawer
 src/features/shell/components/mobile-nav-sheet.tsx   308px drawer + theme selector
-src/components/ui/button.tsx                         40â€“44px sizes, spring motion
+src/components/ui/button.tsx                         40–44px sizes, spring motion
 src/components/ui/input.tsx, textarea.tsx            40px / 96px, 15px text
 src/components/ui/badge.tsx, kbd.tsx, tooltip.tsx    scale + tooltip motion
 src/components/ui/sheet.tsx                          glass drawer, 300ms slide keyframes
@@ -742,7 +786,7 @@ src/features/playground/components/self-string-edge.tsx  visible dashed weight m
 src/features/playground/components/relationship-label.tsx 180px labels, 0.6 zoom compaction
 src/features/playground/components/graph-controls.tsx    glass-float, 40px controls
 src/features/playground/components/graph-entity-inspector.tsx  typography refresh
-src/features/playground/adapters/flow-adapter.ts      FLOW_NODE_SIZE 288Ã—132
+src/features/playground/adapters/flow-adapter.ts      FLOW_NODE_SIZE 288×132
 src/features/knowledge/components/*.tsx              drawers, forms, pickers, actions scale
 src/features/demo/components/demo-data-controls.tsx  glass floating panel, larger controls
 src/config/site.ts, src/config/navigation.ts         milestone label/icon note
@@ -769,10 +813,10 @@ dependency or lockfile change. BE-01/backend work untouched.
 | --- | --- | --- |
 | Lint | `npm run lint` | exit **0** |
 | Types | `npm run typecheck` | exit **0** |
-| Unit/contract | `npm test` | exit **0** â€” **20 files / 112 tests** (107 + 5 theme tests) |
-| Build | `npm run build` | exit **0** â€” 9 static routes |
-| FE-03B browser regression | `npm run verify:fe03b` | exit **0** â€” **22 checks** |
-| FE-03C browser acceptance | `npm run verify:fe03c` | exit **0** â€” **13 checks** |
+| Unit/contract | `npm test` | exit **0** — **20 files / 112 tests** (107 + 5 theme tests) |
+| Build | `npm run build` | exit **0** — 9 static routes |
+| FE-03B browser regression | `npm run verify:fe03b` | exit **0** — **22 checks** |
+| FE-03C browser acceptance | `npm run verify:fe03c` | exit **0** — **13 checks** |
 
 `verify:fe03c` checks (all passed, zero console errors): SSR pre-paint theme
 bootstrap; persisted Pearl applied before hydration with no wrong-theme frame;
@@ -787,12 +831,12 @@ Arrow+Enter selection; 390px no-overflow mobile navigation/theme/drawer; synthet
 
 Measured contrast (theme tokens): Obsidian foreground/canvas 17.29, muted/surface
 9.04, edge/canvas 6.83, node border/canvas 3.77; Pearl 13.31 / 7.94 / 4.30 /
-3.31; Sand 8.53 / 6.18 / 3.56 / 3.19 â€” all WCAG AA for text and >=3:1 for node
+3.31; Sand 8.53 / 6.18 / 3.56 / 3.19 — all WCAG AA for text and >=3:1 for node
 borders/edges. Initial fitted graph zoom is 0.521 (identifier-only labels at the
 overview; full labels return >=0.6 zoom or on selection).
 
-Measured interaction frame cadence (Playwright rAF sampling, 1440Ã—900, production
-build; headless Chrome reported an ~120â€“144Hz cadence across runs):
+Measured interaction frame cadence (Playwright rAF sampling, 1440×900, production
+build; headless Chrome reported an ~120–144Hz cadence across runs):
 
 | Scenario | Dataset | FPS | p95 frame | Max frame |
 | --- | --- | --- | --- | --- |
@@ -804,7 +848,7 @@ build; headless Chrome reported an ~120â€“144Hz cadence across runs):
 
 Second demo workspace load+first paint with 120/110 synthetic data: 485ms;
 120-node graph fit and interactions stayed above 120 FPS with one 16.3ms pan
-frame gap. Raw measurement output is in `perf-fe03c.json` (not committed â€”
+frame gap. Raw measurement output is in `perf-fe03c.json` (not committed —
 values recorded here).
 
 Screenshots committed under `docs/screenshots/fe-03c/`: Obsidian/Pearl/Sand
@@ -813,7 +857,7 @@ Playground, creation drawer and inspector captures (9), Pearl Settings,
 
 ### Decisions / ADR references
 
-- **ADR 0006 â€” themed liquid glass design system.** Records the three themes,
+- **ADR 0006 — themed liquid glass design system.** Records the three themes,
   Sand warm-neutral exception, glass material family, typography/motion scales,
   pre-paint persistence and Playground readability rules. ADRs 0001/0002 carry
   amendment pointers without rewriting history.
@@ -845,7 +889,7 @@ Playground, creation drawer and inspector captures (9), Pearl Settings,
   (system serif fallback until long-form research content arrives); no new
   dependency was justified for this milestone.
 - Headless Chrome frame sampling is not a substitute for profiling on target
-  hardware; the ~120â€“144Hz cadence reflects the headless display cadence rather
+  hardware; the ~120–144Hz cadence reflects the headless display cadence rather
   than a capped 60Hz panel.
 - Light theme glass/contrast relies on CSS `backdrop-filter`; on browsers
   without it the opaque fallbacks preserve readability (verified by CSS review,
@@ -855,12 +899,12 @@ Playground, creation drawer and inspector captures (9), Pearl Settings,
 
 ### Next task
 
-FE-04 â€” Observation and Self-Observation workspaces and the content system. Do
+FE-04 — Observation and Self-Observation workspaces and the content system. Do
 not start automatically.
 
 ---
 
-## 2026-12-16 Î“Ã‡Ã¶ BE-01 â”œÃ¹ FE-03B synchronization and compatibility verification
+## 2026-12-16 ΓÇö BE-01 ├ù FE-03B synchronization and compatibility verification
 
 - **Task:** synchronize `backend-dev` with `main` containing FE-03B and
   FE-03B-R1; verify compatibility with the new `GraphManagementRepository`
@@ -903,21 +947,21 @@ not start automatically.
 
 | Command | Result |
 | --- | --- |
-| `npx --yes supabase@3.6.0 db reset` | exit 0 Î“Ã‡Ã¶ **6/6 migrations + seed** from an empty DB |
-| `npm run db:types:check` | exit 0 Î“Ã‡Ã¶ **Up to date** (no drift) |
+| `npx --yes supabase@3.6.0 db reset` | exit 0 ΓÇö **6/6 migrations + seed** from an empty DB |
+| `npm run db:types:check` | exit 0 ΓÇö **Up to date** (no drift) |
 | `npx --yes supabase@3.6.0 test db` | **7 files / 177 assertions, all successful** |
 | `node scripts/db/verify-mapping.mjs` | **18/18** mapping + FE-03B compatibility checks |
 | `node scripts/db/concurrency-probe.mjs` | **4/4** two-session scenarios |
 | `npm run lint` | exit 0 |
 | `npm run typecheck` | exit 0 |
-| `npm test` | exit 0 Î“Ã‡Ã¶ **22 files / 127 tests** (includes FE-03B management contract suite) |
-| `npm run build` | exit 0 Î“Ã‡Ã¶ Next.js 16.5.1 production build, 8 static routes |
+| `npm test` | exit 0 ΓÇö **22 files / 127 tests** (includes FE-03B management contract suite) |
+| `npm run build` | exit 0 ΓÇö Next.js 16.5.1 production build, 8 static routes |
 
 ### Files changed in the integration commit
 
 `scripts/db/verify-mapping.mjs` (5 FE-03B schema-compatibility checks);
-`docs/BE-01-DATABASE-SCHEMA.md` (â”¬Âº10 compatibility matrix, â”¬Âº11 deferred);
-`docs/BE-01-POSTGRES-COMPATIBILITY.md` (â”¬Âº10 compatibility results);
+`docs/BE-01-DATABASE-SCHEMA.md` (┬º10 compatibility matrix, ┬º11 deferred);
+`docs/BE-01-POSTGRES-COMPATIBILITY.md` (┬º10 compatibility results);
 `docs/SYMPOSIUM_DATABASE_GUIDE.md`, `README.md`, `supabase/README.md`
 (status/count wording); `docs/DEVELOPMENT_LOG.md` (this entry). The merge
 brought every FE-03B/FE-03B-R1 frontend file unchanged; no backend migration,
@@ -944,44 +988,44 @@ GitHub CI, and **do not begin BE-02** until owner instruction.
 
 ---
 
-## 2026-12-16 Î“Ã‡Ã¶ BE-01-R1: independent review corrections
+## 2026-12-16 ΓÇö BE-01-R1: independent review corrections
 
 - **Task:** BE-01-R1. **Branch:** `backend-dev`. No push, merge or deploy.
-- **Review basis:** independent Codex review of `902e272` Î“Ã‡Ã¶ verdict **ACCEPTED
-  WITH CONDITIONS**, findings **F1Î“Ã‡Ã´F5**, plus a reported application table count
+- **Review basis:** independent Codex review of `902e272` ΓÇö verdict **ACCEPTED
+  WITH CONDITIONS**, findings **F1ΓÇôF5**, plus a reported application table count
   of 19 that was wrong. All findings and the count are addressed below.
 - **Approach:** one forward-only migration
-  `20261215120500_be01_006_review_corrections.sql`. Migration groups 001Î“Ã‡Ã´005 are
+  `20261215120500_be01_006_review_corrections.sql`. Migration groups 001ΓÇô005 are
   preserved unchanged; no table was dropped, recreated or added; no shared
   contract or frontend source was modified.
 
 ### Findings corrected
 
-1. **F1 Î“Ã‡Ã¶ missing/null `kind` coerced.** `api.create_observation` and
+1. **F1 ΓÇö missing/null `kind` coerced.** `api.create_observation` and
    `api.create_connection` used `v_kind not in (...)`, which is `NULL` (not true)
    for a missing or JSON `null` `kind`, so the `else` branch silently created a
    Self-Observation or Self-String. Both now test `v_kind is null or v_kind not
    in (...)` and raise `SY005` (`invalid_kind`). Regression: four assertions in
    `02_graph_test.sql` (missing and null `kind` on both RPCs).
-2. **F2 Î“Ã‡Ã¶ SQL text-node limit out of sync.** `private.tiptap_node_violation`
+2. **F2 ΓÇö SQL text-node limit out of sync.** `private.tiptap_node_violation`
    capped text nodes at 8 000 while the shared contract uses
    `LIMITS.blockText = 20 000`. Raised to 20 000. Regression:
    `06_content_test.sql` asserts 20 000 accepted, 20 001 rejected
    (`text_too_long`), and a 9 000-character text node accepted end-to-end
    through `api.create_research_entry`.
-3. **F3 Î“Ã‡Ã¶ null text and empty entity-reference labels accepted.** The guard
+3. **F3 ΓÇö null text and empty entity-reference labels accepted.** The guard
    accepted `"text": null` on non-text nodes and `entityReference.attrs.label = ""`.
    Non-text `text` must now be absent or `""` (JSON `null` and non-empty rejected);
-   a present `label` must be 1Î“Ã‡Ã´160 characters. Regression: `06_content_test.sql`
+   a present `label` must be 1ΓÇô160 characters. Regression: `06_content_test.sql`
    covers JSON null text on text/non-text nodes, empty/null/valid labels.
-4. **F4 Î“Ã‡Ã¶ `private.idempotency_records` lacked RLS.** Enabled RLS with **no
+4. **F4 ΓÇö `private.idempotency_records` lacked RLS.** Enabled RLS with **no
    policy** (deny by default), revoked all privileges from `anon` and
    `authenticated`, and granted `select, insert, update, delete` to
-   `service_role` Î“Ã‡Ã¶ matching every other private table. Existing browser
+   `service_role` ΓÇö matching every other private table. Existing browser
    restrictions are unchanged (there were no browser grants). Regression:
    `04_idempotency_test.sql` asserts `relrowsecurity = true`, no browser `SELECT`
    privilege, and `service_role` `SELECT`.
-5. **F5 Î“Ã‡Ã¶ test-extension artifacts in generated types.** The committed
+5. **F5 ΓÇö test-extension artifacts in generated types.** The committed
    `types.generated.ts` contained `dblink` functions/composite types because it
    was generated after test/probe extensions were installed. Regenerated from a
    clean `db reset`; the artifact now contains no `dblink`/`pgtap` entries and
@@ -989,8 +1033,8 @@ GitHub CI, and **do not begin BE-02** until owner instruction.
    run while `pgtap` or `dblink` is installed in `public`, and (b) supports
    `--check` (`npm run db:types:check`) to fail on drift. `verify-mapping.mjs`
    adds a guard that the committed artifact has no test-extension artifacts
-   (mapping checks 12 Î“Ã¥Ã† 13).
-6. **Table count corrected Î“Ã‡Ã¶ 19 Î“Ã¥Ã† 17.** `pg_tables` after `db reset`:
+   (mapping checks 12 ΓåÆ 13).
+6. **Table count corrected ΓÇö 19 ΓåÆ 17.** `pg_tables` after `db reset`:
    **8 `public`** (profiles, workspaces, observations, connections,
    connection_members, research_entries, graph_layouts, graph_layout_positions)
    + **9 `private`** (workspace_members, observation_revisions,
@@ -1002,24 +1046,24 @@ GitHub CI, and **do not begin BE-02** until owner instruction.
 
 | Command | Result |
 | --- | --- |
-| `npx --yes supabase@3.6.0 db reset` | exit 0 Î“Ã‡Ã¶ **6/6 migrations + seed** from an empty DB |
+| `npx --yes supabase@3.6.0 db reset` | exit 0 ΓÇö **6/6 migrations + seed** from an empty DB |
 | `npm run db:types` (clean schema) | regenerated; diff vs prior commit removes only `dblink` artifacts |
-| `npm run db:types:check` | exit 0 Î“Ã‡Ã¶ **Up to date** (no drift) |
+| `npm run db:types:check` | exit 0 ΓÇö **Up to date** (no drift) |
 | `npx --yes supabase@3.6.0 test db` | **7 files / 177 assertions, all successful** |
 | `node scripts/db/verify-mapping.mjs` | **13/13** mapping, DTO-key, canary and type-artifact checks |
 | `node scripts/db/concurrency-probe.mjs` | **4/4** two-session scenarios |
 | `npm run lint` | exit 0 |
 | `npm run typecheck` | exit 0 |
-| `npm test` | exit 0 Î“Ã‡Ã¶ **16 files / 87 tests** |
-| `npm run build` | exit 0 Î“Ã‡Ã¶ same 8 static routes; no frontend change |
-| `pg_tables` count query | `public` 8, `private` 9 Î“Ã¥Ã† **17** |
+| `npm test` | exit 0 ΓÇö **16 files / 87 tests** |
+| `npm run build` | exit 0 ΓÇö same 8 static routes; no frontend change |
+| `pg_tables` count query | `public` 8, `private` 9 ΓåÆ **17** |
 
 Per-file pgTAP counts: 01 identity 19, 02 graph 26 (+4 F1), 03 research 29,
 04 idempotency 27 (+3 F4), 05 RLS 28, 06 content 30 (+9 F2/F3), 07 layout 18.
 
 ### Decisions recorded
 
-1. Corrections ship as one forward-only migration (006); 001Î“Ã‡Ã´005 are untouched so
+1. Corrections ship as one forward-only migration (006); 001ΓÇô005 are untouched so
    historical migrations and deployed-order assumptions stay valid.
 2. The SQL guard intentionally mirrors the shared Zod schema on the reviewed
    boundaries; it remains stricter than the generic Zod node shape for non-empty
@@ -1044,7 +1088,7 @@ Per-file pgTAP counts: 01 identity 19, 02 graph 26 (+4 F1), 03 research 29,
   `postgres` role bypasses RLS, so tests inspect `relrowsecurity` and grants
   directly.
 - Previously recorded open items still stand: archive policy (D03 vs Master
-  Plan â”¬Âº5.2), BE-02 decision on how the server calls `api.*`, purge/export
+  Plan ┬º5.2), BE-02 decision on how the server calls `api.*`, purge/export
   ordering, transport-level Stage 2 leakage tests, local stack binding/keys.
 - No hosted project, production data, provider call or frontend wiring.
 
@@ -1069,7 +1113,7 @@ docs/DEVELOPMENT_LOG.md                                             this entry +
 
 ### Boundaries respected
 
-No change to migrations 001Î“Ã‡Ã´005, shared contracts (`src/domain/*`), frontend
+No change to migrations 001ΓÇô005, shared contracts (`src/domain/*`), frontend
 source, dependencies or lockfile. No write RPC exposed through HTTP. No
 production/hosted database, no provider call, no push/merge/deploy, no BE-03
 start.
@@ -1082,14 +1126,14 @@ required before BE-02 (Auth SSR/bootstrap wiring) or any push/merge.
 ---
 
 
-## 2026-12-15 â€” FE-03B-R1: content integrity and regression corrections
+## 2026-12-15 — FE-03B-R1: content integrity and regression corrections
 
 - **Task:** FE-03B-R1. **Branch:** `frontend-dev` from FE-03B (`ebe9721`).
   Not pushed, merged or deployed.
 - **Scope:** resolve the four Codex findings plus the build-root warning without
   rewriting FE-03B or changing the browser DTO contract.
 
-### Finding 1 â€” Self-Observation content preservation (high)
+### Finding 1 — Self-Observation content preservation (high)
 
 - `valuesFromObservation` no longer converts `rawContext` to collapsed plain text
   for edits. It keeps the canonical `RichDoc`, exposes exact text only when the
@@ -1104,23 +1148,23 @@ required before BE-02 (Auth SSR/bootstrap wiring) or any push/merge.
 - Explicit plain-text edits use `richDocFromPlainText` on the exact textarea
   value (no trim/collapse) and remain intentionally destructive only when the
   user actually types.
-- Conflict recovery keeps the draft `rawContext`/`rawDirty`; â€œdiscardâ€ adopts the
+- Conflict recovery keeps the draft `rawContext`/`rawDirty`; “discard” adopts the
   latest canonical document; cancel and failed saves never write.
 - New helpers `exactPlainTextFromRichDoc` and `isPlainTextRichDoc` in
   `src/domain/content.ts`.
 
-### Finding 2 â€” Self-String style synchronization (medium)
+### Finding 2 — Self-String style synchronization (medium)
 
 - React Flow synchronization now uses `flowElementsSignature` (nodes: id, type,
   position, aria label and full safe node data; edges: id, type, endpoints,
   handles, label, alias, relationship kind, curved flag and full style).
 - `SelfStringEdge` actually renders the approved monochrome style: tone maps to
-  hairline/strong/foreground, weight 1â€“4 drives stroke width, dash controls
+  hairline/strong/foreground, weight 1–4 drives stroke width, dash controls
   `stroke-dasharray`, and selection keeps the existing emphasis.
 - Style-only edits replace edge props without remounting the canvas, preserve
   edge identity/selection, and keep node positions and viewport unchanged.
 
-### Finding 3 â€” historical-preservation contract tests (medium)
+### Finding 3 — historical-preservation contract tests (medium)
 
 - Added `researched-history-fixture.ts` with deterministic researched entities:
   active + historical revisions, immutable member snapshots, Stage 1/Stage 2
@@ -1137,18 +1181,18 @@ required before BE-02 (Auth SSR/bootstrap wiring) or any push/merge.
   membership, and preservation of revisions, research, reveals, source links and
   layout positions.
 
-### Finding 4 â€” failed layout-write recovery (low)
+### Finding 4 — failed layout-write recovery (low)
 
 - Added `LayoutWriteQueue` with merged pending writes, retryable failure
   retention, explicit-only retry, newest-pending precedence, conflict discard and
   stale-version retry refusal.
 - `useLayoutPersistence` keeps the failed write, shows a typed failure banner,
-  and exposes â€œRetry saveâ€. No automatic retries. Queues are scoped by
+  and exposes “Retry save”. No automatic retries. Queues are scoped by
   workspace/actor/view; the surface remounts on session switch.
-- Demo runtime/controls gained a one-shot â€œSimulate layout write failureâ€ fault
+- Demo runtime/controls gained a one-shot “Simulate layout write failure” fault
   so the recovery path is browser-verifiable.
 
-### Finding 5 â€” build root warning
+### Finding 5 — build root warning
 
 - Parent `GenHacks/package-lock.json` caused Next.js to infer a workspace root
   outside the Git repository. `next.config.ts` now pins
@@ -1178,16 +1222,16 @@ required before BE-02 (Auth SSR/bootstrap wiring) or any push/merge.
 | --- | --- | --- |
 | Lint | `npm run lint` | exit **0** |
 | Types | `npm run typecheck` | exit **0** |
-| Unit/contract | `npm test` | exit **0** â€” **19 files / 107 tests** |
+| Unit/contract | `npm test` | exit **0** — **19 files / 107 tests** |
 | Build | `npm run build` | exit **0**, no parent-lockfile warning, 9 static routes |
-| Browser | `npm run verify:fe03b` against production build on :3100 | exit **0** â€” **22 checks** |
+| Browser | `npm run verify:fe03b` against production build on :3100 | exit **0** — **22 checks** |
 
 New browser checks beyond the FE-03B 16: metadata-only Self-Observation edit
 preserves multiline/consecutive-space content and reload; explicit plain edit
 preserves exact text; structured RichDoc stays read-only and unchanged; Self-String
 tone/weight/dash refresh immediately and after reload; failed layout write offers
 explicit retry and persists; cross-tab stale save shows conflict, retains the draft
-and recovers via â€œKeep my editsâ€.
+and recovers via “Keep my edits”.
 
 ### Limitations and deferred access
 
@@ -1199,13 +1243,13 @@ and recovers via â€œKeep my editsâ€.
 - The canvas layout queue and inspector nudge remain separate writers; both are
   version-checked and can surface a typed conflict rather than overwrite.
 - Version conflicts intentionally discard the failed layout patch; only retryable
-  transport failures offer â€œRetry saveâ€, and stale-version retry is refused.
+  transport failures offer “Retry save”, and stale-version retry is refused.
 
 ### Known low-severity issues (accepted at `f10e14e`, deferred)
 
 - **Inspector nudge bypasses the layout retry queue.** The position pad calls
   `patchLayout` directly, so a transient failure there surfaces a typed error and
-  refetch but is not retained for â€œRetry saveâ€. Canvas drag/viewport writes use
+  refetch but is not retained for “Retry save”. Canvas drag/viewport writes use
   `LayoutWriteQueue`. Impact is low: local optimistic state is refreshed from the
   committed layout, no data is lost, and the user can nudge again. A simultaneous
   canvas/nudge write can produce a typed conflict; neither path overwrites newer
@@ -1231,19 +1275,19 @@ and recovers via â€œKeep my editsâ€.
 
 ### Next task
 
-FE-04 â€” Observation and Self-Observation workspaces and the content system. Do not
+FE-04 — Observation and Self-Observation workspaces and the content system. Do not
 start automatically.
 
 ---
 
-## 2026-12-15 â€” FE-03B: knowledge entity management and graph persistence
+## 2026-12-15 — FE-03B: knowledge entity management and graph persistence
 
 
 - **Task:** FE-03B. **Branch:** `frontend-dev` from the accepted FE-03A/BE-00
   baseline. Not pushed, merged or deployed; owner approval required.
-- **Objective:** complete the manual knowledge milestone â€” four entity kinds,
+- **Objective:** complete the manual knowledge milestone — four entity kinds,
   expected-version editing, archive policy, safe local search, per-view layout
-  persistence â€” without breaking FE-02/FE-03A or BE-01 assumptions.
+  persistence — without breaking FE-02/FE-03A or BE-01 assumptions.
 
 ### Implemented features
 
@@ -1255,7 +1299,7 @@ start automatically.
   warning, and monochrome Self-String tone/weight/dash.
 - **Editing** through the inspector with shared Zod validation, save/cancel,
   loading states, unsaved-change guard, typed errors, expected-version checks,
-  conflict banner (â€œkeep my editsâ€ / â€œdiscardâ€), and drafts preserved after any
+  conflict banner (“keep my edits” / “discard”), and drafts preserved after any
   failed save. Membership edits clear the active research pointer and return the
   relationship to draft without touching historical research/revisions.
 - **Archival** preview with incident-relationship list and retained-record counts,
@@ -1336,9 +1380,9 @@ No dependency or lockfile changed. No schema migration was needed (no new store)
 | --- | --- | --- |
 | Lint | `npm run lint` | exit **0** |
 | Types | `npm run typecheck` | exit **0** |
-| Unit/contract | `npm test` | exit **0** â€” **16 files / 87 tests** (67 FE-03A + 20 FE-03B) |
-| Build | `npm run build` | exit **0** â€” 9 static routes |
-| Browser | `npm run build`, `npm run start -- -p 3100`, `npm run verify:fe03b` | exit **0** â€” **16 checks** in installed Chrome, 1440Ã—900 then 390Ã—844 |
+| Unit/contract | `npm test` | exit **0** — **16 files / 87 tests** (67 FE-03A + 20 FE-03B) |
+| Build | `npm run build` | exit **0** — 9 static routes |
+| Browser | `npm run build`, `npm run start -- -p 3100`, `npm run verify:fe03b` | exit **0** — **16 checks** in installed Chrome, 1440×900 then 390×844 |
 
 Browser checks executed by `scripts/verify-fe03b.mjs`:
 
@@ -1402,28 +1446,28 @@ Browser checks executed by `scripts/verify-fe03b.mjs`:
 
 ### Next task
 
-FE-04 â€” Observation and Self-Observation workspaces and the content system. Do not
+FE-04 — Observation and Self-Observation workspaces and the content system. Do not
 start automatically.
 
 ---
 
-## 2026-12-14 â€” BE-00 environment verification integrated (System 2)
+## 2026-12-14 — BE-00 environment verification integrated (System 2)
 
 - **Task:** synchronize the BE-00 backend-environment report with the accepted
   FE-03A baseline (`76067af`) and record the verified environment gate.
-- **Outcome:** the BE-00 environment gate **passed** on System 2's host â€” WSL 2
+- **Outcome:** the BE-00 environment gate **passed** on System 2's host — WSL 2
   starts, `vmcompute` is running, Docker Desktop 4.102.0 serves engine 29.10.1
   (`linux/amd64`), the Supabase CLI 3.6.0 ran local PostgreSQL **17.12** with
   the Studio responding `200`, and UUID/JSONB/LaTeX/FK/transaction/RLS checks
   all passed. Nothing beyond documentation changed in this repository.
 
-### Integration note â€” object format
+### Integration note — object format
 
 - The BE-00 work was committed in `https://github.com/Rizpal/Sympo1`, a **SHA-1**
   repository with a nested layout. This repository is **SHA-256** with a flat
   layout, and Git cannot fetch or merge across object formats
   (`fatal: mismatched algorithms: client sha1; server sha256`).
-- The BE-00 commits `227b4a2` â†’ `4b02da7` â†’ **`9dba812`** remain intact and
+- The BE-00 commits `227b4a2` → `4b02da7` → **`9dba812`** remain intact and
   unmodified in that checkout on branch `backup/be00-9dba812` and tag
   `be00-9dba812`. They are not reachable from this repository's history and
   cannot be, by design of the object format.
@@ -1439,7 +1483,7 @@ start automatically.
 ### Files changed
 
 ```text
-docs/BE-00-BACKEND_ENVIRONMENT_SETUP.md  NEW: BE-00 report + Â§15 verification evidence
+docs/BE-00-BACKEND_ENVIRONMENT_SETUP.md  NEW: BE-00 report + §15 verification evidence
 docs/DEVELOPMENT_LOG.md                  this entry + status/milestone refresh
 docs/FE-03A_POSTGRES_SPIKE.md            appended System 2 status note
 ```
@@ -1456,8 +1500,8 @@ Node 22 on CI):
 | Install | `npm ci --no-audit --no-fund` | exit **0** (same ESLint-10 peer warnings as the baseline; no new ones) |
 | Lint | `npm run lint` | exit **0** |
 | Types | `npm run typecheck` | exit **0** |
-| Unit | `npm test` | exit **0** â€” **13 files / 67 tests passed**, 2.97 s |
-| Build | `npm run build` | exit **0** â€” Next.js 16.5.1 (Turbopack), 9 static routes (`/`, `/_not-found`, `/checklist`, `/icon.svg`, `/notes`, `/playground`, `/profile`, `/settings`) |
+| Unit | `npm test` | exit **0** — **13 files / 67 tests passed**, 2.97 s |
+| Build | `npm run build` | exit **0** — Next.js 16.5.1 (Turbopack), 9 static routes (`/`, `/_not-found`, `/checklist`, `/icon.svg`, `/notes`, `/playground`, `/profile`, `/settings`) |
 
 
 ### Boundaries
@@ -1468,11 +1512,11 @@ spike still has to be executed and recorded before FE-12 acceptance.
 
 ---
 
-## 2026-12-14 â€” CI SHA-256 checkout correction
+## 2026-12-14 — CI SHA-256 checkout correction
 
 - **Finding:** both GitHub Actions runs for `ceee1b9` failed at
   `actions/checkout@v4` with
-  `fatal: couldn't find remote ref ceee1b9â€¦`. The repository uses Git SHA-256
+  `fatal: couldn't find remote ref ceee1b9…`. The repository uses Git SHA-256
   object format, and checkout v4 initializes a SHA-1 repository and cannot fetch
   the SHA-256 commit refs.
 - **Correction:** upgraded the workflow checkout action to
@@ -1484,7 +1528,7 @@ spike still has to be executed and recorded before FE-12 acceptance.
 ---
 
 
-## 2026-12-13 â€” FE-03A-R2 final validation patch
+## 2026-12-13 — FE-03A-R2 final validation patch
 
 - **Finding:** raw LaTeX and generic node-attribute payload both had a 4,000
   character limit, so a valid boundary LaTeX string could fail after JSON
@@ -1504,7 +1548,7 @@ spike still has to be executed and recorded before FE-12 acceptance.
 ---
 
 
-## 2026-12-13 â€” FE-03A-R2: contract hardening and integration readiness
+## 2026-12-13 — FE-03A-R2: contract hardening and integration readiness
 
 - **Task:** FE-03A-R2. **Branch:** `frontend-dev`; not pushed/merged.
 - **Review basis:** independent Codex review confirmed architecture, lint,
@@ -1513,7 +1557,7 @@ spike still has to be executed and recorded before FE-12 acceptance.
 
 ### Codex finding resolutions
 
-1. **Idempotent creation â€” resolved.** Added `MutationOptions`/key/scope
+1. **Idempotent creation — resolved.** Added `MutationOptions`/key/scope
    contracts. Observation, Self-Observation, Connection, Self-String and personal
    research creates now require a key; entity/join creation and the persistent
    idempotency record commit in one IndexedDB transaction. Same key + equivalent
@@ -1522,17 +1566,17 @@ spike still has to be executed and recorded before FE-12 acceptance.
    leaves no idempotency row; records survive reopen and are scoped by
    workspace+actor+operation. Services generate one key per logical operation
    when callers do not supply one.
-2. **Versioned research deletion â€” resolved.** `deleteEntry` now requires
+2. **Versioned research deletion — resolved.** `deleteEntry` now requires
    `expectedVersion`; workspace ownership, version comparison and deletion share
    one transaction. Stale -> `conflict`, other workspace -> `not_found`;
    concurrent edit/delete cannot discard a newer edit.
-3. **Personal-document hardening â€” resolved.** Explicit v1 node/mark allowlists,
+3. **Personal-document hardening — resolved.** Explicit v1 node/mark allowlists,
    per-node/per-mark attrs, nesting rules, safe URL protocols (javascript/data/
    vbscript/file rejected), attr/serialized-size/depth/node/text/LaTeX limits.
    Validation runs in repository create/update and seed; exact LaTeX preserved.
    Incompatible stored documents are surfaced as typed `unsupported` without
    deletion or rewrite.
-4. **Adapter-neutral composition â€” resolved.** Added `ApplicationRuntime` /
+4. **Adapter-neutral composition — resolved.** Added `ApplicationRuntime` /
    `ApplicationProvider`; features use only mode, session, `KnowledgeServiceApi`,
    aliases/init and optional capabilities. Demo construction is isolated in
    `DemoApplicationProvider`; future HTTP construction can replace it. Runtime
@@ -1559,10 +1603,10 @@ spike still has to be executed and recorded before FE-12 acceptance.
 | --- | --- |
 | `npm run lint` | exit 0, 0 warnings |
 | `npm run typecheck` | exit 0 |
-| `npm test` | exit 0 â€” **13 files / 66 tests** |
-| `npm run build` | exit 0 â€” all static routes |
-| Browser CDP â€” Playground | 14 nodes/13 edges; node/edge selection, inspector, drag, pan, zoom, fit, minimap, keyboard; no current console errors |
-| Browser CDP â€” demo | A 14/13 â†’ B 0/0 â†’ A 14/13; typed simulated failure; Retry and reset restore 14/13 |
+| `npm test` | exit 0 — **13 files / 66 tests** |
+| `npm run build` | exit 0 — all static routes |
+| Browser CDP — Playground | 14 nodes/13 edges; node/edge selection, inspector, drag, pan, zoom, fit, minimap, keyboard; no current console errors |
+| Browser CDP — demo | A 14/13 → B 0/0 → A 14/13; typed simulated failure; Retry and reset restore 14/13 |
 
 ### Remaining limitations
 
@@ -1583,7 +1627,7 @@ BE-01 from this commit, System 1 may proceed to FE-03B only on owner approval.
 ---
 
 
-## 2026-12-13 â€” FE-03A-R1: architecture corrections
+## 2026-12-13 — FE-03A-R1: architecture corrections
 
 - **Task:** FE-03A-R1. **Branch:** `frontend-dev`; no push/merge.
 - **Scope:** fix reviewed defects without rewriting FE-03A or changing the
@@ -1630,10 +1674,10 @@ BE-01 from this commit, System 1 may proceed to FE-03B only on owner approval.
 | `npm run lint` | exit 0, **0 warnings** |
 | `npm run typecheck` | exit 0 |
 | Clean-checkout typecheck (no `.next`/`next-env.d.ts`) | exit 0 |
-| `npm test` | exit 0 â€” **11 files / 50 tests** |
-| `npm run build` | exit 0 â€” all static routes |
+| `npm test` | exit 0 — **11 files / 50 tests** |
+| `npm run build` | exit 0 — all static routes |
 | Playground CDP | 14 nodes / 13 edges; node/edge selection, inspector, drag, pan, zoom, fit, minimap, keyboard, zero console errors |
-| Demo controls CDP | A 14/13 â†’ B 0/0 â†’ A 14/13; simulated failure shows typed message; Retry restores 14/13; reset confirms and restores 14/13 |
+| Demo controls CDP | A 14/13 → B 0/0 → A 14/13; simulated failure shows typed message; Retry restores 14/13; reset confirms and restores 14/13 |
 
 ### Outstanding
 
@@ -1652,7 +1696,7 @@ owner approval.
 
 ---
 
-## 2026-12-13 â€” FE-03A: shared data and content architecture
+## 2026-12-13 — FE-03A: shared data and content architecture
 
 - **Task ID:** FE-03A. **Branch:** `frontend-dev` from verified `main`
   (`d3db28d`). Not pushed; owner approval required.
@@ -1678,7 +1722,7 @@ the next browser-test milestone; no browser binaries were downloaded.
   sessions. Dimensions are open strings; UUIDs are canonical; versions and
   `expectedVersion` are enforced.
 - **Ports/services:** `application/ports/{graph,learning,research,identity}` and
-  `application/services/knowledge-service.ts`. UI â†’ service â†’ port â†’ adapter.
+  `application/services/knowledge-service.ts`. UI → service → port → adapter.
 - **Mock adapter:** `adapters/mock/indexeddb/*` with 12 transactional stores,
   additive migration hook, fixed UUID fixture set (14 nodes/13 relationships),
   two demo sessions, deterministic first-run seed, explicit reset, typed errors,
@@ -1701,9 +1745,9 @@ the next browser-test milestone; no browser binaries were downloaded.
 | --- | --- |
 | `npm run lint` | exit 0 |
 | `npm run typecheck` | exit 0 |
-| `npm test` | exit 0 â€” 5 files, 22 tests |
-| `npm run build` | exit 0 â€” static routes build |
-| Production browser run (CDP, 1440Ã—900) | 14 nodes / 13 edges from IndexedDB; 10 observations, 4 self-observations, 8 connections, 5 self-strings; counts, minimap, zoom/fit, drag, node/edge selection, inspector, keyboard Enter/Escape all pass |
+| `npm test` | exit 0 — 5 files, 22 tests |
+| `npm run build` | exit 0 — static routes build |
+| Production browser run (CDP, 1440×900) | 14 nodes / 13 edges from IndexedDB; 10 observations, 4 self-observations, 8 connections, 5 self-strings; counts, minimap, zoom/fit, drag, node/edge selection, inspector, keyboard Enter/Escape all pass |
 | Node/edge encoding | solid 7px rectangle vs dashed 16px rounded node; solid stepped vs dashed curved edge; labels CN-01/SS-01 aliases |
 | Inspector | node title/origin/dimension/relationship count/status/UUID; relationship title/kind/status/UUID/members |
 | Locked Stage 2 | unit test proves locked DTO has no canary or post-reveal source; explicit reveal returns content; reveal is idempotent |
@@ -1729,12 +1773,12 @@ the next browser-test milestone; no browser binaries were downloaded.
 
 ### Next task
 
-FE-03B â€” Knowledge Entity Management. Do not start without owner approval.
+FE-03B — Knowledge Entity Management. Do not start without owner approval.
 
 ---
 
 
-## 2026-12-13 â€” FE-02: interactive Playground foundation
+## 2026-12-13 — FE-02: interactive Playground foundation
 
 
 - **Task ID:** FE-02 (intermediate frontend prototype; dossier Phase 03)
@@ -1840,9 +1884,9 @@ README.md / docs/DEVELOPMENT_LOG.md                 docs
 
 ### Commands run and actual results
 
-1. `npm run lint` â†’ **exit 0**.
-2. `npm run typecheck` (`tsc --noEmit`) â†’ **exit 0**.
-3. `npm test` (`vitest run`) â†’ **exit 0**: 4 files, **24 tests passed**.
+1. `npm run lint` → **exit 0**.
+2. `npm run typecheck` (`tsc --noEmit`) → **exit 0**.
+3. `npm test` (`vitest run`) → **exit 0**: 4 files, **24 tests passed**.
    - `graph-projection.test.ts` (7): saved/fallback positions, relationship
      counts for both kinds, n-ary pairwise expansion, curved self-strings,
      node/edge selection resolution, stale-id rejection.
@@ -1852,24 +1896,24 @@ README.md / docs/DEVELOPMENT_LOG.md                 docs
    - `flow-adapter.test.ts` (8): node/edge type mapping, entity data, unique ids,
      handle assignment and facing-handle selection in all four directions.
    - `graph-selection-store.test.ts` (3): set/clear node and edge selections.
-4. `npm run build` (`next build`, Turbopack) â†’ **exit 0**. Routes: `/`,
+4. `npm run build` (`next build`, Turbopack) → **exit 0**. Routes: `/`,
    `/_not-found`, `/checklist`, `/icon.svg`, `/notes`, `/playground`, `/profile`,
    `/settings`; all prerendered static.
-5. Production build served with `next start -p 3105`; headless Chrome 1440Ã—900
+5. Production build served with `next start -p 3105`; headless Chrome 1440×900
    driven through the Chrome DevTools Protocol:
 
    | Check | Observed |
    | --- | --- |
    | Rendered entities | 14 nodes (10 observations, 4 self-observations), 13 edges (8 connections, 5 self-strings) |
-   | Live counts | â€œ14 nodes Â· 13 edgesâ€, `aria-live="polite"` |
+   | Live counts | “14 nodes · 13 edges”, `aria-live="polite"` |
    | Initial view | fit-to-screen at `scale(0.616667)`, zoom readout 62% |
-   | Entity encoding | observation `border-style: solid`, radius 7px; self-observation `dashed`, radius 16px; both achromatic `lab(â€¦ 0 0)` surfaces/text |
+   | Entity encoding | observation `border-style: solid`, radius 7px; self-observation `dashed`, radius 16px; both achromatic `lab(… 0 0)` surfaces/text |
    | Edge encoding | one stroke token; dash arrays `none` and `5px, 4px`; 13 relationship labels; 13 edge aria-labels |
-   | Node selection | click â†’ 1 selected node; inspector badge â€œObservationâ€, title, origin â€œAI generatedâ€, dimension â€œPhysicsâ€, 3 relationships |
-   | Edge selection | click on the `SS-01` label â†’ 1 selected self-string edge; inspector shows title, â€œSelf-Stringâ€, identifier `SS-01`, both connected entities and rationale |
-   | Drag | Light transform `translate(0,0)` â†’ `translate(131.35, 81.08)`; selection preserved |
+   | Node selection | click → 1 selected node; inspector badge “Observation”, title, origin “AI generated”, dimension “Physics”, 3 relationships |
+   | Edge selection | click on the `SS-01` label → 1 selected self-string edge; inspector shows title, “Self-String”, identifier `SS-01`, both connected entities and rationale |
+   | Drag | Light transform `translate(0,0)` → `translate(131.35, 81.08)`; selection preserved |
    | Pan | pane drag moved viewport from `translate(66, 269.37)` to `translate(136, 299.37)` |
-   | Zoom | 62% â†’ 74% (zoom in) â†’ 62% (zoom out) |
+   | Zoom | 62% → 74% (zoom in) → 62% (zoom out) |
    | Fit | viewport recentred and rescaled back to the fitted transform |
    | Keyboard | focus + `Enter` on Music selected it and populated the inspector; `Escape` cleared node and edge selection and restored the empty state |
    | Minimap / attribution | both present; minimap sits above the attribution line |
@@ -1885,25 +1929,25 @@ README.md / docs/DEVELOPMENT_LOG.md                 docs
 
    | Check | Observed |
    | --- | --- |
-   | Sidebar `[` shortcut | `data-collapsed` false â†’ true â†’ false |
-   | Inspector `]` shortcut | `data-state` open â†’ closed â†’ open |
-   | Client navigation | Playground â†’ `/notes` (â€œResearch notebookâ€, `aria-current`) â†’ `/playground` (14 nodes re-rendered) |
+   | Sidebar `[` shortcut | `data-collapsed` false → true → false |
+   | Inspector `]` shortcut | `data-state` open → closed → open |
+   | Client navigation | Playground → `/notes` (“Research notebook”, `aria-current`) → `/playground` (14 nodes re-rendered) |
    | 768 px viewport | desktop sidebar `display: none`; mobile navigation button visible; 14 nodes; minimap present; no horizontal overflow |
-   | Mobile navigation sheet | opens with 5 links and title â€œSymposiumâ€; Escape closes it |
+   | Mobile navigation sheet | opens with 5 links and title “Symposium”; Escape closes it |
 
 ### Acceptance criteria checked
 
 | Requirement | Status |
 | --- | --- |
-| Playground renders all four knowledge entity types | Done â€” 10 observations, 4 self-observations, 8 connections, 5 self-strings |
-| Nodes drag smoothly | Done â€” verified with real mouse input; transform updates and selection survives |
-| Pan, zoom and fit-to-screen work | Done â€” verified viewport transforms and readouts |
-| Nodes and edges select independently | Done â€” node click and edge-label click each produce exactly one selected element |
-| Inspector shows the selected entity's information | Done â€” title, kind, origin, dimension, description, relationship count; relationship title, kind, identifier, connected entities, description/rationale |
-| Entity types distinguishable without colour | Done â€” rectangle/solid vs rounded/dashed nodes; stepped/solid vs curved/dashed edges; mono labels and identifiers |
-| Existing navigation and shell controls keep working | Done â€” sidebar/inspector shortcuts, client navigation and the 768 px shell were re-verified in the production run |
-| Tests, lint, typecheck and build pass | Done â€” lint 0, typecheck 0, 24/24 tests, build 0 |
-| No real AI API or database dependency | Done â€” synthetic repository only; no provider or database client |
+| Playground renders all four knowledge entity types | Done — 10 observations, 4 self-observations, 8 connections, 5 self-strings |
+| Nodes drag smoothly | Done — verified with real mouse input; transform updates and selection survives |
+| Pan, zoom and fit-to-screen work | Done — verified viewport transforms and readouts |
+| Nodes and edges select independently | Done — node click and edge-label click each produce exactly one selected element |
+| Inspector shows the selected entity's information | Done — title, kind, origin, dimension, description, relationship count; relationship title, kind, identifier, connected entities, description/rationale |
+| Entity types distinguishable without colour | Done — rectangle/solid vs rounded/dashed nodes; stepped/solid vs curved/dashed edges; mono labels and identifiers |
+| Existing navigation and shell controls keep working | Done — sidebar/inspector shortcuts, client navigation and the 768 px shell were re-verified in the production run |
+| Tests, lint, typecheck and build pass | Done — lint 0, typecheck 0, 24/24 tests, build 0 |
+| No real AI API or database dependency | Done — synthetic repository only; no provider or database client |
 
 ### Outstanding issues / risks
 
@@ -1929,8 +1973,8 @@ README.md / docs/DEVELOPMENT_LOG.md                 docs
 
 ### Decisions / ADR references
 
-- **ADR 0003 â€” frontend-first delivery sequence.** Records the agreed order
-  FE-01 â†’ FE-01b â†’ FE-02 â†’ M01 â†’ M02, the synthetic repository seam and the
+- **ADR 0003 — frontend-first delivery sequence.** Records the agreed order
+  FE-01 → FE-01b → FE-02 → M01 → M02, the synthetic repository seam and the
   stop-after-FE-02 boundary.
 - ADR 0001/0002 still govern colour and material. The graph bridge maps every
   React Flow variable onto the monochrome semantic tokens and uses only shape,
@@ -1938,7 +1982,7 @@ README.md / docs/DEVELOPMENT_LOG.md                 docs
 
 ### Next task
 
-FE-02 ends here. Recommended next slice is **M01 â€” identity, private workspace
+FE-02 ends here. Recommended next slice is **M01 — identity, private workspace
 and relational core**: Supabase schema/migrations for workspaces, observations,
 connections, membership and layouts; RLS and composite tenant foreign keys;
 repository interfaces implemented server-side. Then **M02** replaces the
@@ -1947,7 +1991,7 @@ viewport. Do not start either milestone without an owner decision.
 
 ---
 
-## 2026-12-12 â€” FE-01b: achromatic glass controls and pointer interactions
+## 2026-12-12 — FE-01b: achromatic glass controls and pointer interactions
 
 
 
@@ -2002,10 +2046,10 @@ README.md                                      design-system rules updated
 
 ### Commands run and actual results
 
-1. `npm run lint` â†’ **exit 0**; `npm run typecheck` â†’ **exit 0**;
-   `npm run build` â†’ **exit 0** (routes `/`, `/_not-found`, `/checklist`,
+1. `npm run lint` → **exit 0**; `npm run typecheck` → **exit 0**;
+   `npm run build` → **exit 0** (routes `/`, `/_not-found`, `/checklist`,
    `/icon.svg`, `/notes`, `/playground`, `/profile`, `/settings`; all static).
-2. Chrome DevTools Protocol, production build, 1440Ã—900:
+2. Chrome DevTools Protocol, production build, 1440×900:
 
    | Check | Observed |
    | --- | --- |
@@ -2016,7 +2060,7 @@ README.md                                      design-system rules updated
    | Nav hover | `translateX(1px)`, glass-nav fill `lab(18.8 0 0 / 0.42)` |
    | Tab hover | `translate: 0px -1px`, label brightened |
    | Tab press | `scale: 0.95` |
-   | Tab click | thumb `translateX(60.5px)`, `aria-pressed` moves to Focus, canvas label "Focus Â· One-hop neighbourhood" |
+   | Tab click | thumb `translateX(60.5px)`, `aria-pressed` moves to Focus, canvas label "Focus · One-hop neighbourhood" |
    | Reduced motion | hover transform resolves to `none` under `prefers-reduced-motion: reduce` |
    | Keyboard focus | real Tab traversal yields `:focus-visible` with `outline: solid 2px` at 2px offset on nav links, search input and tabs |
 
@@ -2026,7 +2070,7 @@ README.md                                      design-system rules updated
 
 ### Decisions / ADR references
 
-- **ADR 0002 â€” achromatic glass material.** Gradients are now allowed *only* as
+- **ADR 0002 — achromatic glass material.** Gradients are now allowed *only* as
   alpha-only specular shading inside the glass utilities; the palette rule from
   ADR 0001 is unchanged. No hue was added; every glass stop is derived from
   white/black alpha or an existing neutral token.
@@ -2056,11 +2100,11 @@ and a Phase 03 playground spike. No data, auth or AI work has begun.
 
 ---
 
-## 2026-12-12 â€” FE-01: monochromatic foundation and permanent shell
+## 2026-12-12 — FE-01: monochromatic foundation and permanent shell
 
 - **Date / task ID:** 2026-12-12 / FE-01 (frontend-first Phase 01)
 - **Branch / PR:** `main` (local repository initialised in this working copy); no
-  PR raised â€” review before merge per `AGENTS.md`.
+  PR raised — review before merge per `AGENTS.md`.
 - **Objective:** build a premium, strictly monochromatic frontend foundation and
   a permanent application shell: tokens, reusable primitives, collapsible
   sidebar, main toolbar, routed surfaces (Playground, Notes, Checklist, Profile,
@@ -2144,14 +2188,14 @@ Nothing in this milestone constrains the later schema.
      "new-york" conventions (cva variants, `data-slot`, `cn()`, Radix
      primitives, committed `components.json`) so a future
      `npx shadcn add <component>` targets the same structure.
-4. `npm run lint` â†’ **exit 0**.
+4. `npm run lint` → **exit 0**.
    - First run failed with one `react-hooks/set-state-in-effect` error in
      `shell-provider.tsx` (localStorage restore inside `useEffect`). Fixed by
      moving shell preferences to a module-level external store consumed through
      `useSyncExternalStore` (server snapshot = defaults, client snapshot =
      persisted values), which also removes the post-mount cascading render.
-5. `npm run typecheck` (`tsc --noEmit`) â†’ **exit 0**.
-6. `npm run build` (`next build`, Turbopack) â†’ **exit 0**.
+5. `npm run typecheck` (`tsc --noEmit`) → **exit 0**.
+6. `npm run build` (`next build`, Turbopack) → **exit 0**.
    - First build failed with `@utility cannot be nested` because the utility
      block was inserted before the closing brace of `@layer base`; the CSS was
      restructured and the build re-ran clean.
@@ -2177,7 +2221,7 @@ Nothing in this milestone constrains the later schema.
      therefore verified at 500 px.
    - Two issues found and fixed: the sidebar tagline truncated behind the
      collapse control (replaced with a short `WORKSTATION` mono caption), and
-     the 768â€“1023 px toolbar was overcrowded (view switcher moved to `lg`,
+     the 768–1023 px toolbar was overcrowded (view switcher moved to `lg`,
      Filter/Layout/Create moved to `xl`, search widened).
    - Re-verified at 768/1024/1280/1440: no clipping, no horizontal overflow,
      collapse affordances present at the correct breakpoints.
@@ -2187,15 +2231,15 @@ Nothing in this milestone constrains the later schema.
 
    | Check | Observed |
    | --- | --- |
-   | Initial shell state | 5 nav links, active route `/playground`, inspector `open`, canvas label "Canvas Â· Full unified network" |
-   | Collapse sidebar | `data-collapsed="true"`, width 248 â†’ **64 px**, 5 accessible labels retained in rail |
+   | Initial shell state | 5 nav links, active route `/playground`, inspector `open`, canvas label "Canvas · Full unified network" |
+   | Collapse sidebar | `data-collapsed="true"`, width 248 → **64 px**, 5 accessible labels retained in rail |
    | Persistence | `localStorage["symposium.shell.v1"] = {"sidebarCollapsed":true,"inspectorOpen":true,"view":"canvas"}` |
    | Expand sidebar | `data-collapsed="false"`, width **248 px** |
    | Hide inspector | `data-state="closed"`, width **0 px**, content unmounted (no hidden focus targets) |
    | Show inspector | `data-state="open"`, width **320 px**, Properties section present |
-   | Switch view to Focus | `aria-pressed` moves to Focus, canvas label becomes "Focus Â· One-hop neighbourhood", stored `"view":"focus"` |
-   | Client navigation | click Notes â†’ `/notes`, `aria-current="/notes"`, toolbar "Notes", heading "Research notebook" |
-   | Search shortcut target | `input[aria-label="Search workspace"]` receives focus programmatically (the âŒ˜K handler calls the same element) |
+   | Switch view to Focus | `aria-pressed` moves to Focus, canvas label becomes "Focus · One-hop neighbourhood", stored `"view":"focus"` |
+   | Client navigation | click Notes → `/notes`, `aria-current="/notes"`, toolbar "Notes", heading "Research notebook" |
+   | Search shortcut target | `input[aria-label="Search workspace"]` receives focus programmatically (the ⌘K handler calls the same element) |
 
 10. Narrow-viewport overlay verification (headless Chrome at a 500 px window,
     production build, CDP):
@@ -2204,10 +2248,10 @@ Nothing in this milestone constrains the later schema.
     | --- | --- |
     | Desktop sidebar hidden below `lg` | `display: none` |
     | Mobile navigation sheet | opens as `role="dialog"`, title "Symposium", 5 nav links |
-    | Sheet navigation | click Notes â†’ `/notes`, sheet unmounts, heading "Research notebook" |
+    | Sheet navigation | click Notes → `/notes`, sheet unmounts, heading "Research notebook" |
     | Mobile inspector sheet | opens, contains Properties, 320 px wide |
     | Escape key | closes the inspector sheet (Radix focus management intact) |
-    | Horizontal overflow | `scrollWidth === clientWidth === 500` â€” none |
+    | Horizontal overflow | `scrollWidth === clientWidth === 500` — none |
 
 
 
@@ -2217,22 +2261,22 @@ Nothing in this milestone constrains the later schema.
 | --- | --- |
 | Project initialised (Next.js, React, TypeScript, Tailwind, shadcn/ui, Lucide, Geist / Geist Mono) | Done |
 | Modular folder structure (`app`, `components`, `config`, `features`, `lib`) | Done |
-| Semantic design tokens, two-layer, achromatic, dark by default | Done â€” `globals.css`, ADR 0001 |
-| Reusable UI components | Done â€” Button, Input, Separator, Tooltip, Sheet, Kbd, Badge, EmptyState, PagePlaceholder |
+| Semantic design tokens, two-layer, achromatic, dark by default | Done — `globals.css`, ADR 0001 |
+| Reusable UI components | Done — Button, Input, Separator, Tooltip, Sheet, Kbd, Badge, EmptyState, PagePlaceholder |
 | Collapsible navigation sidebar (icon rail, persisted) | Done |
 | Main application toolbar (search, view, filter, layout, create, inspector) | Done |
-| Routing for Playground, Notes, Checklist, Profile, Settings | Done â€” route group `(workstation)` |
-| Empty Playground canvas | Done â€” dot lattice, active view, 0 nodes / 0 edges chrome |
-| Collapsible right inspector (inline at `xl`, overlay below) | Done â€” persisted |
-| Responsive layouts | Done â€” sidebar `lg`, inspector `xl`, nav/inspector sheets below |
-| Interaction verified in a real browser (collapse, inspector, view, client routing, persistence) | Done â€” CDP run recorded above |
-| No AI APIs, backend, graph functionality or secondary features | Confirmed â€” unimplemented actions are disabled and labelled with their delivery phase |
+| Routing for Playground, Notes, Checklist, Profile, Settings | Done — route group `(workstation)` |
+| Empty Playground canvas | Done — dot lattice, active view, 0 nodes / 0 edges chrome |
+| Collapsible right inspector (inline at `xl`, overlay below) | Done — persisted |
+| Responsive layouts | Done — sidebar `lg`, inspector `xl`, nav/inspector sheets below |
+| Interaction verified in a real browser (collapse, inspector, view, client routing, persistence) | Done — CDP run recorded above |
+| No AI APIs, backend, graph functionality or secondary features | Confirmed — unimplemented actions are disabled and labelled with their delivery phase |
 | Build, lint, type check | All green (exit 0) |
 
 ### Decisions / ADR references
 
-- **ADR 0001 â€” strictly monochromatic visual system.** The dossier and master
-  plan Â§3.3 propose violet/blue/teal accents; the Phase 01 brief requires a
+- **ADR 0001 — strictly monochromatic visual system.** The dossier and master
+  plan §3.3 propose violet/blue/teal accents; the Phase 01 brief requires a
   strictly monochromatic interface. The conflict is recorded in the ADR, which
   supersedes those colour values for the frontend. Entity kinds will be
   distinguished by labels/icons, never hue alone.
@@ -2250,8 +2294,8 @@ Nothing in this milestone constrains the later schema.
   external store with `useSyncExternalStore` and `localStorage` persistence. No
   Zustand, no domain data in client state. Overlay and active-navigation state
   remain component state.
-- **Disabled placeholders carry their phase** in tooltips (Filter/Layout â†’
-  Phase 03, Create â†’ Phase 04, Open workspace â†’ Phase 03) instead of pretending
+- **Disabled placeholders carry their phase** in tooltips (Filter/Layout →
+  Phase 03, Create → Phase 04, Open workspace → Phase 03) instead of pretending
   to work.
 - **No new service dependencies**: runtime additions are Radix primitives
   (slot, tooltip, dialog, separator), cva/clsx/tailwind-merge, lucide-react,
@@ -2282,9 +2326,9 @@ Nothing in this milestone constrains the later schema.
 Dossier Phase 02 (shell) is folded into this milestone. The next coherent slice
 is a product-owner choice between:
 
-1. **M01 â€” identity and relational core** (Supabase auth, workspace membership,
+1. **M01 — identity and relational core** (Supabase auth, workspace membership,
    RLS, graph schema), which the master plan recommends before graph UI; or
-2. **Phase 03 â€” Playground foundation** (React Flow canvas, node and edge
+2. **Phase 03 — Playground foundation** (React Flow canvas, node and edge
    primitives, pan/zoom, selection) using synthetic fixtures while AI stays off.
 
 Recommendation: M01 first if real data is the priority; otherwise run a Phase 03
@@ -2293,7 +2337,7 @@ new surface on the tokens defined here. Do not begin either without an owner
 decision.
 
 
-### DEV-ENV-001 ï¿½ Restore missing Next.js command (2026-12-13)
+### DEV-ENV-001 � Restore missing Next.js command (2026-12-13)
 
 - Symptom: next dependency existed but node_modules/.bin/next.cmd was missing.
 - Action: npm.cmd install restored local dependency executables; no tracked package files changed.

@@ -1,8 +1,9 @@
 # BE-02 — Frontend (FE-11) Integration Handoff
 
 **From:** System 2 (backend). **To:** System 1 (frontend, FE-11 authentication
-interfaces). **Status:** backend foundation complete and verified locally; no
-frontend source was changed and the running demo still uses IndexedDB.
+interfaces). **Status:** backend foundation complete, verified locally and merged
+into `main` (2026-12-17); no frontend source was changed and the running demo
+still uses IndexedDB.
 
 Read alongside `docs/BE-02-AUTHENTICATION.md` (architecture and RLS) and
 `docs/SYMPOSIUM_INTEGRATION_CONTRACT.md` C05.

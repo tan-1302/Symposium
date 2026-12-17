@@ -1,8 +1,10 @@
 # BE-02 — Authentication, Workspace Isolation and Security
 
-**Milestone:** BE-02. **Branch:** `backend-dev` (not pushed or merged).
-**Status:** implemented and verified locally against the Supabase local stack;
-frontend integration (FE-11) remains deferred.
+**Milestone:** BE-02 + BE-02-R1. **Branch:** `backend-dev`, reviewed and merged
+into `main` (2026-12-17) alongside FE-03C and FE-03D.
+**Status:** implemented, verified locally against the Supabase local stack and
+re-verified on the merged `main` tree; frontend integration (FE-11) remains
+deferred.
 
 This document describes the server-side authentication foundation added on top
 of BE-01/BE-01-R1 and FE-03B. The demo frontend still runs on IndexedDB and is
