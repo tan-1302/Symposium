@@ -92,7 +92,7 @@ async function main() {
   const banner =
     "// AUTO-GENERATED — do not edit.\n" +
     "// Source: npx supabase@3.6.0 gen types typescript --local\n" +
-    "// Schemas: public + api (private is deliberately not exposed to any client).\n\n";
+    "// Schemas: public + auth_api (api and private are deliberately not exposed to any client).\n\n";
   const rendered =
     banner +
     output

@@ -119,7 +119,7 @@ export async function fetchSessionContext(
   user: User,
 ): Promise<SessionContext | null> {
   const { data, error } = await supabase
-    .schema("api")
+    .schema("auth_api")
     .rpc("get_session_context");
 
   if (error) throw rpcError(error);
@@ -132,7 +132,7 @@ async function bootstrapAccount(
   username: string,
   workspaceName: string,
 ): Promise<string> {
-  const { data, error } = await supabase.schema("api").rpc("bootstrap_account", {
+  const { data, error } = await supabase.schema("auth_api").rpc("bootstrap_account", {
     p_username: username,
     p_workspace_name: workspaceName,
   });

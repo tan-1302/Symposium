@@ -1,14 +1,15 @@
 # Symposium development log
 
-Status: Frontend Phase 03B-R1 complete and **backend BE-01 + BE-01-R1 + BE-02
-complete** — the versioned IndexedDB demo includes manual knowledge management,
-imperative layout persistence, safe local search and archive/membership
-preservation. The local PostgreSQL/Auth foundation now has 7 forward-only
-migration groups, a deterministic seed, **226 pgTAP assertions**, 18 mapping
+Status: Frontend Phase 03B-R1 complete and **backend BE-01 + BE-01-R1 + BE-02 +
+BE-02-R1 complete** — the versioned IndexedDB demo includes manual knowledge
+management, imperative layout persistence, safe local search and archive/membership
+preservation. The local PostgreSQL/Auth foundation now has 8 forward-only
+migration groups, a deterministic seed, **287 pgTAP assertions**, 18 mapping
 compatibility checks, generated types and a server-side auth/mapping layer
-(17 application tables: 8 `public`, 9 `private`). FE-03B and FE-03B-R1 are
-merged into `main` (`ae6ea10`, `ff96686`); BE-00, BE-01, BE-01-R1 and BE-02 are
-recorded on `backend-dev` (BE-02 is local awaiting independent review; not
+(17 application tables: 8 `public`, 9 `private`; only the narrow `auth_api`
+schema is exposed to PostgREST). FE-03B and FE-03B-R1 are merged into `main`
+(`ae6ea10`, `ff96686`); BE-00, BE-01, BE-01-R1, BE-02 and BE-02-R1 are recorded
+on `backend-dev` (BE-02-R1 is local awaiting independent review; not
 pushed/merged). The running frontend still uses the IndexedDB demo adapter: no
 production backend, authentication, AI provider or hosted database is wired up.
 
@@ -16,15 +17,90 @@ production backend, authentication, AI provider or hosted database is wired up.
 
 FE-03A shared architecture, FE-03B manual knowledge management and FE-03B-R1
 content-integrity corrections — **done and verified**. BE-01 (database schema and
-migrations), the independent-review corrections **BE-01-R1** and **BE-02
-(authentication, workspace isolation and security)** — **done and verified on
-`backend-dev`**; BE-02 awaits independent review before any push/merge. The
-FE-03A PostgreSQL spike is executed rather than pending. The frontend-first
-sequence and contract baseline are recorded in ADR 0004; ADR 0006 records the
-BE-02 auth/server-RPC decisions.
+migrations), the independent-review corrections **BE-01-R1**, **BE-02
+(authentication, workspace isolation and security)** and the review corrections
+**BE-02-R1** — **done and verified on `backend-dev`**; BE-02-R1 awaits
+independent review before any push/merge. The FE-03A PostgreSQL spike is executed
+rather than pending. The frontend-first sequence and contract baseline are
+recorded in ADR 0004; ADR 0006 records the BE-02 auth/server-RPC decisions
+(amended for the BE-02-R1 `auth_api` surface).
 
 Next slices: FE-04 (Observation and Self-Observation workspaces and the content
 system), FE-11 auth interfaces and BE-03 (graph services; not started).
+
+---
+
+## 2026-12-16 — BE-02-R1: security corrections after independent BE-02 review
+
+- **Task:** BE-02-R1. **Branch:** `backend-dev`, new commit on top of the reviewed
+  BE-02 commit `004db2c` (history preserved, no amend/reset). **No push, merge or
+  deploy; no frontend source changed; BE-03/BE-04 not started.**
+- **Migration:** new forward-only
+  `supabase/migrations/20261216130000_be02_r1_security_corrections.sql`
+  (migrations 001–007 untouched; no table or column added/dropped).
+- **P2-1 `service_role` privileges restored:** migration 007's private-function
+  revoke also removed `service_role`'s inherited execute, breaking privileged
+  table writes that evaluate those helpers in CHECK constraints/triggers.
+  Migration 008 grants explicit execute for the full chain (`tags_within_limits`,
+  `text_array_within_limits`, `link_style_is_valid`, `viewport_is_valid`,
+  `latex_violation`, `doc_url_is_safe`, `tiptap_node_allowed`,
+  `tiptap_child_allowed`, `tiptap_node_violation`, `tiptap_attrs_violation`,
+  `tiptap_marks_violation`, `rich_doc_violation`, `assert_rich_doc`).
+  `anon`/`authenticated` remain denied.
+- **P2-2 default privileges fixed:** the schema-scoped
+  `ALTER DEFAULT PRIVILEGES IN SCHEMA ...` statements in 007 had no effect here
+  (`proacl = NULL`, PUBLIC executable). Migration 008 uses a role-level
+  `alter default privileges for role postgres revoke execute on functions from public;`;
+  new functions now start with `proacl = {postgres=X/postgres}`. Future
+  migrations must grant execution explicitly.
+- **P2-3 API surface narrowed:** `supabase/config.jsonc` exposes `public`,
+  `graphql_public` and the new `auth_api` schema only. `auth_api` holds exactly
+  two `security definer`, `search_path = ''` wrappers over the existing
+  implementations (`get_session_context()`, `bootstrap_account(text, text)`).
+  `api` (all BE-01/BE-02 business RPCs, including graph/research/layout writes)
+  and `private` are no longer reachable over PostgREST. Server provisioning calls
+  `supabase.schema("auth_api")`; generated types now describe
+  `public + auth_api`.
+- **BE-01 NULL-validation blockers fixed (P2):** `private.link_style_is_valid`
+  returns an explicit boolean for every input; `private.tiptap_attrs_violation`
+  requires an exact `{type,id}` entityRef (missing/null/invalid/extra keys →
+  `invalid_entity_ref`); `private.tiptap_marks_violation` requires an explicit
+  allowlisted mark type, object-or-absent attrs, safe `href` and explicit
+  `_blank`/`_self` target; `api.create_research_entry` requires non-null
+  `entityRef.type`/`id` (`SY006`) and research type (`SY005`).
+- **Tests added:** `supabase/tests/09_be02_r1_security_test.sql` (61 assertions)
+  covering `auth_api` grants/derivation/anonymous refusal, the `service_role`
+  write chain across observations, connections, connection members, research,
+  layouts, layout positions, private revisions and sources, real ACL checks for
+  throwaway functions in `private`/`auth_api`/`api`, and all NULL-validation
+  cases (including research RPC refusals). `scripts/auth/verify-be02.mjs` was
+  updated to assert the narrow surface; `scripts/db/verify-mapping.mjs` now also
+  asserts `auth_api` is generated and broad `api` RPCs are absent;
+  `src/server/auth/provisioning.test.ts` asserts only `auth_api` is called;
+  `scripts/db/generate-types.mjs` banner updated.
+
+- **Commands / actual results:** `npx --yes supabase@3.6.0 db reset` → 8/8
+  migrations + seed; `npm run db:types:check` → Up to date; `npx --yes
+  supabase@3.6.0 test db` → **9 files / 287 assertions, PASS**;
+  `node scripts/db/verify-mapping.mjs` → **18/18**;
+  `node scripts/db/concurrency-probe.mjs` → **5/5**; `npm run verify:be02` →
+  **51 checks**; `npm run verify:fe03b` → **22/22**; `npm run lint` exit 0;
+  `npm run typecheck` exit 0; `npm test` → **29 files / 182 tests**;
+  `npm run build` exit 0. Additional rolled-back SQL probes confirmed
+  `service_role` can write every affected table and that new functions are
+  non-executable by `anon`/`authenticated`/`service_role`.
+- **Decisions:** keep the existing `api` implementations as the single source of
+  logic and expose only thin `auth_api` wrappers (no duplicated business logic,
+  no new write RPCs over HTTP); make the default-privilege change at the
+  owner-role level because the schema-scoped form is a no-op on this stack.
+- **Outstanding risks / limitations:** any new migration must grant execute
+  explicitly (future functions are deny-by-default). pgTAP suites assume a fresh
+  seed — running `verify:be02` first mutates the seeded profile version and makes
+  `01_identity_test.sql` #14 fail until `db reset`. Local stack still binds
+  `0.0.0.0` with shared dev keys. FE-11 auth UI/route guards, BE-03 graph
+  services and BE-04 research services remain future work; broad write RPCs stay
+  unexposed over HTTP.
+- **Next task:** independent review of BE-02-R1, then BE-03 after approval.
 
 ---
 

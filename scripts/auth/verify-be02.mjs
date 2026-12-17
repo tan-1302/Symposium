@@ -678,119 +678,59 @@ async function verifyIsolationAndStage2() {
   assert.equal(r.text.includes(SEED_A.workspaceId), false);
   pass("private schema is not exposed through the Data API");
 
-  r = await restRequest("rpc/get_graph_snapshot", null, {
+  r = await restRequest("rpc/get_session_context", tokenA, {
     method: "POST",
-    schema: "api",
-    body: { p_workspace_id: SEED_A.workspaceId, p_view_key: "canvas" },
-  });
-  assert.ok(r.status >= 400);
-  pass("anonymous direct RPC call is refused");
-
-  r = await restRequest("rpc/get_graph_snapshot", tokenA, {
-    method: "POST",
-    schema: "api",
-    body: { p_workspace_id: SEED_A.workspaceId, p_view_key: "canvas" },
+    schema: "auth_api",
+    body: {},
   });
   assert.equal(r.status, 200);
-  assert.equal(r.text.includes("STAGE2_CANARY_DO_NOT_LEAK"), false);
-  assert.equal(r.text.includes(SEED_B.workspaceId), false);
-  pass("authenticated own-workspace graph snapshot is safe and scoped");
+  assert.equal(r.json.workspaceId, SEED_A.workspaceId);
+  pass("auth_api get_session_context works for a verified user JWT");
 
-  r = await restRequest("rpc/get_graph_snapshot", tokenA, {
+  r = await restRequest("rpc/bootstrap_account", tokenA, {
     method: "POST",
-    schema: "api",
-    body: { p_workspace_id: SEED_B.workspaceId, p_view_key: "canvas" },
-  });
-  assert.ok(r.status >= 400);
-  assert.equal(r.text.includes(SEED_B.workspaceId), false);
-  pass("cross-workspace graph snapshot RPC call is refused");
-
-  r = await restRequest("rpc/create_observation", tokenA, {
-    method: "POST",
-    schema: "api",
-    body: {
-      p_workspace_id: SEED_B.workspaceId,
-      p_input: { kind: "observation", title: "UNAUTHORIZED_RPC_WRITE" },
-      p_request_hash: "a".repeat(64),
-      p_idempotency_key: "be02-cross-write-0001",
-    },
-  });
-  assert.ok(r.status >= 400);
-  r = await restRequest("observations?select=title", tokenB);
-  assert.equal(
-    r.json.some((row) => row.title === "UNAUTHORIZED_RPC_WRITE"),
-    false,
-  );
-  pass("cross-workspace write RPC is refused and creates no row");
-
-  r = await restRequest("rpc/create_connection", tokenA, {
-    method: "POST",
-    schema: "api",
-    body: {
-      p_workspace_id: SEED_A.workspaceId,
-      p_input: {
-        kind: "self-string",
-        memberIds: [SEED_A.observationId, SEED_B.observationId],
-        rationale: "cross tenant member",
-      },
-      p_request_hash: "b".repeat(64),
-      p_idempotency_key: "be02-cross-conn-01",
-    },
-  });
-  assert.ok(r.status >= 400);
-  pass("relationship RPC rejects another workspace's observation");
-
-  r = await restRequest("rpc/get_learning", tokenA, {
-    method: "POST",
-    schema: "api",
-    body: {
-      p_workspace_id: SEED_A.workspaceId,
-      p_entity_type: "observation",
-      p_entity_id: SEED_A.observationId,
-    },
+    schema: "auth_api",
+    body: { p_username: "avery", p_workspace_name: "Ignored retry workspace" },
   });
   assert.equal(r.status, 200);
-  assert.equal(r.json.stage2.state, "locked");
-  assert.equal("content" in r.json.stage2, false);
-  assert.equal(r.text.includes("STAGE2_CANARY_DO_NOT_LEAK"), false);
-  assert.equal(r.text.includes("POST_REVEAL_SOURCE_CANARY"), false);
-  pass("locked Stage 2 projection contains no content or canary");
+  assert.equal(r.json, SEED_A.workspaceId);
+  pass("auth_api bootstrap_account works for a verified user JWT");
 
-  r = await restRequest("rpc/get_learning", tokenB, {
+  r = await restRequest("rpc/get_session_context", null, {
     method: "POST",
-    schema: "api",
-    body: {
-      p_workspace_id: SEED_A.workspaceId,
-      p_entity_type: "observation",
-      p_entity_id: SEED_A.observationId,
-    },
+    schema: "auth_api",
+    body: {},
   });
   assert.ok(r.status >= 400);
-  assert.equal(r.text.includes("STAGE2_CANARY_DO_NOT_LEAK"), false);
-  pass("user B cannot read user A learning through the direct RPC");
-
-  r = await restRequest("rpc/reveal_learning", tokenB, {
+  r = await restRequest("rpc/bootstrap_account", null, {
     method: "POST",
-    schema: "api",
-    body: {
-      p_workspace_id: SEED_A.workspaceId,
-      p_entity_type: "observation",
-      p_entity_id: SEED_A.observationId,
-      p_revision_id: "50000000-0000-4000-8000-000000000001",
-    },
+    schema: "auth_api",
+    body: { p_username: "anon", p_workspace_name: "Anon workspace" },
   });
   assert.ok(r.status >= 400);
-  r = await restRequest("rpc/get_learning", tokenA, {
-    method: "POST",
-    schema: "api",
-    body: {
-      p_workspace_id: SEED_A.workspaceId,
-      p_entity_type: "observation",
-      p_entity_id: SEED_A.observationId,
-    },
-  });
-  assert.equal(r.json.stage2.state, "locked");
-  pass("cross-workspace reveal is refused and does not alter reveal state");
+  pass("anonymous auth_api RPC calls are refused");
+
+  for (const rpc of [
+    "get_graph_snapshot",
+    "create_observation",
+    "create_connection",
+    "patch_layout",
+    "get_learning",
+    "reveal_learning",
+    "create_research_entry",
+    "update_research_entry",
+    "delete_research_entry",
+    "get_layout",
+  ]) {
+    r = await restRequest(`rpc/${rpc}`, tokenA, {
+      method: "POST",
+      schema: "api",
+      body: {},
+    });
+    assert.ok(r.status >= 400, `api.${rpc} must not be reachable via PostgREST`);
+    assertNoTokenLeak(r.text);
+  }
+  pass("all api write/read RPCs are unreachable through the exposed PostgREST schemas");
 
   res = await apiRequest("/api/v1/profile", { jar: jarSeedA });
   assert.equal(res.status, 200);

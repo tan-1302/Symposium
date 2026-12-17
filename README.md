@@ -107,8 +107,8 @@ adapter, and API mode fails closed rather than falling back.
 
 ```powershell
 npm run db:start        # local Supabase stack (PostgreSQL 17.12) — needs Docker
-npm run db:reset        # apply the 7 migrations + the deterministic seed
-npm run db:test         # pgTAP: 8 suites / 226 assertions
+npm run db:reset        # apply the 8 migrations + the deterministic seed
+npm run db:test         # pgTAP: 9 suites / 287 assertions
 npm run db:types        # regenerate src/server/database/types.generated.ts
 npm run db:types:check  # clean-schema type drift check (no test artifacts)
 npm run db:verify       # C03 mapping, DTO key-set, Stage 2 and FE-03B compatibility checks
@@ -120,7 +120,10 @@ npm run verify:be02     # authenticated auth/isolation/stage-2 acceptance (needs
   connections, connection_members, research_entries, layouts) and is read-only
   for `authenticated`, filtered by RLS (self profile columns are updateable).
 * `private` holds membership, revisions, sources, reveals and the idempotency
-  ledger. It is never in `api.schemas` and has no browser grants.
+  ledger. It is never in `api.schemas` and has no browser grants. The broad `api`
+schema (all business RPCs) is deliberately **not** exposed either: only the
+narrow `auth_api` schema with `get_session_context` and `bootstrap_account` is
+reachable through PostgREST.
 * `api` holds the narrow security-definer RPCs. BE-02 exposes the `api` schema
   to PostgREST so the server can call RPCs with the verified user JWT; anonymous
   execute is revoked and every function derives the actor from `auth.uid()` and

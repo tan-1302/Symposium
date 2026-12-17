@@ -255,15 +255,29 @@ async function verifyGeneratedTypes() {
     (needle) => source.includes(needle),
   );
   const describesObservations = /"observations":\s*\{/.test(source);
+  const describesAuthApi = /"auth_api":\s*\{/.test(source);
+  const exposesBroadApi = [
+    "create_observation",
+    "create_connection",
+    "patch_layout",
+    "delete_research_entry",
+  ].some((name) => source.includes(`"${name}":`));
 
   record(
     "generated database types describe the migration schema only",
-    artifacts.length === 0 && describesObservations,
+    artifacts.length === 0 &&
+      describesObservations &&
+      describesAuthApi &&
+      !exposesBroadApi,
     artifacts.length > 0
       ? `test-extension artifacts: ${artifacts.join(", ")}`
-      : describesObservations
-        ? "no test-extension artifacts"
-        : "observations table missing",
+      : !describesObservations
+        ? "observations table missing"
+        : !describesAuthApi
+          ? "auth_api schema missing"
+          : exposesBroadApi
+            ? "broad api RPCs unexpectedly present in generated types"
+            : "no test-extension artifacts; auth_api present; broad api RPCs absent",
   );
 }
 

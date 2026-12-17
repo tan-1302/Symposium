@@ -194,9 +194,12 @@ callback paths. Do not add real keys to tracked files.
 - **Password update reauth:** local Supabase has `secure_password_change`
   enabled; recovery sessions work for reset. FE-11 can add a current-password
   prompt if product requires it.
-- **Pre-existing BE-01-R1 review follow-ups:** NULL-sensitive validation in
-  `link_style_is_valid`/entityRef checks remains a follow-up migration before
-  HTTP write exposure.
+- **BE-01-R1 follow-ups fixed in BE-02-R1:** migration 008 makes
+  `link_style_is_valid`, the TipTap entityRef/marks checks and
+  `create_research_entry` entity/type validation NULL-safe, and the exposed
+  PostgREST surface is narrowed to the `auth_api` schema (two session-bootstrap
+  wrappers). The broad `api` write/read RPCs are **not** reachable over HTTP, so
+  FE-11 needs no changes: the HTTP routes documented above are unchanged.
 - No account export/deletion, admin/roles, MFA/OAuth or hosted Supabase in BE-02.
 - Auth/profile routes are backend APIs only; no frontend provider was replaced
   and no Playground/IndexedDB data was changed.

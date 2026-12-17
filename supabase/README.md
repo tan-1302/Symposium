@@ -11,7 +11,7 @@ Run from the repository root, with Docker Desktop running:
 ```powershell
 npm run db:start        # npx supabase@3.6.0 start   (PostgreSQL 17.12)
 npm run db:reset        # migrations + deterministic seed from an empty DB
-npm run db:test         # pgTAP suites in supabase/tests (8 files, 226 assertions)
+npm run db:test         # pgTAP suites in supabase/tests (9 files, 287 assertions)
 npm run db:types        # regenerate src/server/database/types.generated.ts
 npm run db:types:check  # fail if committed generated types drift from a clean schema
 npm run db:verify       # C03 mapping / DTO key / Stage 2 / FE-03B compatibility checks
@@ -26,8 +26,8 @@ dependency, so the frontend install stays unchanged.
 
 | Path | Contents |
 | --- | --- |
-| `config.jsonc` | local stack configuration (`project_id = symposium`, `auto_expose_new_tables = false`, `api` schema exposed for RPCs, email confirmations enabled) |
-| `migrations/` | timestamped, forward-only SQL migrations (7 groups: identity, graph, research, idempotency, layout, BE-01-R1 review corrections, BE-02 authentication/authorization) |
+| `config.jsonc` | local stack configuration (`project_id = symposium`, `auto_expose_new_tables = false`, `auth_api` schema exposed for auth RPCs, email confirmations enabled) |
+| `migrations/` | timestamped, forward-only SQL migrations (8 groups: identity, graph, research, idempotency, layout, BE-01-R1 review corrections, BE-02 authentication/authorization, BE-02-R1 security corrections) |
 | `seed.sql` | synthetic two-user fixtures: auth users with GoTrue token columns, all four entity kinds, a three-member Connection, locked and revealed revisions, LaTeX documents, layouts |
 | `tests/` | pgTAP suites run by `supabase test db` |
 
@@ -44,7 +44,11 @@ beyond this host and never reuse them as production credentials.
 
 * `private` is not in `api.schemas`: revisions, sources, reveals, membership and
   the idempotency ledger are not reachable through the Data API at all.
-* `api` is exposed in `api.schemas` for the narrow security-definer RPCs.
+* `api` is **not** exposed in `api.schemas` (BE-02-R1): exposing the whole schema
+  would have published all BE-01/BE-02 business RPCs, including graph, research
+  and layout writes. Only `auth_api` — two thin wrappers over
+  `api.get_session_context` / `api.bootstrap_account` — is reachable over
+  PostgREST. See `docs/BE-02-AUTHENTICATION.md` §12.
   Anonymous execute is revoked; every function derives the actor from
   `auth.uid()` and verifies workspace membership; `private` helper/trigger
   functions have no PUBLIC execute.

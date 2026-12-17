@@ -4,15 +4,17 @@
 
 Companions: `SYMPOSIUM_INTEGRATION_CONTRACT.md` (C01–C07) and `SYMPOSIUM_FRONTEND_GUIDE.md` (F01–F09). C03 is the only browser-to-DB naming map; C04 owns content schema; C05 owns API/port semantics. This document specifies logical physical schema, constraints, transactions, RLS, storage, worker, migrations and integration plan. It is not a tested SQL migration set. Implement and test SQL incrementally; do not paste this specification into the Supabase SQL editor. No hosted connection or infrastructure provisioning performed by the author.
 
-> **Implementation status — BE-01 (2026-12-15), corrected by BE-01-R1 (2026-12-16).**
-> Migration groups 001–003 plus the idempotency and graph-layout foundations, and
-> the forward-only review-correction group 006 and BE-02 authentication/
-> authorization group 007, are **implemented and executed** against local
-> PostgreSQL 17.12 (Supabase CLI 3.6.0), with 226 pgTAP assertions,
-> 18 mapping/projection/compatibility checks and 5 two-session concurrency
-> scenarios passing (17 application tables: 8 `public`, 9 `private`). The
-> backend is synchronized with FE-03B/FE-03B-R1 and includes Supabase Auth SSR,
-> recoverable private workspace provisioning and hardened RLS/grants. What
+> **Implementation status — BE-01 (2026-12-15), corrected by BE-01-R1 and
+> BE-02-R1 (2026-12-16).** Migration groups 001–003 plus the idempotency and
+> graph-layout foundations, the forward-only review-correction groups 006 and
+> 008, and BE-02 authentication/authorization group 007, are **implemented and
+> executed** against local PostgreSQL 17.12 (Supabase CLI 3.6.0), with 287 pgTAP
+> assertions, 18 mapping/projection/compatibility checks and 5 two-session
+> concurrency scenarios passing (17 application tables: 8 `public`, 9 `private`).
+> The backend is synchronized with FE-03B/FE-03B-R1 and includes Supabase Auth
+> SSR, recoverable private workspace provisioning and hardened RLS/grants. Only
+> the narrow `auth_api` schema (two session-bootstrap wrappers) is exposed to
+> PostgREST; the broad `api` schema and `private` are not reachable. What
 > exists, what differs from this blueprint and what is deferred is recorded in
 > [`BE-01-DATABASE_SCHEMA.md`](BE-01-DATABASE_SCHEMA.md); the executed spike is
 > [`BE-01-POSTGRES-COMPATIBILITY.md`](BE-01-POSTGRES-COMPATIBILITY.md). D08/D09/D11

@@ -38,12 +38,19 @@ database or exposing the service-role credentials to the browser.
    accept site-relative `next` paths (no external/protocol-relative/backslash/
    control-character redirects). Production api deployments require
    `APP_ORIGIN`.
-4. **Expose the narrow `api` schema, forward the user JWT.** `supabase/config.jsonc`
-   adds `api` to `api.schemas`. The server calls RPCs through the user-scoped
-   Supabase client with the publishable key; the database derives the actor from
-   `auth.uid()` and verifies membership. `private` remains outside `api.schemas`.
-   Anonymous execute is revoked on `api`/`private`; all private functions have
-   PUBLIC execute revoked; `api`/`private` defaults are locked down. Normal auth
+4. **Expose only a narrow `auth_api` schema, forward the user JWT.**
+   `supabase/config.jsonc` exposes `public`, `graphql_public` and `auth_api` only
+   (BE-02-R1). `auth_api` holds exactly two thin security-definer wrappers —
+   `get_session_context()` and `bootstrap_account(text, text)` — that forward to
+   the corresponding `api.*` RPCs, so the actor is still derived from `auth.uid()`
+   inside the underlying function. The broad `api` schema (all BE-01/BE-02
+   business RPCs, including graph/research/layout writes) and `private` stay
+   outside `api.schemas`. The server calls `auth_api` through the user-scoped
+   Supabase client with the publishable key. Anonymous execute is revoked on
+   `api`/`private`/`auth_api`; every `private` function has PUBLIC execute
+   revoked. Future-function default privileges are removed globally (role-level
+   `ALTER DEFAULT PRIVILEGES ... REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`) because
+   the schema-scoped form used in migration 007 did not take effect. Normal auth
    and provisioning never use the service role/secret key.
 5. **Recoverable idempotent provisioning through the database transaction.**
    Signup stores `username`/`workspace_name` in Supabase user metadata.

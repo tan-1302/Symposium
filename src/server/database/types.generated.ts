@@ -1,13 +1,13 @@
 // AUTO-GENERATED — do not edit.
 // Source: npx supabase@3.6.0 gen types typescript --local
-// Schemas: public + api (private is deliberately not exposed to any client).
+// Schemas: public + auth_api (api and private are deliberately not exposed to any client).
 
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
 
-  "api": {
+  "auth_api": {
           Tables: {
             [_ in never]: never
           }
@@ -18,38 +18,8 @@ export type Database = {
             "bootstrap_account":
 { Args: { "p_username": string,"p_workspace_name": string }; Returns: string
                            },
-"create_connection":
-{ Args: { "p_idempotency_key": string,"p_input": Json,"p_request_hash": string,"p_workspace_id": string }; Returns: Json
-                           },
-"create_observation":
-{ Args: { "p_idempotency_key": string,"p_input": Json,"p_request_hash": string,"p_workspace_id": string }; Returns: Json
-                           },
-"create_research_entry":
-{ Args: { "p_idempotency_key": string,"p_input": Json,"p_request_hash": string,"p_workspace_id": string }; Returns: Json
-                           },
-"delete_research_entry":
-{ Args: { "p_entry_id": string,"p_expected_version": number,"p_idempotency_key"?: string,"p_request_hash"?: string }; Returns: Json
-                           },
-"get_graph_snapshot":
-{ Args: { "p_view_key"?: string,"p_workspace_id": string }; Returns: Json
-                           },
-"get_layout":
-{ Args: { "p_view_key": string,"p_workspace_id": string }; Returns: Json
-                           },
-"get_learning":
-{ Args: { "p_entity_id": string,"p_entity_type": string,"p_workspace_id": string }; Returns: Json
-                           },
 "get_session_context":
 { Args: Record<PropertyKey, never>; Returns: Json
-                           },
-"patch_layout":
-{ Args: { "p_expected_version": number,"p_positions": Json,"p_view_key": string,"p_viewport"?: Json,"p_workspace_id": string }; Returns: Json
-                           },
-"reveal_learning":
-{ Args: { "p_entity_id": string,"p_entity_type": string,"p_revision_id": string,"p_workspace_id": string }; Returns: Json
-                           },
-"update_research_entry":
-{ Args: { "p_entry_id": string,"p_expected_version": number,"p_input": Json }; Returns: Json
                            }
           }
           Enums: {
@@ -373,7 +343,7 @@ export type CompositeTypes<
   : never
 
 export const Constants = {
-  "api": {
+  "auth_api": {
           Enums: {
 
           }

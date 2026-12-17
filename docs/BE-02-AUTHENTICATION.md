@@ -262,8 +262,13 @@ Migration `20261216120000_be02_authentication_and_authorization.sql` is additive
   authenticated execute revoked (fixing default-PUBLIC execution on helpers and
   trigger functions); only `private.is_workspace_member(uuid)` is re-granted to
   `authenticated` for RLS, and provisioning/purge helpers are limited to
-  `service_role`. Default privileges for future functions in `private`/`api`
-  revoke PUBLIC execute.
+  `service_role`. BE-02-R1 additionally restores explicit `service_role` execute
+  on the constraint/trigger validation helper chain (see §12) and replaces the
+  ineffective schema-scoped default-privilege statements with a role-level
+  default revoke.
+
+> **BE-02-R1 corrections:** the original migration 007 claim that
+> `api` schema default privileges were "locked down" was inaccurate; see §12.
 
 RLS/grant audit of existing tables:
 
@@ -277,11 +282,13 @@ RLS/grant audit of existing tables:
 | `graph_layouts`, `graph_layout_positions` | RLS personal + workspace membership SELECT; SELECT-only grants; layout RPCs enforce expected version |
 | `private` revision/reveal/source/idempotency tables | RLS enabled (no policies), no anon/authenticated table privileges; service-role/security-definer only |
 
-`private` remains outside `api.schemas`. BE-02 adds only `api` to the exposed
-PostgREST schemas so server clients can forward the verified user JWT; anonymous
-execute is revoked, and every `api` function is security definer with explicit
-membership/actor checks. Normal auth/provisioning uses the publishable key +
-user JWT, never the service/secret key.
+`private` remains outside `api.schemas`. BE-02 originally exposed the whole `api`
+schema so server clients could forward the verified user JWT; BE-02-R1 narrowed
+this to the dedicated `auth_api` schema (§12) so only the two session-bootstrap
+wrappers are reachable over PostgREST. Anonymous execute is revoked, and every
+exposed function is security definer with explicit membership/actor checks.
+Normal auth/provisioning uses the publishable key + user JWT, never the
+service/secret key.
 
 ---
 
@@ -320,15 +327,76 @@ user JWT, never the service/secret key.
 
 ---
 
-## 12. Local verification
+## 12. BE-02-R1 security corrections
+
+Migration `20261216130000_be02_r1_security_corrections.sql` is forward-only
+(001–007 untouched) and corrects the findings raised by the independent BE-02
+review.
+
+**Narrow exposed surface (`auth_api`).** `supabase/config.jsonc` no longer lists
+`api` in `api.schemas`; it exposes `public`, `graphql_public` and the new
+`auth_api` schema. `auth_api` contains exactly two `security definer` wrappers
+with `search_path = ''` that forward to the existing implementations:
+
+| Function | Purpose | Execute granted to |
+| --- | --- | --- |
+| `auth_api.get_session_context()` | thin wrapper over `api.get_session_context()` | `authenticated`, `service_role` |
+| `auth_api.bootstrap_account(text, text)` | thin wrapper over `api.bootstrap_account()` | `authenticated`, `service_role` |
+
+Schema `usage` and function `execute` are revoked from `public`/`anon`. The
+broad `api` schema (all BE-01/BE-02 business RPCs, including graph/research/
+layout writes) and `private` stay unexposed, so `create_observation`,
+`create_connection`, `create_research_entry`, `update_*`/`delete_*`,
+`patch_layout`, `get_graph_snapshot`, `get_learning` and `reveal_learning` are
+**not** reachable over PostgREST. Server provisioning calls
+`supabase.schema("auth_api")`; generated types now describe `public + auth_api`.
+
+**`service_role` helper privileges restored.** Migration 007 revoked PUBLIC
+execute on every `private` helper, which also removed `service_role`'s inherited
+execution and broke privileged table operations that evaluate those helpers in
+CHECK constraints and triggers. Migration 008 grants explicit `service_role`
+execute for the complete chain: `tags_within_limits`,
+`text_array_within_limits`, `link_style_is_valid`, `viewport_is_valid`,
+`latex_violation`, `doc_url_is_safe`, `tiptap_node_allowed`,
+`tiptap_child_allowed`, `tiptap_node_violation`, `tiptap_attrs_violation`,
+`tiptap_marks_violation`, `rich_doc_violation`, `assert_rich_doc`.
+`anon`/`authenticated` remain denied on all of them, and `private` stays
+unexposed.
+
+**Effective default privileges.** The schema-scoped
+`ALTER DEFAULT PRIVILEGES IN SCHEMA private/api ... REVOKE EXECUTE` statements in
+migration 007 had no effect in this stack: new functions were still created with
+`proacl = NULL` and were executable by `anon`, `authenticated` and
+`service_role`. Migration 008 uses
+`alter default privileges for role postgres revoke execute on functions from public;`.
+A rollback-safe pgTAP probe creates throwaway functions in `private`, `auth_api`
+and `api` and asserts `anon`/`authenticated`/`service_role` cannot execute them
+while the owner still can, then drops them. **Future migrations must therefore
+grant execution explicitly.**
+
+**NULL-safe validation (previously open BE-01 findings).**
+
+| Function | Change |
+| --- | --- |
+| `private.link_style_is_valid(jsonb)` | returns an explicit boolean: `null` style stays valid for structured Connections, but a JSON `null`/missing/wrong-type `tone`, `weight` or `dash` returns `false` (previously SQL `NULL`, which passes `CHECK`/`IF NOT`) |
+| `private.tiptap_attrs_violation(jsonb)` | `entityRef` must be exactly `{type, id}` with string `type` in `observation|connection` and UUID `id`; missing/null/invalid values or extra keys return `invalid_entity_ref` |
+| `private.tiptap_marks_violation(jsonb)` | requires an explicit allowlisted mark `type` (previously `NULL NOT IN (...)` bypassed), object-or-absent `attrs`, safe link `href`, and explicit `_blank`/`_self` targets |
+| `api.create_research_entry(...)` | requires explicit non-null `entityRef.type`/`entityRef.id` (`SY006`) and a research `type` (`SY005`) instead of letting `NULL NOT IN (...)` fall through |
+
+These are covered by `supabase/tests/09_be02_r1_security_test.sql` (61
+assertions) plus the existing suites.
+
+---
+
+## 13. Local verification
 
 ```powershell
 # 1. Local database + Auth stack (Docker Desktop)
 npx --yes supabase@3.6.0 start
-npx --yes supabase@3.6.0 db reset        # 7 migrations + deterministic seed
+npx --yes supabase@3.6.0 db reset        # 8 migrations + deterministic seed
 
 # 2. Database gates
-npm run db:test                          # pgTAP 8 files / 226 assertions
+npm run db:test                          # pgTAP 9 files / 287 assertions
 npm run db:verify                        # 18/18 mapping + FE-03B compatibility
 npm run db:concurrency                   # 5/5 two-session scenarios
 npm run db:types && npm run db:types:check
@@ -345,7 +413,7 @@ $env:APP_ORIGIN = "http://127.0.0.1:3000"
 npm run start -- -p 3000                 # separate terminal
 
 # 4. Authenticated acceptance (separate terminal with the same key/URL env)
-npm run verify:be02                      # 55 checks
+npm run verify:be02                      # 51 checks (narrow auth_api surface)
 ```
 
 `verify:be02` creates timestamped synthetic users, reads confirmation/reset
@@ -354,7 +422,7 @@ runs direct PostgREST isolation checks with real user JWTs, and verifies locked
 Stage 2 canaries. `npm run db:reset` removes all synthetic accounts. No real
 secret or key is committed; only placeholder env names are in `.env.example`.
 
-Unit/contract tests: `npm test` (29 files / 181 tests) cover configuration
+Unit/contract tests: `npm test` (29 files / 182 tests) cover configuration
 fail-closed behavior, redirect safety, auth error mapping, provisioning recovery,
 authorization helpers, CSRF/response envelopes, identity schemas and AuthService
 flows alongside all existing FE-03A/FE-03B/BE-01 suites. `npm run lint`,
@@ -364,7 +432,7 @@ the production build (Playground/IndexedDB experience preserved).
 
 ---
 
-## 13. Known limitations and deferred work
+## 14. Known limitations and deferred work
 
 - **FE-11 UI/proxy not implemented:** no actual login/register/reset pages or
   page-level session proxy were added; the demo frontend remains untouched.
@@ -382,10 +450,18 @@ the production build (Playground/IndexedDB experience preserved).
 - **Rate limits:** Supabase Auth rate limits are the primary throttle; the local
   email limit is raised for deterministic tests. No additional custom rate
   limiter or CAPTCHA was added.
-- **Pre-existing BE-01-R1 review follow-ups remain open:** NULL-sensitive
-  validation in `private.link_style_is_valid` and `tiptap_attrs_violation`
-  entityRef checks should be fixed in a follow-up migration before write RPCs
-  are exposed to real users.
+- **BE-01-R1 NULL-validation follow-ups were fixed in BE-02-R1** (migration 008,
+  §12): `link_style_is_valid`, `tiptap_attrs_violation` entityRef checks, marks
+  validation and `create_research_entry` entity/type validation. Broad write RPCs
+  remain unexposed over HTTP, so this fix is defense-in-depth until BE-03/BE-04
+  add write endpoints.
+- **Exposed `auth_api` surface is deliberately minimal:** adding another
+  PostgREST-reachable RPC in future requires either extending `auth_api` with an
+  explicit wrapper + grant or a separately reviewed schema-exposure decision; the
+  broad `api` schema must stay out of `api.schemas`.
+- **Future functions are deny-by-default:** the role-level default-privilege
+  revoke means every new migration must `grant execute` explicitly, otherwise
+  even the intended role cannot call the function.
 - **Local keys/services bind `0.0.0.0`** with shared development keys; never
   expose the local stack or reuse its keys in production. No hosted project or
   production email/provider credentials exist.

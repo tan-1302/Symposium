@@ -43,8 +43,10 @@ supabase/
     20261215120300_be01_004_idempotency_and_mutations.sql
     20261215120400_be01_005_graph_layout.sql
     20261215120500_be01_006_review_corrections.sql
+    20261216120000_be02_authentication_and_authorization.sql
+    20261216130000_be02_r1_security_corrections.sql
   seed.sql                         deterministic synthetic fixtures
-  tests/                           8 pgTAP suites (226 assertions)
+  tests/                           9 pgTAP suites (287 assertions)
 scripts/db/
   psql.mjs                         docker-exec psql runner (no new dependency)
   generate-types.mjs               regenerates types.generated.ts (UTF-8, LF) + --check drift mode
@@ -54,7 +56,7 @@ src/server/
   config.ts                        server-only, fail-closed configuration
   database/errors.ts               SQLSTATE → SymposiumError translation
   database/mappers.ts              explicit row → DTO mapping, Zod-validated
-  database/types.generated.ts      generated public + api schema types
+  database/types.generated.ts      generated public + auth_api schema types
 ```
 
 Reproduce from scratch:
@@ -62,7 +64,7 @@ Reproduce from scratch:
 ```powershell
 npm run db:start          # npx supabase@3.6.0 start
 npm run db:reset          # migrations + seed against the disposable local DB
-npm run db:test           # pgTAP: 8 files / 226 assertions
+npm run db:test           # pgTAP: 9 files / 287 assertions
 npm run db:types          # regenerate src/server/database/types.generated.ts
 npm run db:types:check    # fail if the committed types drift from a clean schema
 npm run db:verify         # 18 mapping / compatibility checks
@@ -438,15 +440,19 @@ concurrency 4/4, lint, typecheck and production build are green.
 | Notes, tasks, collections, attachments, activity | BE-05 |
 | Profile/settings/admin/credential/quota schema | BE-06 |
 | HTTP route handlers, `@supabase/supabase-js` wiring, browser adapter switch | BE-02/BE-03 onward |
-| How the server calls `api.*` over PostgREST | Resolved in BE-02: the `api` schema is exposed in `api.schemas`; the server forwards the verified user JWT with the publishable key and never uses the service role for normal auth or provisioning |
+| How the server calls `auth_api.*` over PostgREST | Resolved in BE-02, narrowed in BE-02-R1: `supabase/config.jsonc` exposes `public`, `graphql_public` and the dedicated `auth_api` schema (two session-bootstrap wrappers); the broad `api` schema stays unexposed. The server forwards the verified user JWT with the publishable key and never uses the service role for normal auth or provisioning |
 | Purge/export order (clear pointers → purge revisions with the flag → delete entities) | BE-06/BE-07 |
 
-The RPCs are reachable by Supabase roles only through the exposed `api` schema:
-an `api` call must carry a verified user JWT (or service role) and every function
-re-derives the actor from `auth.uid()` and verifies workspace membership.
-`private` remains outside `api.schemas`; anonymous execute is revoked on every
-`api`/`private` function. Nothing in the running frontend calls the RPCs yet,
-keeping BE-01/BE-02 fail-closed until an HTTP adapter is composed.
+The business RPCs are **not** reachable through PostgREST: BE-02 originally
+exposed `api`, and BE-02-R1 removed it again after review showed that would
+publish every BE-01/BE-02 RPC (graph, research and layout writes included). Only
+`auth_api.get_session_context()` and `auth_api.bootstrap_account(text, text)` are
+exposed, and they simply forward to the same `api.*` implementations, so every
+function still re-derives the actor from `auth.uid()` and verifies workspace
+membership. `private` remains outside `api.schemas`; anonymous execute is revoked
+on every `api`/`private`/`auth_api` function. Nothing in the running frontend
+calls the RPCs yet, keeping BE-01/BE-02 fail-closed until an HTTP adapter is
+composed.
 
 ---
 
@@ -471,16 +477,49 @@ forward-only (BE-01 groups 001–006 are unchanged):
 - **Workspace identity guard:** new `workspaces_identity_guard` trigger rejects
   `id`, `owner_id` or `created_at` reassignment with `SY002`.
 - **Function privilege hardening:** default PUBLIC execute is removed from every
-  function in `private` and future defaults in `private`/`api`; only
-  `private.is_workspace_member` remains executable by `authenticated` (needed
-  by RLS), and provisioning/purge helpers are limited to `service_role`.
+  function in `private`; only `private.is_workspace_member` remains executable by
+  `authenticated` (needed by RLS), and provisioning/purge helpers are limited to
+  `service_role`. *(BE-02-R1 correction: this also stripped `service_role`
+  execute from the constraint/trigger helpers and the schema-scoped
+  default-privilege statements had no effect — both fixed in migration 008, §13.)*
 - **Supabase Auth config:** email confirmation enabled, minimum password 8 with
-  `letters_digits`, `secure_password_change` enabled; `api` added to PostgREST
-  exposed schemas; SMTP/mail testing remains local Mailpit with no production
-  email infrastructure.
+  `letters_digits`, `secure_password_change` enabled; SMTP/mail testing remains
+  local Mailpit with no production email infrastructure. *(BE-02-R1 narrowed the
+  exposed PostgREST schema from `api` to `auth_api`.)*
 
-BE-02 verification: `db reset` 7/7 migrations + seed; pgTAP **8 files / 226
-assertions**; `db:verify` **18/18**; concurrency **5/5** (includes concurrent
-provisioning); `npm run verify:be02` **55 checks** against a production server
-with real Supabase Auth sessions and direct PostgREST requests. See
+BE-02 verification (at the time): `db reset` 7/7 migrations + seed; pgTAP **8
+files / 226 assertions**; `db:verify` **18/18**; concurrency **5/5** (includes
+concurrent provisioning); `npm run verify:be02` **55 checks** against a production
+server with real Supabase Auth sessions and direct PostgREST requests. See
 `docs/BE-02-AUTHENTICATION.md` for the full architecture and security notes.
+
+---
+
+## 13. BE-02-R1 security corrections (migration 008)
+
+`20261216130000_be02_r1_security_corrections.sql` is forward-only (001–007
+untouched). It adds no table or column:
+
+- **`auth_api` schema:** two `security definer` wrappers with `search_path = ''`
+  (`get_session_context()`, `bootstrap_account(text, text)`) are the only
+  PostgREST-reachable RPCs; `api` and `private` stay unexposed. `usage`/`execute`
+  are revoked from `public`/`anon`.
+- **`service_role` helper chain:** explicit execute restored for
+  `tags_within_limits`, `text_array_within_limits`, `link_style_is_valid`,
+  `viewport_is_valid`, `latex_violation`, `doc_url_is_safe`,
+  `tiptap_node_allowed`, `tiptap_child_allowed`, `tiptap_node_violation`,
+  `tiptap_attrs_violation`, `tiptap_marks_violation`, `rich_doc_violation` and
+  `assert_rich_doc`; `anon`/`authenticated` stay denied.
+- **Effective default privileges:** role-level
+  `alter default privileges for role postgres revoke execute on functions from public;`
+  (the schema-scoped form in 007 had no effect here); verified by a pgTAP probe
+  that creates and drops throwaway functions in `private`, `auth_api` and `api`.
+- **NULL-safe validation:** `private.link_style_is_valid`,
+  `private.tiptap_attrs_violation` (entityRef shape/type/id),
+  `private.tiptap_marks_violation` and `api.create_research_entry`
+  (entityRef/research type) no longer let SQL `NULL` pass.
+
+BE-02-R1 verification: `db reset` 8/8 migrations + seed; pgTAP **9 files / 287
+assertions** (`09_be02_r1_security_test.sql` adds 61); `db:verify` **18/18**;
+concurrency **5/5**; `npm run verify:be02` **51 checks**; `verify:fe03b` **22/22**;
+`npm test` **29 files / 182 tests**; `db:types:check` up to date.

@@ -39,11 +39,15 @@ function fakeSupabase(
     data: unknown;
     error: unknown;
   }>,
+  schemas: string[] = [],
 ): SupabaseClient {
   return {
-    schema: () => ({
-      rpc: (name: string, args?: Record<string, unknown>) => rpc(name, args),
-    }),
+    schema: (schema: string) => {
+      schemas.push(schema);
+      return {
+        rpc: (name: string, args?: Record<string, unknown>) => rpc(name, args),
+      };
+    },
   } as unknown as SupabaseClient;
 }
 
@@ -180,5 +184,22 @@ describe("account provisioning helpers", () => {
     await expect(ensureAccountProvisioned(supabase, fakeUser())).rejects.toBeInstanceOf(
       SymposiumError,
     );
+  });
+
+  it("calls only the narrow auth_api schema, never the broad api schema", async () => {
+    const schemas: string[] = [];
+    let provisioned = false;
+    const supabase = fakeSupabase(async (name) => {
+      if (name === "get_session_context") {
+        return { data: provisioned ? rawContext : null, error: null };
+      }
+      provisioned = true;
+      return { data: WORKSPACE_ID, error: null };
+    }, schemas);
+
+    await ensureAccountProvisioned(supabase, fakeUser());
+
+    expect(schemas.length).toBeGreaterThan(0);
+    expect(schemas.every((schema) => schema === "auth_api")).toBe(true);
   });
 });
