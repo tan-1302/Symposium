@@ -26,9 +26,43 @@ merged**; ADR 0006 (backend) records the BE-02 auth/server-RPC decisions, amende
 for the BE-02-R1 `auth_api` surface.
 
 Next slices: FE-04 (Observation and Self-Observation workspaces and the content
-system), FE-11 auth interfaces and BE-03 (graph services; not started).
+system), FE-11 auth interfaces and BE-03 (graph services; implemented locally on
+`backend-dev`, awaiting review).
 
 ---
+
+## 2026-12-17 — BE-03: authenticated graph persistence and knowledge-management services
+
+- **Task:** BE-03. **Branch:** `backend-dev` from the approved `main` baseline
+  `75572ad` (BE-02 merged, FE-03C/FE-03D present, CI green). **No push, merge or
+  deploy; no frontend source changed; BE-04 not started.**
+- **Migration:** new forward-only
+  `supabase/migrations/20261217090000_be03_graph_management.sql` (001–008
+  untouched): entity retrieval, versioned updates, archive preview/archival,
+  safe lexical search, cluster foundations (`public.clusters` /
+  `public.cluster_members` + RLS) and the narrow PostgREST-exposed `graph_api`
+  schema with thin `security definer` wrappers over the `api.*` implementations.
+  `api.get_graph_snapshot` was replaced so `style` is omitted (not `null`) for
+  structured Connections.
+- **Server:** `src/server/graph/postgres-graph-repository.ts` (shared
+  `GraphManagementRepository` over `graph_api`), `src/server/graph/route-support.ts`
+  (BE-02 auth + CSRF + workspace context + Idempotency-Key), and 11 Route
+  Handlers under `src/app/api/v1/graph/**`.
+- **Actual results:** `db reset` 9/9 migrations + seed; pgTAP **10 files / 324
+  assertions PASS** (new suite 10 adds 37); mapping **18/18**; concurrency
+  **5/5**; `db:types` regenerated (adds `graph_api`) and `db:types:check` up to
+  date; `verify:be03` **13 HTTP checks**; `verify:be02` **51 checks** (auth
+  regression); `lint`/`typecheck` exit 0; `npm test` **35 files / 200 tests**;
+  `build` exit 0.
+- **Deferred:** shared `runKnowledgeManagementContractTests` /
+  `runRepositoryContractTests` against PostgreSQL (needs the BE-04
+  `ResearchRepository`/`LearningRepository` adapters and seeded private research
+  fixtures); research/reveal HTTP services; frontend HTTP adapter wiring.
+  Documented in `docs/BE-03-GRAPH-PERSISTENCE.md`.
+- **Next task:** independent review of BE-03, then BE-04.
+
+---
+
 
 ## 2026-12-17 — BE-02 final verification and integration into `main`
 

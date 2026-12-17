@@ -28,6 +28,69 @@ export type Database = {
           CompositeTypes: {
             [_ in never]: never
           }
+        },"graph_api": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "archive_connection":
+{ Args: { "p_connection_id": string,"p_expected_version": number,"p_workspace_id": string }; Returns: Json
+                           },
+"archive_observation":
+{ Args: { "p_expected_version": number,"p_observation_id": string,"p_workspace_id": string }; Returns: Json
+                           },
+"create_cluster":
+{ Args: { "p_input": Json,"p_workspace_id": string }; Returns: Json
+                           },
+"create_connection":
+{ Args: { "p_idempotency_key": string,"p_input": Json,"p_request_hash": string,"p_workspace_id": string }; Returns: Json
+                           },
+"create_observation":
+{ Args: { "p_idempotency_key": string,"p_input": Json,"p_request_hash": string,"p_workspace_id": string }; Returns: Json
+                           },
+"get_clusters":
+{ Args: { "p_workspace_id": string }; Returns: Json
+                           },
+"get_connection":
+{ Args: { "p_connection_id": string,"p_workspace_id": string }; Returns: Json
+                           },
+"get_graph_snapshot":
+{ Args: { "p_view_key"?: string,"p_workspace_id": string }; Returns: Json
+                           },
+"get_layout":
+{ Args: { "p_view_key": string,"p_workspace_id": string }; Returns: Json
+                           },
+"get_observation":
+{ Args: { "p_observation_id": string,"p_workspace_id": string }; Returns: Json
+                           },
+"patch_layout":
+{ Args: { "p_expected_version": number,"p_positions": Json,"p_view_key": string,"p_viewport"?: Json,"p_workspace_id": string }; Returns: Json
+                           },
+"preview_archive":
+{ Args: { "p_entity_id": string,"p_entity_type": string,"p_workspace_id": string }; Returns: Json
+                           },
+"search_knowledge":
+{ Args: { "p_text": string,"p_workspace_id": string }; Returns: Json
+                           },
+"update_cluster":
+{ Args: { "p_cluster_id": string,"p_input": Json,"p_workspace_id": string }; Returns: Json
+                           },
+"update_connection":
+{ Args: { "p_connection_id": string,"p_input": Json,"p_workspace_id": string }; Returns: Json
+                           },
+"update_observation":
+{ Args: { "p_input": Json,"p_observation_id": string,"p_workspace_id": string }; Returns: Json
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
         },"graphql_public": {
           Tables: {
             [_ in never]: never
@@ -48,7 +111,53 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "connection_members": {
+            "cluster_members": {
+                  Row: {
+                    "cluster_id": string,"created_at": string,"observation_id": string,"ordinal": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cluster_id": string,"created_at"?: string,"observation_id": string,"ordinal": number,"workspace_id": string
+                  }
+                  Update: {
+                    "cluster_id"?: string,"created_at"?: string,"observation_id"?: string,"ordinal"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "cluster_members_cluster_fk"
+      columns: ["workspace_id","cluster_id"]
+isOneToOne: false
+      referencedRelation: "clusters"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "cluster_members_observation_fk"
+      columns: ["workspace_id","observation_id"]
+isOneToOne: false
+      referencedRelation: "observations"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
+                },"clusters": {
+                  Row: {
+                    "created_at": string,"created_by": string,"id": string,"label": string,"safe_summary": string,"status": string,"updated_at": string,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"id": string,"label": string,"safe_summary"?: string,"status"?: string,"updated_at"?: string,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"id"?: string,"label"?: string,"safe_summary"?: string,"status"?: string,"updated_at"?: string,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "clusters_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"connection_members": {
                   Row: {
                     "connection_id": string,"created_at": string,"observation_id": string,"ordinal": number,"role": string | null,"workspace_id": string
                   }
@@ -344,6 +453,10 @@ export type CompositeTypes<
 
 export const Constants = {
   "auth_api": {
+          Enums: {
+
+          }
+        },"graph_api": {
           Enums: {
 
           }
