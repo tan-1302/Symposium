@@ -386,6 +386,17 @@ grant execution explicitly.**
 These are covered by `supabase/tests/09_be02_r1_security_test.sql` (61
 assertions) plus the existing suites.
 
+**Audit of remaining `NOT IN` sites.** Every remaining `not in (...)` occurrence
+in `private`/`api` was re-checked and is already NULL-safe:
+`api.create_observation`/`api.create_connection` guard `v_kind is null or ...`
+(BE-01-R1 F1), `api.get_layout`/`api.patch_layout` guard `p_view_key is null or`,
+`private.begin_idempotent` guards `p_operation is null or`, and
+`private.rich_doc_violation`/`private.tiptap_node_violation` apply `not in` only
+to `jsonb_object_keys(...)`, which never yields NULL. The new
+`link_style_is_valid`, `tiptap_attrs_violation`, `tiptap_marks_violation` and
+`create_research_entry` bodies check `jsonb_typeof`/`is null` before every list
+comparison.
+
 ---
 
 ## 13. Local verification

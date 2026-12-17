@@ -67,7 +67,11 @@ system), FE-11 auth interfaces and BE-03 (graph services; not started).
   `invalid_entity_ref`); `private.tiptap_marks_violation` requires an explicit
   allowlisted mark type, object-or-absent attrs, safe `href` and explicit
   `_blank`/`_self` target; `api.create_research_entry` requires non-null
-  `entityRef.type`/`id` (`SY006`) and research type (`SY005`).
+  `entityRef.type`/`id` (`SY006`) and research type (`SY005`). Audit of the
+  remaining `not in (...)` sites (`create_observation`, `create_connection`,
+  `get_layout`, `patch_layout`, `begin_idempotent`, `rich_doc_violation`,
+  `tiptap_node_violation`) confirmed each already guards NULL explicitly or only
+  compares `jsonb_object_keys` output, so no further change was required.
 - **Tests added:** `supabase/tests/09_be02_r1_security_test.sql` (61 assertions)
   covering `auth_api` grants/derivation/anonymous refusal, the `service_role`
   write chain across observations, connections, connection members, research,
