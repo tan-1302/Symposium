@@ -1,9 +1,9 @@
 # BE-03 — Graph Persistence & Backend Services
 
-**Milestone:** BE-03 + BE-03-R1. **Branch:** `backend-dev` (local, awaiting
-independent review of the R1 corrections). **Status:** implemented and verified
-against the local Supabase stack; the frontend still runs on IndexedDB
-(FE-11/HTTP adapter wiring is deferred).
+**Milestone:** BE-03 + BE-03-R1. **Branch:** `backend-dev`, reviewed and merged
+into `main` (2026-12-17). **Status:** implemented and verified against the local
+Supabase stack; the frontend still runs on IndexedDB (FE-11/HTTP adapter wiring is
+deferred).
 
 Read alongside `docs/BE-02-AUTHENTICATION.md` (auth/RLS), `docs/BE-02-HANDOFF.md`
 (identity contract), `docs/FE-03B_SHARED_CONTRACT_ADDITIONS.md` (management
