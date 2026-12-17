@@ -1,16 +1,18 @@
 # Symposium development log
 
-Status: Frontend Phase 03D complete on `frontend-dev` — cinematic entry
-experience, Home surface and canvas polish. First visits open a skippable
-cinematic Intro; returning visitors receive a server-side 307 to Home. Home
-presents real workspace metrics, ranked starting points, quick capture and
-theme cards. Pure-black Obsidian, pure-white Pearl and richer Sand identities,
-larger editorial typography/controls, a CSS/SVG motion layer (intro
-choreography, orbital knowledge sphere, scroll reveal, bounded parallax, route
-transition) and a clearer Playground with 320px cards, hover-expanded labels,
-lifted horizontal labels and a confirmed Arrange layout action. FE-03B
-behaviour and its 22-check browser suite are preserved; the FE-03C suite is
-re-baselined to the approved visual contract; 145 unit/contract tests pass. The
+Status: Frontend Phase 03D complete — cinematic entry experience, Home surface
+and canvas polish. First visits open a skippable cinematic Intro; returning
+visitors receive a server-side 307 to Home. Home presents real workspace
+metrics, ranked starting points, quick capture and theme cards. Pure-black
+Obsidian, pure-white Pearl and richer Sand identities, larger editorial
+typography/controls, a CSS/SVG motion layer (intro choreography, orbital
+knowledge sphere, scroll reveal, bounded parallax, route transition) and a
+clearer Playground with 320px cards, hover-expanded labels, lifted horizontal
+labels and a confirmed Arrange layout action. FE-03B behaviour and its 22-check
+browser suite are preserved; the FE-03C suite is re-baselined to the approved
+visual contract; 145 unit/contract tests pass. FE-03D closeout regression passed
+on the production build and in development for all three themes (navigation,
+animations, entity management, zero console errors or hydration messages). The
 previously accepted FE-03B limitations remain outstanding (inspector nudge
 bypasses the layout retry queue; intermittent Self-String style browser timing
 timeout). No production backend, authentication, AI provider or hosted database
@@ -18,11 +20,139 @@ is implemented.
 
 ## Current milestone
 
-FE-03D — **done and verified** on `frontend-dev`; not pushed or merged. ADR 0007
-owns the cinematic experience layer and supersedes ADR 0006's palette/size
+FE-03D — **done, verified and merged**: `frontend-dev` was synchronized with
+`main` (BE-01 included), pushed and merged into `main`; GitHub CI verified. ADR
+0007 owns the cinematic experience layer and supersedes ADR 0006's palette/size
 values; ADR 0004 still owns the sequence. Next approved slice: FE-04
 (Observation and Self-Observation workspaces) — not started. The FE-03A
 PostgreSQL spike still needs execution before FE-12 acceptance.
+
+---
+
+## 2026-12-17 — FE-03D closeout: final FE-03 regression verification
+
+- **Task:** final FE-03 regression verification, documentation and branch
+  synchronization before FE-04. **Branch:** `frontend-dev` from `b6cfcc6`
+  (FE-03D-R1). Presentation work was already complete; this entry adds
+  verification infrastructure and records the results. No `src/` change, no
+  contract, schema, migration, dependency or lockfile change, no FE-04 work.
+- **Synchronization with `main`:** `git fetch origin --prune` reported
+  `origin/main` at `2275213` (BE-01 integration) and `origin/backend-dev` at
+  `18bd26c` — both unchanged since the earlier merge. `origin/main` is already
+  an ancestor of `frontend-dev` through merge `04af149`, so no additional merge
+  commit was required; System 2's BE-01 backend files, migrations and
+  `supabase/` tests were not modified, overwritten or rebased.
+- **New consolidated gate:** `scripts/verify-regression.mjs`
+  (`npm run verify:regression`) replaces ad-hoc closeout checks with one
+  reproducible run. For each of Obsidian, Pearl and Sand (fresh browser context,
+  fresh IndexedDB) it verifies: first-visit Intro (h1 SYMPOSIUM, pre-paint theme,
+  `intro-mark`/`intro-rise` choreography, `data-paused="false"` sphere,
+  `symposium-orbit-spin` transform advancing over 420ms, 167 sphere numeric
+  attributes matching `^-?\d+(\.\d{1,3})?$` with no `-0`), Enter → `/home`
+  (route transition `symposium-route-in`, metrics 10/4/8/5, bounded parallax,
+  scroll reveal), every primary navigation destination with `aria-current="page"`
+  and the expected heading, the returning-visitor **307** to `/home`, `/intro`
+  replay, and an Observation create → edit → archive round-trip (14/13 → 15/13 →
+  15/13 → 14/13) with no AI call. Any `console.error`, page error or message
+  containing "hydrat" fails the run.
+
+### Actual verification (Windows, Node 26.15.0, installed Chrome headless)
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Lint | `npm run lint` | exit **0** |
+| Types | `npm run typecheck` | exit **0** |
+| Unit/contract | `npm test` | exit **0** — **28 files / 145 tests** |
+| Build | `npm run build` | exit **0** — 10 routes + Proxy middleware |
+| FE-03B browser regression | `npm run verify:fe03b` | exit **0** — **22 checks** |
+| FE-03C re-baselined browser suite | `npm run verify:fe03c` | exit **0** — **14 checks** |
+| FE-03D browser acceptance | `npm run verify:fe03d` | exit **0** — **24 checks** |
+| Final regression (production, `next start -p 3100`) | `npm run verify:regression` | exit **0** — **18 checks** |
+| Final regression (development, `next dev -p 3101`) | `SYMPOSIUM_URL=http://localhost:3101 node scripts/verify-regression.mjs` | exit **0** — **18 checks** |
+
+Measured results from the closeout runs:
+
+- **Themes.** `html[data-theme]` and the stored preference matched the seeded
+  theme before paint in all three cases; body canvas computed `rgb(0, 0, 0)`
+  (Obsidian), `rgb(255, 255, 255)` (Pearl) and `rgb(229, 211, 184)` (Sand) on
+  both Intro and Home. FE-03C contrast gates still measured Obsidian 21.00 /
+  10.30 / 10.59 / 4.89 / 3.34, Pearl 21.00 / 7.95 / 5.33 / 2.81 / 3.45, Sand
+  10.68 / 7.92 / 4.01 / 2.91 / 3.19 (fg/canvas, muted/surface, edge/canvas,
+  edge-muted, node border).
+- **Navigation.** Primary nav order `/home → /playground → /notes → /checklist →
+  /profile → /settings`; every click set `aria-current="page"`, reached the
+  route and rendered its expected surface (`Welcome back, …`, Playground graph
+  14/13, "Research notebook", "Research tracking", "Researcher identity",
+  "Workspace configuration" with three theme cards). Returning visits returned a
+  real HTTP **307** with `location: /home`; `/intro` replayed without redirect.
+- **Animations.** Intro `symposium-intro-mark` plus ≥3 `symposium-intro-rise`
+  elements, sphere `data-paused="false"` with `symposium-orbit-spin` on
+  `.sphere-orbit--a` and a changing computed transform; Home
+  `symposium-route-in` route transition, parallax 2.9–3.5px at rest → 31.1px at
+  460px scroll (42px cap) and the below-fold `scroll-reveal` staying hidden until
+  scrolled into view. Reduced motion remains covered by `verify:fe03c` and
+  `verify:fe03d`.
+- **Entity management.** Per theme: Observation created (14/13 → 15/13), edited
+  through the inspector with expected-version save, then archived with
+  confirmation (back to 14/13, node removed). Full create/edit/archive/search/
+  conflict/layout behaviour remains covered by the 22-check FE-03B suite, which
+  passed unchanged.
+- **Console.** Zero console errors, page errors or hydration messages across all
+  three theme scenarios in **both** the production build and `next dev`
+  (detailed React hydration diagnostics enabled).
+- **Screenshots.** `verify:fe03c`/`verify:fe03d` regenerate their capture
+  directories on each run; the freshly captured PNGs were restored to the
+  committed bytes so the historical `docs/screenshots/fe-03c/` and
+  `docs/screenshots/fe-03d/` captures stay byte-identical and no binary churn is
+  committed.
+
+### Files changed
+
+```text
+NEW scripts/verify-regression.mjs                  three-theme closeout gate (18 checks)
+MOD package.json                                   verify:regression script
+MOD README.md                                       script table + gate description
+MOD docs/DEVELOPMENT_LOG.md                         this entry and status header
+MOD docs/adr/0007-cinematic-experience-layer.md     verification section records closeout gate
+MOD docs/SYMPOSIUM_FRONTEND_GUIDE.md                FE-03D note in F03, `/`, `/intro`, `/home` rows in F04
+```
+
+### Decisions
+
+- **One consolidated closeout gate rather than ad-hoc scripts.** The new script
+  is additive; `verify:fe03b`, `verify:fe03c` and `verify:fe03d` remain the
+  milestone suites and are unchanged.
+- **Browser console and hydration capture is a hard failure**, matching ADR 0007
+  (no hydration warnings suppressed, SSR stays enabled).
+- **`--no-ff` merge into `main`** preserves the FE-03D commit graph and BE-01
+  history; no force-push and no rebase of shared branches.
+
+### Limitations and preserved FE-03B defects
+
+- **FE-03B layout retry defect still outstanding:** the inspector nudge pad
+  still calls `patchLayout` directly rather than the shared `LayoutWriteQueue`;
+  a transient nudge failure surfaces a typed error/refetch instead of "Retry
+  save". Accepted as low severity at `f10e14e`; unchanged by FE-03C/FE-03D.
+- **FE-03B browser timing limitation still outstanding:** `verify:fe03b`'s
+  Self-String style assertion remains viewport/remount dependent and can time
+  out on a slow machine (rerun passes). All suites passed on this run.
+- The browser suites are **not** part of GitHub CI (`.github/workflows/ci.yml`
+  runs `npm ci`, lint, typecheck, tests and build on Ubuntu/Node 22); they need
+  an installed Chrome against a local server. CI therefore verifies the static
+  gates only.
+- Previously recorded FE-03C/FE-03D limitations still stand: relationship labels
+  are HTML overlays, React Flow virtualization unmounts offscreen nodes at
+  working zoom, retained hidden routes during client navigation, lower synthetic
+  120-node frame rate with 320×150 cards, `--font-serif` without a webfont
+  package, no cross-device theme sync, glass relies on `backdrop-filter` with
+  opaque fallbacks.
+- No production backend, authentication, AI provider or hosted database is
+  implemented; the FE-03A PostgreSQL spike still needs execution.
+
+### Next task
+
+FE-04 — Observation and Self-Observation workspaces and the content system.
+Not started by instruction.
 
 ---
 

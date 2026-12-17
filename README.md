@@ -41,6 +41,7 @@ npm run dev        # http://localhost:3000 → Intro (first visit) or /home
 | `npm run verify:fe03b` | Playwright browser acceptance against `npm start` on port 3100 |
 | `npm run verify:fe03c` | Theme, glass, motion, accessibility and performance browser checks + screenshots |
 | `npm run verify:fe03d` | Entry flow, Home, cinematic canvas, Arrange, reduced motion, mobile + screenshots |
+| `npm run verify:regression` | Final FE-03 regression: three themes × navigation, motion, entity management, console/hydration audit |
 | `npm run db:*` | Local Supabase/PostgreSQL (BE-01): start/stop/reset/test/types/verify/concurrency |
 
 CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, tests and the
@@ -63,7 +64,12 @@ reveal), all three palettes and screenshots under `docs/screenshots/fe-03d/`,
 Playground readability, hover-expanded labels, CN-01 label lift, the 380px
 inspector and 500px drawer, seeded pan/drag frame sampling, the Arrange
 confirmation grid persisting across reload, reduced motion, keyboard and 390px
-mobile flows.
+mobile flows. `npm run verify:regression` is the consolidated final FE-03 gate:
+for each of Obsidian, Pearl and Sand it loads the Intro, Enter → Home, every
+primary navigation destination, the returning-visitor 307, `/intro` replay, and
+an Observation create → edit → archive round-trip, asserting the motion layer
+(choreography, orbital sphere, route transition, parallax, scroll reveal) and
+failing on any browser console error, page error or hydration message.
 
 ## Structure
 

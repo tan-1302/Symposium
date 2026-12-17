@@ -74,7 +74,13 @@ clearer Playground canvas with an explicit Arrange layout action.
    contract (labels, palettes, 320px nodes, 380px inspector, 0.32s drawer, zoom
    threshold, motion transforms) while keeping every behavioural, contrast,
    reduced-motion, keyboard, mobile and performance check. The 22-check FE-03B
-   regression suite is unchanged and still passes.
+   regression suite is unchanged and still passes. `scripts/verify-regression.mjs`
+   (`npm run verify:regression`) is the consolidated FE-03 closeout gate: for
+   each of Obsidian, Pearl and Sand it loads the Intro, Enter → Home, every
+   primary navigation destination, the returning-visitor 307, `/intro` replay and
+   an Observation create → edit → archive round-trip, asserts the motion layer
+   (choreography, orbital sphere, route transition, bounded parallax, scroll
+   reveal) and fails on any console error, page error or hydration message.
 
 - **Deterministic SVG geometry (FE-03D-R1).** Computed `KnowledgeSphere`
   coordinates (`Math.cos`/`Math.sin` outputs, orbit dimensions/tilts, rotations
