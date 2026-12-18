@@ -138,6 +138,55 @@ Supabase environment or credentials exist; it was not bypassed.
 
 ---
 
+## 2026-12-18 — FE-04 final verification and GitHub integration
+
+- **Task:** final acceptance verification of FE-04-R2 corrective milestone and
+  safe GitHub integration preserving all FE-04/FE-04-R1 functionality plus BE-03
+  backend services. **Branch:** `frontend-dev` at `c61ddf2` (merge of
+  `origin/main` `8f2ef6c` into `a1debb4`).
+- **Synchronization:** created local backup branches
+  `backup/frontend-dev-pre-fe04-final-20261218` and
+  `backup/main-pre-sync-20261218`. Fast-forwarded local `main` to
+  `origin/main` (`8f2ef6c`, BE-03/BE-03-R1 integrated). Merged
+  `origin/main` into `frontend-dev` (merge commit `c61ddf2`), resolving
+  `README.md`, `package.json`, `docs/DEVELOPMENT_LOG.md` and
+  `docs/SYMPOSIUM_INTEGRATION_CONTRACT.md` conflicts. All FE-04-R2 changes
+  preserved; BE-03 graph persistence, auth and 10 forward-only migrations added.
+- **Verification on synchronized tree (actual results):**
+  - Lint: **Passed** (exit 0)
+  - Typecheck: **Passed** (exit 0) — includes BE-03 server routes and
+    `PostgresGraphRepository`
+  - Unit/contract: **45 files / 257 tests passed** (baseline 42/234 + 23 R2)
+  - Production build: **Passed** (exit 0)
+  - Browser suites (production build on port 3100, Chrome headless):
+    - FE-03B: 22 checks (1 retry after transient structured-editor timing)
+    - FE-03C: 14 checks (1 retry after transient overview-label timing)
+    - FE-03D: 24 checks (first run)
+    - Regression: 18 checks (2 retries after transient orbital-sphere timing)
+    - FE-04: 20 checks (first run)
+    - FE-04-R1: 18 checks (first run)
+    - FE-04-R2: 8 groups (first run)
+  - All persisted-state assertions for the three corrected defects verified:
+    1. Autosave recovery retains exactly one research entry with original UUID
+       and correct version.
+    2. Concurrent attachment removal + finalization leaves zero record/bytes.
+    3. Malformed research metadata (`updatedAt: null`) isolated as unavailable;
+       valid entries remain accessible.
+- **Backend compatibility assessment:** `tsc --noEmit` passes on the full
+  synchronized tree including BE-03 server code. No BE-04 research/source or
+  BE-05 attachment HTTP adapter exists; API mode remains fail-closed. Parity
+  requirements documented in `docs/FE-04-R1-HANDOFF.md` §8 and
+  `docs/FE-04-R2-CORRECTIVE-REPORT.md` §9.
+- **Documentation updates:** `DEVELOPMENT_LOG.md` (this entry),
+  `FE-04-R1-HANDOFF.md` (updated merge base to `8f2ef6c`),
+  `FE-04-R2-CORRECTIVE-REPORT.md` (§9 added),
+  `SYMPOSIUM_INTEGRATION_CONTRACT.md` (FE-04-R2 addendum preserved).
+- **GitHub integration:** `frontend-dev` pushed; PR created and merged into
+  `main` after CI verification (see completion report for remote hashes and CI
+  status). `frontend-dev` synchronized with final `main`.
+
+---
+
 ## 2026-12-17 — FE-04-R1: research integrity and functional completion
 
 - **Task:** resolve all eight independent Codex findings on FE-04 without

@@ -1,8 +1,8 @@
 # FE-04-R1 — Backend / System 2 integration handoff
 
-**From:** System 1 (frontend). **To:** System 2 (BE-03 and later BE-04 HTTP
-parity). **Status:** FE-04-R1 complete on `frontend-dev`; `frontend-dev` includes
-merged `main` at `75572ad` (BE-01/BE-02/BE-02-R1). The active frontend still uses
+**From:** System 1 (frontend). **To:** System 2 (BE-03 and later BE-04/BE-05 HTTP
+parity). **Status:** FE-04-R2 complete on `frontend-dev`; `frontend-dev` includes
+merged `main` at `8f2ef6c` (BE-01/BE-02/BE-02-R1/BE-03/BE-03-R1). The active frontend still uses
 the versioned IndexedDB demo adapter; **no PostgreSQL, Supabase Storage, auth UI
 or provider integration was added**. This document records additive frontend
 contracts and parity requirements for future HTTP adapters. No backend

@@ -252,3 +252,53 @@ requirements belongs to System 2/BE-04 and is documented in
   sorting; return valid entries plus safe unavailable descriptors, use
   deterministic order, never leak content/titles/parser errors, never rewrite
   or delete malformed rows.
+
+## 9. Outstanding backend parity requirements (BE-04/BE-05)
+
+**Compile-time status:** after syncing `main` at `8f2ef6c` (BE-03/BE-03-R1 merged),
+`tsc --noEmit` passes (exit 0) and 45/257 unit/contract tests pass. The
+`PostgresGraphRepository` and graph HTTP routes compile unchanged; they do not
+depend on the new research/source/attachment ports.
+
+**BE-04 — Research & manual sources (System 2, not started):**
+- `ResearchRepository` HTTP implementation:
+  - `listEntriesWithStatus(entityRef)` returning `ResearchEntryList` with
+    per-row classification (`invalid_record`, `unsupported_document`) and
+    deterministic ordering (`updatedAt` desc, `id` asc for valid; `id` asc for
+    unavailable). Malformed rows must remain untouched and never leak content.
+  - `createEntry(input, options)` idempotent on `(workspaceId, userId,
+    "create:research", key)` with `conflict` on same key/different hash.
+  - `resolveCreateEntry(idempotencyKey)` → `ResearchCreationResolution`
+    (`unused|created|missing|unavailable`), read-only, no key rotation.
+  - `updateEntry(id, input)` with `expectedVersion` optimistic concurrency.
+  - `deleteEntry(id, options)` versioned; deleted entries never resurrected.
+- `SourceRepository` HTTP implementation:
+  - `listManualSources(entityRef)`, `createManualSource`, `updateManualSource`,
+    `unlinkManualSource(linkKey)` with workspace ownership checks.
+- Contract test parity: run shared `runKnowledgeManagementContractTests` and
+  `runRepositoryContractTests` against PostgreSQL with seeded private research
+  fixtures (revisions, reveals, sources). Stage 2 content must never be indexed,
+  returned or leaked.
+
+**BE-05 — Attachments / Storage (System 2, not started):**
+- `AttachmentRepository` HTTP implementation:
+  - `createUploadIntent(input)` creates a `pending` intent; validates parent
+    entity ownership in the same transaction.
+  - `finalizeUpload(id, entityRef, blob)`: async byte processing (size, MIME,
+    magic signature) **before** the final write transaction; then atomic
+    re-read/re-verify of workspace/actor/entity authorization, intent identity,
+    existence, `pending` state, metadata; transition to `ready` + store bytes.
+    Repeated finalization must be idempotent (return prior metadata).
+  - `failUpload(id, entityRef)`: conditional `pending → failed` only; never
+    downgrades `ready` or recreates removed.
+  - `removeAttachment(id, entityRef)`: atomic delete of metadata + binary
+    content; must serialize against finalize; no orphan Storage object.
+  - `readAttachment(id, entityRef)`: short-lived authorized URL, never cached
+    in docs; safe preview headers.
+  - Typed errors: `not_found` (404), `conflict` (409), `validation` (422).
+- Storage lifecycle: cleanup of orphan objects, retention policy for failed
+  uploads, no active content execution.
+
+**Status:** no server adapter, migrations, RLS or PostgREST exposure exists for
+the ports above; the frontend remains on the IndexedDB demo adapter and API
+mode stays fail-closed. PostgreSQL is not activated in the frontend.
