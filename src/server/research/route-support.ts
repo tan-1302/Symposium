@@ -9,8 +9,8 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { parseContract, SymposiumError, idempotencyKeySchema } from "@/domain/contracts";
-import { entityRefSchema } from "@/domain/contracts";
+import { parseContract, SymposiumError, idempotencyKeySchema, uuidSchema } from "@/domain/contracts";
+import type { EntityRef, UUID } from "@/domain/contracts";
 import {
   createAuthorizedContext,
   requirePermission,
@@ -73,16 +73,35 @@ export function requireResearchIdempotencyKey(request: Request): string {
 type RouteParams = Record<string, string>;
 export type ResearchRouteArgs = { readonly params: Promise<RouteParams> };
 
+/**
+ * Parse a UUID path segment. Malformed path identifiers are a 400
+ * `invalid_request` (matching the graph routes, where PostgREST raises 22P02),
+ * while malformed bodies/query values stay `validation` (422).
+ */
+export function parsePathUuid(value: string | undefined, label: string): UUID {
+  try {
+    return parseContract(uuidSchema, value, label);
+  } catch {
+    throw new SymposiumError(
+      "invalid_request",
+      `The ${label} in the request path is not valid.`,
+    );
+  }
+}
+
 /** Resolve `{type, id}` from `/learning/[entityType]/[id]` path segments. */
 export async function entityRefFromParams(
   context: ResearchRouteArgs,
   typeKey = "entityType",
   idKey = "id",
-) {
+): Promise<EntityRef> {
   const params = await context.params;
-  return parseContract(
-    entityRefSchema,
-    { type: params[typeKey], id: params[idKey] },
-    "entity reference",
-  );
+  const type = params[typeKey];
+  if (type !== "observation" && type !== "connection") {
+    throw new SymposiumError(
+      "invalid_request",
+      "The entity type in the request path is not supported.",
+    );
+  }
+  return { type, id: parsePathUuid(params[idKey], "entity id") };
 }

@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-import { parseContract, uuidSchema } from "@/domain/contracts";
 import { updateResearchEntryInputSchema } from "@/domain/research";
 import {
   createResearchRouteContext,
+  parsePathUuid,
   type ResearchRouteArgs,
 } from "@/server/research/route-support";
 import { handleApiRoute, jsonData, parseJsonBody } from "@/server/http/responses";
@@ -22,7 +22,7 @@ export async function PATCH(request: Request, context: ResearchRouteArgs) {
       mutating: true,
     });
     const params = await context.params;
-    const id = parseContract(uuidSchema, params.id, "research entry id");
+    const id = parsePathUuid(params.id, "research entry id");
     const input = await parseJsonBody(request, updateResearchEntryInputSchema);
     return jsonData(await research.updateEntry(id, input));
   });
@@ -35,7 +35,7 @@ export async function DELETE(request: Request, context: ResearchRouteArgs) {
       mutating: true,
     });
     const params = await context.params;
-    const id = parseContract(uuidSchema, params.id, "research entry id");
+    const id = parsePathUuid(params.id, "research entry id");
     const body = await parseJsonBody(request, deleteBodySchema);
     await research.deleteEntry(id, {
       expectedVersion: body.expectedVersion,

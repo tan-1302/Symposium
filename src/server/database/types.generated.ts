@@ -1,6 +1,6 @@
 // AUTO-GENERATED — do not edit.
 // Source: npx supabase@3.6.0 gen types typescript --local
-// Schemas: public + auth_api + graph_api (api and private are deliberately not exposed to any client).
+// Schemas: public + auth_api + graph_api + research_api (api and private are deliberately not exposed to any client).
 
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]

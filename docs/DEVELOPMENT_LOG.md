@@ -2,18 +2,19 @@
 
 Status: Frontend **Phase 03D complete** (cinematic Intro, Home surface, three
 themes, motion layer, canvas polish) and **backend BE-01 + BE-01-R1 + BE-02 +
-BE-02-R1 + BE-03 + BE-03-R1 complete** — the versioned IndexedDB demo includes
-manual knowledge management, imperative layout persistence, safe local search,
-archive/membership preservation and the premium FE-03C/FE-03D experience. The
-local PostgreSQL/Auth foundation has 10 forward-only migration groups, a
-deterministic seed, **345 pgTAP assertions**, 18 schema-precise mapping checks,
-generated types and a server-side auth/graph layer (19 application tables: 10
-`public` including `clusters`/`cluster_members`, 9 `private`; only the narrow
-`auth_api` and `graph_api` schemas are exposed to PostgREST). FE-03C, FE-03D and
-the FE-03 closeout regression are merged into `main`; BE-00, BE-01, BE-01-R1,
-BE-02 and BE-02-R1 are merged into `main`. BE-03 and BE-03-R1 are merged into
-`main` by the BE-03 integration. The running frontend still uses the IndexedDB
-demo adapter: no production backend, AI provider or hosted database is wired up.
+BE-02-R1 + BE-03 + BE-03-R1 + BE-04 + BE-04-R1 complete** — the versioned
+IndexedDB demo includes manual knowledge management, imperative layout
+persistence, safe local search, archive/membership preservation and the premium
+FE-03C/FE-03D experience. The local PostgreSQL/Auth foundation has 12
+forward-only migration groups, a deterministic seed, **411 pgTAP assertions**,
+18 schema-precise mapping checks, generated types, a gated PostgreSQL
+shared-contract parity suite and a server-side auth/graph/research layer (19
+application tables: 10 `public`, 9 `private`; only the narrow `auth_api`,
+`graph_api` and `research_api` schemas are exposed to PostgREST). FE-03C, FE-03D
+and the FE-03 closeout regression are merged into `main`; BE-00 … BE-03 are
+merged into `main`. BE-04 and BE-04-R1 are on `backend-dev` awaiting review. The
+running frontend still uses the IndexedDB demo adapter: no production backend, AI
+provider or hosted database is wired up.
 
 ## Current milestone
 
@@ -32,6 +33,44 @@ system), FE-11 auth interfaces and BE-03 (graph services; implemented locally on
 `backend-dev`, awaiting review).
 
 ---
+## 2026-12-17 — BE-04-R1: source visibility, contract parity and performance corrections
+
+- **Task:** BE-04-R1 corrective milestone after the independent BE-04 review
+  (BLOCK). **Branch:** `backend-dev` on top of `0831d26` (history preserved). **No
+  push, merge or deploy; no frontend file changed; BE-05 not started.**
+- **Migration:** new forward-only
+  `20261217120000_be04_r1_source_visibility.sql` (001–011 untouched).
+- **P1-1 fixed:** `private.visible_sources` view enforces the learning-projection
+  rule for sources (a source is hidden while any `post_reveal` link is not
+  revealed for `auth.uid()` on that exact revision, or the entity active revision
+  for revision-less links); `api.list_sources` reads only the view. View revoked
+  from `public`/`anon`/`authenticated`. Before reveal the seeded
+  `POST_REVEAL_SOURCE_CANARY` source is absent; it appears for the user only after
+  their own reveal, never for another member or another revision.
+- **P2-1 fixed:** added the gated PostgreSQL contract harness
+  `src/tests/integration/postgres-contracts.test.ts` (`npm run db:contracts`,
+  `SYMPOSIUM_DB_CONTRACTS=1`) running `runRepositoryContractTests` and
+  `runKnowledgeManagementContractTests` against the real adapters → **26/26
+  pass**; no shared contract weakened.
+- **P3 fixes:** inline DTO projections for `list_sources`/`list_research_entries`;
+  `visible_sources` set-based predicate (list_sources 412 ms → ~23 ms, buffers
+  290k → ~1.4k); entity-leading indexes on both source link tables; duplicate
+  link → `SY005 already_linked` / `duplicate_source_link`; malformed path ids →
+  400 `invalid_request`; `p_created_by` must be a workspace member; archived
+  entities reject manual links; generated-types banner lists `research_api`;
+  three new concurrency scenarios (11/11); deliverable route schemas documented in
+  `docs/BE-04-RESEARCH.md` §6; performance fixtures + `EXPLAIN (ANALYZE)` in
+  `scripts/db/perf-probe.mjs` (`npm run db:perf`).
+- **Tests added:** pgTAP suite 12 (20 assertions) and pre-/post-reveal source
+  assertions in `scripts/research/verify-be04.mjs` (19 checks).
+- **Deferred:** attachments (BE-05), AI generation/Exa, source metadata editing,
+  production-scale performance, FE-04 `KnowledgeServiceApi.listRevisions`
+  coordination with System 1.
+- **Next task:** independent re-review of BE-04-R1.
+
+---
+
+
 
 ## 2026-12-17 — BE-04: research persistence, immutable revisions and secure learning services
 

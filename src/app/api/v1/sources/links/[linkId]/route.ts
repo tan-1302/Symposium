@@ -3,6 +3,7 @@ import { z } from "zod";
 import { parseContract, uuidSchema } from "@/domain/contracts";
 import {
   createResearchRouteContext,
+  parsePathUuid,
   type ResearchRouteArgs,
 } from "@/server/research/route-support";
 import { handleApiRoute, jsonData } from "@/server/http/responses";
@@ -19,7 +20,7 @@ export async function DELETE(request: Request, context: ResearchRouteArgs) {
       mutating: true,
     });
     const params = await context.params;
-    const linkId = parseContract(uuidSchema, params.linkId, "source link id");
+    const linkId = parsePathUuid(params.linkId, "source link id");
     const url = new URL(request.url);
     const query = parseContract(
       unlinkQuerySchema,

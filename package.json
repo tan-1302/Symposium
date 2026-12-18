@@ -23,7 +23,9 @@
     "db:types": "node scripts/db/generate-types.mjs",
     "db:types:check": "node scripts/db/generate-types.mjs --check",
     "db:verify": "node scripts/db/verify-mapping.mjs",
-    "db:concurrency": "node scripts/db/concurrency-probe.mjs"
+    "db:concurrency": "node scripts/db/concurrency-probe.mjs",
+    "db:contracts": "vitest run src/tests/integration/postgres-contracts.test.ts",
+    "db:perf": "node scripts/db/perf-probe.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.4",

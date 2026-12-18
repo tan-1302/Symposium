@@ -570,6 +570,136 @@ commit;
   `);
 }
 
+const BE04_STAGE2_JSON =
+  '\'{"schemaVersion":1,"coreSolution":[{"type":"paragraph","text":"concurrency solution"}],' +
+  '"mechanism":[{"type":"paragraph","text":"concurrency mechanism"}],' +
+  '"timeline":[],"originalBreakthrough":null,"intermediateWorkarounds":[],' +
+  '"modernDevelopments":[],"limitations":[],"crossDimensionalFraming":[],' +
+  '"claims":[],"sourceIds":[]}\'::jsonb';
+
+const BE04_RESEARCH_CONTENT =
+  '\'{"schemaVersion":1,"doc":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"autosave body"}]}]}}\'::jsonb';
+
+/** Two sessions autosave one research entry, and two sessions reveal one revision. */
+async function scenarioResearchAutosaveAndReveal() {
+  const observationId = await queryValue(`
+begin;
+${asUser(OWNER)}
+select api.create_observation(
+  '${WORKSPACE}',
+  '{"kind": "observation", "title": "CONCURRENCY_CANARY_RESEARCH_RACE"}'::jsonb,
+  repeat('f', 64),
+  'concurrency-research-race-obs'
+) ->> 'id';
+commit;
+`);
+
+  // 1. Same key, concurrent research creation → one entry, same identifier.
+  const createSql = `
+begin;
+${asUser(OWNER)}
+select research_api.create_research_entry(
+  '${WORKSPACE}',
+  jsonb_build_object(
+    'entityRef', jsonb_build_object('type', 'observation', 'id', '${observationId}'),
+    'type', 'hypothesis',
+    'content', ${BE04_RESEARCH_CONTENT}
+  ),
+  repeat('7', 64),
+  'concurrency-research-create'
+) ->> 'id';
+select pg_sleep(0.6);
+commit;
+`;
+  const [c1, c2] = await runConcurrently([createSql, createSql]);
+  const createdIds = [c1, c2]
+    .filter((s) => s.code === 0)
+    .map((s) => s.stdout.trim().split("\n")[0]);
+  const entryRows = await queryValue(`
+    select count(*) from public.research_entries
+     where workspace_id = '${WORKSPACE}' and observation_id = '${observationId}';`);
+  record(
+    "concurrent same-key research creation yields one entry",
+    createdIds.length === 2 &&
+      createdIds[0] === createdIds[1] &&
+      createdIds[0].length === 36 &&
+      entryRows === "1",
+    `ids=${createdIds.join(",") || "none"} rows=${entryRows}`,
+  );
+
+  // 2. Concurrent autosaves on one expectedVersion → one wins, one conflicts.
+  const entryId = createdIds[0];
+  const autosave = (text) => `
+begin;
+${asUser(OWNER)}
+select research_api.update_research_entry(
+  '${entryId}', 1,
+  jsonb_build_object(
+    'expectedVersion', 1,
+    'content', '{"schemaVersion":1,"doc":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"${text}"}]}]}}'::jsonb
+  )
+) ->> 'version';
+select pg_sleep(0.6);
+commit;
+`;
+  const [u1, u2] = await runConcurrently([autosave("first"), autosave("second")]);
+  const committed = [u1, u2].filter((s) => s.code === 0);
+  const rejected = [u1, u2].filter((s) => s.code !== 0);
+  const finalVersion = await queryValue(`
+    select version from public.research_entries where id = '${entryId}';`);
+  record(
+    "concurrent autosaves on one expectedVersion serialise",
+    committed.length === 1 &&
+      rejected.length === 1 &&
+      rejected[0].stderr.includes("stale_version") &&
+      finalVersion === "2",
+    `committed=${committed.length} rejected=${rejected.length} version=${finalVersion}`,
+  );
+
+  // 3. Concurrent reveals of one revision → both succeed, one reveal row.
+  const revisionId = await queryValue(`
+begin;
+select private.publish_research_revision(
+  '${WORKSPACE}', 'observation', '${observationId}',
+  ${BE04_STAGE1_JSON}, ${BE04_STAGE2_JSON}, '{"fixture": "concurrency"}'::jsonb,
+  'synthetic', 'fixture', 'v1', 1, null, '[]'::jsonb, true
+) ->> 'revisionId';
+commit;
+`);
+  const revealSql = `
+begin;
+${asUser(OWNER)}
+select research_api.reveal_learning(
+  '${WORKSPACE}', 'observation', '${observationId}', '${revisionId}'
+) -> 'stage2' ->> 'state';
+select pg_sleep(0.5);
+commit;
+`;
+  const [r1, r2] = await runConcurrently([revealSql, revealSql]);
+  const revealRows = await queryValue(`
+    select count(*) from private.observation_reveals
+     where observation_id = '${observationId}' and revision_id = '${revisionId}';`);
+  record(
+    "concurrent reveals of one revision are idempotent",
+    r1.code === 0 && r2.code === 0 && revealRows === "1",
+    `reveals=${revealRows} states=${r1.stdout.trim().split("\n")[0]},${r2.stdout.trim().split("\n")[0]}`,
+  );
+
+  await runSql(`
+    delete from private.observation_reveals
+     where workspace_id = '${WORKSPACE}' and observation_id = '${observationId}';
+    delete from private.observation_revisions
+     where workspace_id = '${WORKSPACE}' and observation_id = '${observationId}';
+    delete from public.research_entries
+     where workspace_id = '${WORKSPACE}' and observation_id = '${observationId}';
+    delete from public.observations
+     where workspace_id = '${WORKSPACE}' and id = '${observationId}';
+    delete from private.idempotency_records
+     where workspace_id = '${WORKSPACE}'
+       and idempotency_key in ('concurrency-research-race-obs', 'concurrency-research-create');
+  `);
+}
+
 async function main() {
   const reachable = await runSql("select 1;");
   if (reachable.code !== 0) {
@@ -588,6 +718,7 @@ async function main() {
   await scenarioArchivalBeatsRelationshipCreation();
   await scenarioRelationshipBeatsArchival();
   await scenarioConcurrentPublication();
+  await scenarioResearchAutosaveAndReveal();
 
   const failed = results.filter((result) => !result.ok);
   for (const result of results) {

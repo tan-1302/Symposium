@@ -101,6 +101,18 @@ async function main() {
   const jarB = await signIn(SEED_B);
   pass("two seeded users sign in through the auth routes");
 
+  // Source metadata must be reveal-aware (BE-04-R1) ---------------------------
+  const sourcesBefore = await apiRequest("/api/v1/sources", { jar: jarA });
+  assert.equal(sourcesBefore.status, 200, sourcesBefore.text);
+  assert.equal(sourcesBefore.text.includes(POST_REVEAL_CANARY), false);
+  assert.equal(sourcesBefore.json.data.length, 3);
+  pass("source listing hides post-reveal source metadata before reveal");
+
+  const badId = await apiRequest("/api/v1/learning/observation/not-a-uuid", { jar: jarA });
+  assert.equal(badId.status, 400);
+  assert.equal(badId.json.error.code, "invalid_request");
+  pass("malformed path identifiers return 400 invalid_request");
+
   // Stage 2 spoiler protection (locked projection) ---------------------------
   const locked = await apiRequest(`/api/v1/learning/observation/${SEED_OBSERVATION}`, { jar: jarA });
   assert.equal(locked.status, 200, locked.text);
@@ -153,6 +165,12 @@ async function main() {
   assert.equal(revealed.json.data.stage2.state, "revealed");
   assert.equal(revealed.text.includes(STAGE2_CANARY), true);
   pass("explicit reveal returns Stage 2 content");
+
+  const sourcesAfter = await apiRequest("/api/v1/sources", { jar: jarA });
+  assert.equal(sourcesAfter.status, 200, sourcesAfter.text);
+  assert.equal(sourcesAfter.text.includes(POST_REVEAL_CANARY), true);
+  assert.equal(sourcesAfter.json.data.length, 4);
+  pass("the gated source appears in the listing only after the user reveal");
 
   const reloaded = await apiRequest(`/api/v1/learning/observation/${SEED_OBSERVATION}`, { jar: jarA });
   assert.equal(reloaded.json.data.stage2.state, "revealed");

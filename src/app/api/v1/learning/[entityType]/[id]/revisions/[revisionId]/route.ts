@@ -1,7 +1,7 @@
-import { parseContract, uuidSchema } from "@/domain/contracts";
 import {
   createResearchRouteContext,
   entityRefFromParams,
+  parsePathUuid,
   type ResearchRouteArgs,
 } from "@/server/research/route-support";
 import { handleApiRoute, jsonData } from "@/server/http/responses";
@@ -12,7 +12,7 @@ export async function GET(request: Request, context: ResearchRouteArgs) {
     const { learning } = await createResearchRouteContext(request);
     const entityRef = await entityRefFromParams(context);
     const params = await context.params;
-    const revisionId = parseContract(uuidSchema, params.revisionId, "revision id");
+    const revisionId = parsePathUuid(params.revisionId, "revision id");
     return jsonData(await learning.getRevisionLearning(entityRef, revisionId));
   });
 }
