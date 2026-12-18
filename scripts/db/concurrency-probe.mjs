@@ -19,6 +19,15 @@
  *      exactly one succeeds, no newer edit is discarded silently.
  *   5. Two sessions provision the same account at once: exactly one private
  *      workspace, one owner membership, one profile, identical workspace id.
+ *   6. Session A archives an observation (holding FOR UPDATE) while session B
+ *      creates a relationship containing it: the relationship must be rejected
+ *      with `archived_member` and no active relationship may reference an
+ *      archived observation.
+ *   7. Session A creates a relationship (holding FOR SHARE on its members)
+ *      while session B archives one member: the archive waits, re-reads the
+ *      incident relationships and archives the just-created relationship too.
+ *
+ * Scenarios 6 and 7 use dedicated canary observations so the seed stays intact.
  *
  * Usage: node scripts/db/concurrency-probe.mjs
  * Requires the local stack: npx supabase@3.6.0 start
@@ -318,6 +327,170 @@ commit;
   `);
 }
 
+/** Dedicated canary observation used by the archival/relationship races. */
+async function createCanaryObservation(title, key) {
+  return queryValue(`
+begin;
+${asUser(OWNER)}
+select api.create_observation(
+  '${WORKSPACE}',
+  '{"kind": "observation", "title": "${title}"}'::jsonb,
+  repeat('a', 64),
+  '${key}'
+) ->> 'id';
+commit;
+`);
+}
+
+async function cleanupArchiveCanaries() {
+  await runSql(`
+    delete from public.connections
+     where workspace_id = '${WORKSPACE}'
+       and title like 'CONCURRENCY_CANARY_ARCHIVE%';
+    delete from public.observations
+     where workspace_id = '${WORKSPACE}'
+       and title like 'CONCURRENCY_CANARY_ARCHIVE%';
+    delete from private.idempotency_records
+     where workspace_id = '${WORKSPACE}'
+       and idempotency_key like 'concurrency-archive%';
+  `);
+}
+
+async function activeConnectionsWithArchivedMembers() {
+  return queryValue(`
+    select count(*)
+      from public.connections c
+      join public.connection_members m
+        on m.workspace_id = c.workspace_id and m.connection_id = c.id
+      join public.observations o
+        on o.workspace_id = m.workspace_id and o.id = m.observation_id
+     where c.workspace_id = '${WORKSPACE}'
+       and c.status <> 'archived'
+       and o.status = 'archived';`);
+}
+
+async function scenarioArchivalBeatsRelationshipCreation() {
+  const anchor = await createCanaryObservation(
+    "CONCURRENCY_CANARY_ARCHIVE_A",
+    "concurrency-archive-a",
+  );
+  const other = await createCanaryObservation(
+    "CONCURRENCY_CANARY_ARCHIVE_B",
+    "concurrency-archive-b",
+  );
+  const connectionTitle = "CONCURRENCY_CANARY_ARCHIVE_CONN";
+
+  const archiveSql = `
+begin;
+${asUser(OWNER)}
+select api.archive_observation('${WORKSPACE}', '${anchor}', 1) ->> 'version';
+select pg_sleep(0.8);
+commit;
+`;
+  const createSql = `
+begin;
+${asUser(OWNER)}
+select pg_sleep(0.4);
+select api.create_connection(
+  '${WORKSPACE}',
+  jsonb_build_object(
+    'kind', 'connection',
+    'title', '${connectionTitle}',
+    'memberIds', jsonb_build_array('${anchor}', '${other}')
+  ),
+  repeat('b', 64),
+  'concurrency-archive-conn-1'
+) ->> 'id';
+commit;
+`;
+
+  const [archive, create] = await runConcurrently([archiveSql, createSql]);
+  const createdRows = await queryValue(`
+    select count(*) from public.connections
+     where workspace_id = '${WORKSPACE}' and title = '${connectionTitle}';`);
+  const staleActive = await activeConnectionsWithArchivedMembers();
+
+  record(
+    "archival holding the observation lock rejects a concurrent relationship",
+    archive.code === 0 &&
+      create.code !== 0 &&
+      create.stderr.includes("archived_member") &&
+      createdRows === "0" &&
+      staleActive === "0",
+    `archive=${archive.code === 0 ? "committed" : trimmed(archive.stderr)} create=${
+      create.code !== 0 ? "rejected(archived_member)" : "COMMITTED"
+    } rows=${createdRows} activeWithArchivedMember=${staleActive}`,
+  );
+
+  await cleanupArchiveCanaries();
+}
+
+async function scenarioRelationshipBeatsArchival() {
+  const first = await createCanaryObservation(
+    "CONCURRENCY_CANARY_ARCHIVE_C",
+    "concurrency-archive-c",
+  );
+  const second = await createCanaryObservation(
+    "CONCURRENCY_CANARY_ARCHIVE_D",
+    "concurrency-archive-d",
+  );
+  const connectionTitle = "CONCURRENCY_CANARY_ARCHIVE_ORDER2";
+
+  const createSql = `
+begin;
+${asUser(OWNER)}
+select api.create_connection(
+  '${WORKSPACE}',
+  jsonb_build_object(
+    'kind', 'connection',
+    'title', '${connectionTitle}',
+    'memberIds', jsonb_build_array('${first}', '${second}')
+  ),
+  repeat('c', 64),
+  'concurrency-archive-conn-2'
+) ->> 'id';
+select pg_sleep(0.8);
+commit;
+`;
+  const archiveSql = `
+begin;
+${asUser(OWNER)}
+select pg_sleep(0.4);
+select api.archive_observation('${WORKSPACE}', '${first}', 1) ->> 'archivedRelationshipIds';
+commit;
+`;
+
+  const [create, archive] = await runConcurrently([createSql, archiveSql]);
+  const connectionId = await queryValue(`
+    select id from public.connections
+     where workspace_id = '${WORKSPACE}' and title = '${connectionTitle}';`);
+  const status = await queryValue(`
+    select status from public.connections where id = '${connectionId}';`);
+  const memberCount = await queryValue(`
+    select count(*) from public.connection_members where connection_id = '${connectionId}';`);
+  const archivedIdsLine = archive.stdout
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .pop() ?? "";
+  const staleActive = await activeConnectionsWithArchivedMembers();
+
+  record(
+    "relationship creation holding member locks is archived by the following archive",
+    create.code === 0 &&
+      archive.code === 0 &&
+      status === "archived" &&
+      memberCount === "2" &&
+      archivedIdsLine.includes(connectionId) &&
+      staleActive === "0",
+    `create=${create.code === 0 ? "committed" : trimmed(create.stderr)} archive=${
+      archive.code === 0 ? "committed" : trimmed(archive.stderr)
+    } status=${status} members=${memberCount} archivedIds=${trimmed(archivedIdsLine, 80)}`,
+  );
+
+  await cleanupArchiveCanaries();
+}
+
 async function main() {
   const reachable = await runSql("select 1;");
   if (reachable.code !== 0) {
@@ -333,6 +506,8 @@ async function main() {
   await scenarioLayoutVersion();
   await scenarioResearchEditDelete();
   await scenarioConcurrentProvisioning();
+  await scenarioArchivalBeatsRelationshipCreation();
+  await scenarioRelationshipBeatsArchival();
 
   const failed = results.filter((result) => !result.ok);
   for (const result of results) {

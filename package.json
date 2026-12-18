@@ -11,6 +11,7 @@
     "test": "vitest run",
     "verify:fe03b": "node scripts/verify-fe03b.mjs",
     "verify:be02": "node scripts/auth/verify-be02.mjs",
+    "verify:be03": "node scripts/graph/verify-be03.mjs",
     "verify:fe03c": "node scripts/verify-fe03c.mjs",
     "verify:fe03d": "node scripts/verify-fe03d.mjs",
     "verify:regression": "node scripts/verify-regression.mjs",
