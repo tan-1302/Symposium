@@ -7,6 +7,8 @@ import type {
   VersionedDeleteOptions,
 } from "@/domain/contracts";
 import {
+  UUID_PATTERN,
+  idempotencyKeySchema,
   idempotencyScopeKey,
   mutationOptionsSchema,
   parseContract,
@@ -20,6 +22,7 @@ import {
   researchEntryTypeSchema,
   updateResearchEntryInputSchema,
   type CreateResearchEntryInput,
+  type ResearchCreationResolution,
   type ResearchEntry,
   type ResearchEntryList,
   type ResearchEntryUnavailable,
@@ -50,15 +53,39 @@ type DtoResult =
   | { readonly ok: true; readonly entry: ResearchEntry }
   | { readonly ok: false; readonly reason: "unsupported_document" | "invalid_record" };
 
+type KnownResearchEntryType = "hypothesis" | "raw_thought" | "investigation";
+
+function isKnownResearchType(value: unknown): value is KnownResearchEntryType {
+  return (
+    value === "hypothesis" ||
+    value === "raw_thought" ||
+    value === "investigation"
+  );
+}
+
 function toDtoResult(record: ResearchEntryRecord): DtoResult {
+  if (!record || typeof record !== "object") {
+    return { ok: false, reason: "invalid_record" };
+  }
   try {
+    let content: ReturnType<typeof parseRichDoc>;
+    try {
+      content = parseRichDoc(record.content);
+    } catch {
+      return {
+        ok: false,
+        reason: isKnownResearchType(record.type)
+          ? "unsupported_document"
+          : "invalid_record",
+      };
+    }
     const entry = parseContract(
       researchEntrySchema,
       {
         id: record.id,
         entityRef: record.entityRef,
         type: record.type,
-        content: parseRichDoc(record.content),
+        content,
         version: record.version,
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
@@ -69,15 +96,9 @@ function toDtoResult(record: ResearchEntryRecord): DtoResult {
     );
     return { ok: true, entry };
   } catch {
-    // Legacy/unknown rows stay in storage untouched. Never surface their raw
-    // content or parser details through errors.
-    const reason =
-      record.type === "hypothesis" ||
-      record.type === "raw_thought" ||
-      record.type === "investigation"
-        ? "unsupported_document"
-        : "invalid_record";
-    return { ok: false, reason };
+    // Legacy/unknown or malformed rows stay in storage untouched. Never surface
+    // their raw content or parser details through errors.
+    return { ok: false, reason: "invalid_record" };
   }
 }
 
@@ -103,28 +124,41 @@ function toUnavailable(
   record: ResearchEntryRecord,
   fallbackRef: EntityRef,
 ): ResearchEntryUnavailable | null {
+  if (!record || typeof record !== "object") return null;
   const result = toDtoResult(record);
   if (result.ok) return null;
-  const idOk = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-    record.id,
-  );
-  if (!idOk) return null;
+  const candidate = record as Partial<ResearchEntryRecord> & {
+    readonly entityRef?: unknown;
+    readonly entityId?: unknown;
+  };
+  if (typeof candidate.id !== "string" || !UUID_PATTERN.test(candidate.id)) {
+    return null;
+  }
+  const entityCandidate =
+    typeof candidate.entityRef === "object" && candidate.entityRef !== null
+      ? (candidate.entityRef as { type?: unknown; id?: unknown })
+      : null;
   const entityRefOk =
-    record.entityRef &&
-    (record.entityRef.type === "observation" ||
-      record.entityRef.type === "connection") &&
-    typeof record.entityRef.id === "string" &&
-    record.entityRef.id === record.entityId;
-  const typeResult = researchEntryTypeSchema.safeParse(record.type);
+    entityCandidate !== null &&
+    (entityCandidate.type === "observation" ||
+      entityCandidate.type === "connection") &&
+    typeof entityCandidate.id === "string" &&
+    entityCandidate.id === candidate.entityId;
+  const typeResult =
+    typeof candidate.type === "string"
+      ? researchEntryTypeSchema.safeParse(candidate.type)
+      : null;
   return {
-    id: record.id,
-    entityRef: entityRefOk ? record.entityRef : fallbackRef,
-    type: typeResult.success ? typeResult.data : null,
+    id: candidate.id,
+    entityRef: entityRefOk
+      ? { type: entityCandidate.type as EntityRef["type"], id: entityCandidate.id as string }
+      : fallbackRef,
+    type: typeResult?.success ? typeResult.data : null,
     version:
-      typeof record.version === "number" &&
-      Number.isInteger(record.version) &&
-      record.version > 0
-        ? record.version
+      typeof candidate.version === "number" &&
+      Number.isInteger(candidate.version) &&
+      candidate.version > 0
+        ? candidate.version
         : null,
     reason: result.reason,
     message:
@@ -170,12 +204,9 @@ export class MockResearchRepository implements ResearchRepository {
       entityRef.type,
       entityRef.id,
     ]);
-    const sorted = [...records].sort((a, b) =>
-      b.updatedAt.localeCompare(a.updatedAt),
-    );
     const entries: ResearchEntry[] = [];
     const unavailable: ResearchEntryUnavailable[] = [];
-    for (const record of sorted) {
+    for (const record of records) {
       const converted = toDtoResult(record);
       if (converted.ok) {
         entries.push(converted.entry);
@@ -184,6 +215,10 @@ export class MockResearchRepository implements ResearchRepository {
         if (item) unavailable.push(item);
       }
     }
+    entries.sort((a, b) => {
+      const byUpdated = b.updatedAt.localeCompare(a.updatedAt);
+      return byUpdated !== 0 ? byUpdated : a.id.localeCompare(b.id);
+    });
     unavailable.sort((a, b) => a.id.localeCompare(b.id));
     return { entries, unavailable };
   }
@@ -292,6 +327,65 @@ export class MockResearchRepository implements ResearchRepository {
       await idempotencyStore.put(idempotencyRecord);
       await tx.done;
       return toDto(record);
+    } catch (error) {
+      try {
+        tx.abort();
+      } catch {
+        // Already completed or aborted.
+      }
+      try {
+        await tx.done;
+      } catch {
+        // Expected AbortError.
+      }
+      throw error;
+    }
+  }
+
+  async resolveCreateEntry(
+    idempotencyKey: string,
+  ): Promise<ResearchCreationResolution> {
+    const parsedKey = parseContract(
+      idempotencyKeySchema,
+      idempotencyKey,
+      "idempotency key",
+    );
+    const db = await this.open();
+    const operation: IdempotencyOperation = "create:research";
+    const scopeKey = idempotencyScopeKey(
+      this.options.workspaceId,
+      this.options.userId,
+      operation,
+      parsedKey,
+    );
+    const tx = db.transaction(["idempotency", "researchEntries"], "readonly");
+    try {
+      const record = await tx.objectStore("idempotency").get(scopeKey);
+      if (!record) {
+        await tx.done;
+        return { status: "unused" };
+      }
+      if (
+        record.operation !== operation ||
+        record.workspaceId !== this.options.workspaceId ||
+        record.userId !== this.options.userId ||
+        record.key !== parsedKey
+      ) {
+        await tx.done;
+        return { status: "unused" };
+      }
+      const original = await tx
+        .objectStore("researchEntries")
+        .get(record.resultId);
+      await tx.done;
+      if (!original || original.workspaceId !== this.options.workspaceId) {
+        return { status: "missing", entryId: record.resultId };
+      }
+      const converted = toDtoResult(original);
+      if (!converted.ok) {
+        return { status: "unavailable", entryId: record.resultId };
+      }
+      return { status: "created", entry: converted.entry };
     } catch (error) {
       try {
         tx.abort();

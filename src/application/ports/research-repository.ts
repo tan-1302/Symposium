@@ -6,6 +6,7 @@ import type {
 } from "@/domain/contracts";
 import type {
   CreateResearchEntryInput,
+  ResearchCreationResolution,
   ResearchEntry,
   ResearchEntryList,
   UpdateResearchEntryInput,
@@ -24,6 +25,14 @@ export interface ResearchRepository {
     input: CreateResearchEntryInput,
     options: MutationOptions,
   ): Promise<ResearchEntry>;
+  /**
+   * Authorized lookup of a workspace/user-scoped `create:research` idempotency
+   * key. Used only to recover a committed creation whose response was lost;
+   * it never creates, deletes or rotates keys.
+   */
+  resolveCreateEntry(
+    idempotencyKey: string,
+  ): Promise<ResearchCreationResolution>;
   updateEntry(
     id: UUID,
     input: UpdateResearchEntryInput,

@@ -1,25 +1,22 @@
 # Symposium development log
 
-Status: Frontend **Phase 04-R1 complete** on `frontend-dev` — research integrity
-and functional completion for Observation and Self-Observation workspaces — and
-backend **BE-01 + BE-01-R1 + BE-02 + BE-02-R1 merged into `main`** (`75572ad`,
-synchronized into `frontend-dev`). FE-04-R1 resolves all eight independent Codex
-findings: canonical nested structured-document editing, base-versioned draft
-recovery, completed structured Self-Observation editing, manual sources, local
-attachments, safe personal links, repository autosave, per-entry unsupported
-research isolation, keyboard accessibility, deleted-elsewhere recovery and
-corrected backend/spike documentation. The running frontend remains on the
-IndexedDB demo adapter: no PostgreSQL connection, real frontend authentication,
-AI provider or hosted storage is wired up. BE-03 is System 2 work and has not
-been touched.
+Status: Frontend **Phase 04-R2 complete** on `frontend-dev` — focused corrective
+milestone for research autosave identity recovery, attachment finalization/removal
+atomicity and malformed research metadata isolation, preserving all FE-04 and
+FE-04-R1 functionality — and backend **BE-01 + BE-01-R1 + BE-02 + BE-02-R1
+merged into `main`** (`75572ad`, synchronized into `frontend-dev`). The running
+frontend remains on the IndexedDB demo adapter: no PostgreSQL connection, real
+frontend authentication, AI provider or hosted storage is wired up. BE-03/BE-04
+remain System 2 work and have not been touched.
 
 ## Current milestone
 
-Frontend: FE-04-R1 — **complete, verified locally and committed on
-`frontend-dev`; awaiting owner approval to push/merge.** FE-03A/03B/03C/03D and
-the FE-04 baseline are preserved. Backend: BE-01/BE-02 are merged into `main`
-and included in the local `frontend-dev` merge; **System 2 BE-03 is developing
-separately and is not present in this tree.**
+Frontend: FE-04-R2 — **complete, verified locally and committed on
+`frontend-dev`; awaiting independent acceptance review; not pushed or merged.**
+FE-03A/03B/03C/03D, FE-04 baseline and FE-04-R1 are preserved. Backend:
+BE-01/BE-02 are merged into `main` and included in the local `frontend-dev`
+merge; **System 2 BE-03/BE-04 are developing separately and are not present in
+this tree.**
 
 **PostgreSQL compatibility status (corrected):** the FE-03A PostgreSQL
 compatibility spike **was executed under BE-01 on 2026-12-15** and recorded in
@@ -27,9 +24,111 @@ compatibility spike **was executed under BE-01 on 2026-12-15** and recorded in
 assertions, 18 mapping checks, 5 concurrency scenarios, exact LaTeX/JSONB and
 RLS evidence). Older FE-03-era log entries that described the spike as blocked
 or unexecuted are retained for history with superseded-status notes. Current
-FE-04-R1 verification is against the mock IndexedDB adapter and browser; live
+FE-04-R2 verification is against the mock IndexedDB adapter and browser; live
 backend adapter integration for graph/research/sources/attachments remains
-pending BE-03/BE-04 and the future HTTP adapter.
+pending BE-03/BE-04 and the future HTTP adapter. Local BE-02 verification remains
+blocked because no local Supabase environment/credentials exist; it was not
+bypassed.
+
+---
+
+## 2026-12-18 — FE-04-R2: autosave identity and attachment transaction integrity
+
+- **Task:** resolve the three remaining findings from independent Codex review
+  of FE-04-R1 (`6fe04d0`) without redesign, feature expansion or backend
+  changes. **Branch:** `frontend-dev`; no push or merge.
+- **1. New research autosave identity:** root cause was persistence derived from
+  immutable `initial.mode` (`baseVersion: null`, original creation key, no entry
+  UUID persisted after first autosave) plus automatic idempotency-key rotation
+  on conflict, which created a second v1 entry. Local draft schema moved to v3
+  (`draftId`, workspace/actor/entity identity, `entryId`, `type`, `baseVersion`,
+  `createIdempotencyKey`, `legacy`, pending content) with v1/v2 migration that
+  preserves content and validates scope. `ResearchEditorSheet` now explicitly
+  transitions create → edit after first committed save, writes identity
+  immediately when newer edits remain, and asynchronously recovers restored
+  drafts by resolving entry identity or the creation key, fetching the current
+  authorized entry, comparing persisted base version and requiring explicit
+  resolution for stale drafts. Added additive read-only creation resolution
+  contract (`ResearchCreationResolution`, `ResearchRepository.resolveCreateEntry`,
+  `KnowledgeServiceApi.resolveResearchCreation`) in the mock adapter using one
+  indexedDB transaction; idempotency conflicts no longer rotate keys, and
+  committed-but-interrupted creation resumes updating the original UUID. Deleted
+  entries are not resurrected; legacy drafts without identity/key present an
+  explicit `unresolved_new` recovery state; Save as new entry remains explicit
+  and pre-persists a recoverable key.
+- **2. Attachment finalization/removal race:** root cause was reading the
+  attachment before awaiting `Blob.arrayBuffer()` and then unconditionally
+  `put`ting the stale record, resurrecting removed attachments; removal and
+  failure marking also used stale reads. `MockAttachmentRepository` now
+  completes byte processing/signature validation before opening the final
+  readwrite transaction, then re-verifies entity/actor authorization, intent
+  identity, existence, `pending` state and metadata before atomically writing
+  `ready` + bytes. Removal is one readwrite transaction; failure marking only
+  transitions `pending → failed`; upload intent verifies the entity in its write
+  transaction. Typed `not_found`/`validation`/`conflict` errors, repeated
+  finalization, MIME/size/signature validation and object URL cleanup are
+  preserved.
+- **3. Malformed research metadata:** root cause was sorting raw rows with
+  `b.updatedAt.localeCompare(a.updatedAt)` before per-record validation; null or
+  missing timestamps crashed the whole list. `MockResearchRepository` now
+  classifies each row before sorting (`unsupported_document` for known-type
+  document failures, `invalid_record` for metadata/contract failures), sorts
+  valid entries deterministically (`updatedAt` desc, `id` asc) and unavailable
+  descriptors by `id` asc, preserves malformed rows untouched and never exposes
+  private content/titles/parser errors.
+- **4. Audit:** verified research autosave vs explicit Save, research update vs
+  deletion, draft restoration vs concurrent editing, attachment finalization vs
+  removal/failure, and source update vs unlinking. Source update/unlink already
+  used single readwrite transactions; added a regression test proving a stale
+  update after unlink rejects and does not resurrect source or link. No further
+  reproducible integrity defect was found.
+- **Regression coverage:** added `draft-storage` migration/scope tests,
+  `draft-recovery.test.ts` (9), `mock-research-r2.test.ts` (6),
+  `mock-attachment-concurrency.test.ts` (7, including the exact controlled
+  `Blob.arrayBuffer` barrier), and `scripts/verify-fe04-r2.mjs` (8 browser
+  groups against the production build asserting persisted IndexedDB state for
+  all three Codex scenarios plus interrupted response, rapid edits/overlapping
+  Save, stale create-origin draft, deleted recovery, malformed metadata and
+  draft entity-scope isolation). Updated R1 script draft schema assertion 2→3
+  and stabilized FE-03C with a 420 ms wait for the existing 300 ms fitView
+  animation (assertions unchanged).
+- **Documentation:** added `docs/FE-04-R2-CORRECTIVE-REPORT.md`; appended R2
+  addendum to `docs/FE-04-R1-HANDOFF.md` §8 and
+  `docs/SYMPOSIUM_INTEGRATION_CONTRACT.md`; distinguished local frontend
+  details from System 2/BE-04 requirements. No backend migration, RLS, auth or
+  Docker files changed; PostgreSQL is not activated in the frontend.
+- **Verification environment note:** `npm` was not available on PATH in this
+  execution environment. Each package script's exact underlying command was run
+  with Node v24.22.3 (ESLint, `tsc --noEmit`, Vitest, Next build, and the
+  `scripts/verify-*.mjs` files) against the production build on port 3100.
+- **Actual verification results:**
+
+| Gate | Command equivalent | Result |
+| --- | --- | --- |
+| Lint | `npm run lint` (eslint .) | exit **0** |
+| Types | `npm run typecheck` (tsc --noEmit) | exit **0** |
+| Unit/contract | `npm test` (vitest run) | exit **0** — **45 files / 257 tests** |
+| Build | `npm run build` (next build) | exit **0** |
+| FE-03B browser checks | `npm run verify:fe03b` | exit **0** — **22 checks** |
+| FE-03C browser checks | `npm run verify:fe03c` | exit **0** — **14 checks** |
+| FE-03D browser checks | `npm run verify:fe03d` | exit **0** — **24 checks** |
+| FE-03 regression | `npm run verify:regression` | exit **0** — **18 checks** |
+| FE-04 browser acceptance | `npm run verify:fe04` | exit **0** — **20 checks** |
+| FE-04-R1 integrity browser acceptance | `npm run verify:fe04-r1` | exit **0** — **18 checks** |
+| FE-04-R2 corrective browser acceptance | `npm run verify:fe04-r2` | exit **0** — **8 groups** |
+
+- **Before/after evidence:** baseline FE-04-R1 build reproduced 2 version-1
+  research entries in the exact Codex autosave scenario and a ready attachment
+  recreated after removal during paused `Blob.arrayBuffer`; after FE-04-R2 the
+  same browser checks assert exactly 1 original UUID at version 2 with updated
+  content and zero attachment record/bytes after removal. Full report in
+  `docs/FE-04-R2-CORRECTIVE-REPORT.md`.
+- **Outstanding limitations:** BE-02 verification remains blocked by absent
+  local Supabase environment configuration (not bypassed); live BE-04 HTTP
+  parity for additive creation resolution and attachment conditional finalize is
+  pending System 2; legacy drafts without identity/key remain explicitly
+  unresolved until user action; stored rows without a valid UUID are skipped
+  untouched; no push/merge/deployment performed.
 
 ---
 

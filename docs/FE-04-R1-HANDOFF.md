@@ -193,3 +193,109 @@ interface AttachmentRepository {
   `src/components` and docs/scripts.
 - Before any future HTTP adapter switch, add endpoint parity tests for the
   contracts above and keep API mode fail-closed until all required ports exist.
+
+## 8. FE-04-R2 corrective addendum (2026-12-18)
+
+FE-04-R2 fixes three integrity findings on top of `6fe04d0` without changing
+existing shared endpoints or error shapes. Full evidence is in
+`docs/FE-04-R2-CORRECTIVE-REPORT.md`.
+
+### 8.1 Additive research creation-resolution contract
+
+Additive browser/application contract in `src/domain/research.ts`:
+
+```ts
+type ResearchCreationResolution =
+  | { status: "unused" }
+  | { status: "created"; entry: ResearchEntry }
+  | { status: "missing"; entryId: UUID }
+  | { status: "unavailable"; entryId: UUID };
+
+research.resolveCreateEntry(idempotencyKey): Promise<ResearchCreationResolution>;
+knowledge.resolveResearchCreation(idempotencyKey): Promise<ResearchCreationResolution>;
+```
+
+- Scope is the existing `(workspaceId, userId, "create:research", key)` scope.
+  The lookup is read-only: it never creates, deletes or rotates keys.
+- `unused` means no idempotency record exists, so the same key may still be used
+  for the original new-entry creation.
+- `created` returns the original committed entry (authorized workspace scope;
+  callers also verify parent entity/type before applying). `missing` proves the
+  key was consumed but the entry was later deleted: callers must not recreate
+  under that key or resurrect the entry. `unavailable` means the entry exists
+  but its stored document cannot be safely updated.
+- Existing create semantics are unchanged: same key + equivalent canonical
+  request replays the original; same key + different request returns
+  `conflict` (409). This lookup lets a client distinguish “creation committed
+  but response/identity persistence was interrupted” from “creation never
+  happened” without guessing.
+- **System 2 requirement (BE-04):** expose an authorized idempotency-key
+  resolution mechanism (or an equivalent recoverable replay endpoint that
+  returns the original result for a committed key without requiring a matching
+  request hash) with the same `unused/created/missing/unavailable` semantics
+  and `(workspace_id, user_id, operation, key)` scoping. Do not auto-rotate
+  keys after 409; do not delete idempotency records when the result entity is
+  deleted (they must remain resolvable as `missing` at least for the retention
+  window). Export/HTTP path naming is intentionally left to System 2
+  coordination; no existing route was modified here.
+
+### 8.2 Local draft schema v3 and editor recovery (frontend-local detail)
+
+- Local draft schema moves v2 → v3 to persist `draftId`, `workspaceId`,
+  `userId`, `entityRef`, `entryId`, research `type`, `baseVersion`,
+  `createIdempotencyKey`, pending `title`/`blocks`, `savedAt` and `legacy`.
+  Migration reads v1/v2 drafts without deleting content; identity is validated
+  against the scoped local-storage key. No server contract change is implied.
+- After a successful first repository autosave/create, the editor transitions
+  from new-entry creation to existing-entry editing and updates the persisted
+  draft identity/base version; subsequent autosaves/explicit saves send
+  `expectedVersion` updates against the same UUID. The immutable initial editor
+  mode is no longer authoritative for persistence state.
+- Reload recovery resolves persisted `entryId` (or creation key via §8.1),
+  fetches the current authorized entry, compares persisted `baseVersion` with
+  current `version`, resumes safe updates, and requires explicit resolution for
+  stale drafts. Creation resolved at version 1 with no persisted identity may
+  adopt base 1; advanced versions conflict. Deleted entries are never
+  resurrected. Legacy drafts without identity/key present an explicit recovery
+  state and stay preserved.
+- `Save as new entry` remains an explicit user-confirmed creation with a fresh
+  key; its draft/key is pre-persisted for interrupted-response recovery and
+  reused across in-session retries.
+
+### 8.3 Attachment lifecycle atomicity requirement
+
+- Local `MockAttachmentRepository` now performs asynchronous byte processing
+  (`Blob.arrayBuffer()` and signature validation) before opening the final
+  readwrite transaction, then re-reads and verifies workspace/actor/entity
+  authorization, intent identity, existence, `pending` state and metadata
+  before atomically writing `ready` + bytes. Removal is an atomic readwrite
+  transaction; failure marking only transitions `pending → failed`. Removed or
+  invalidated intents reject with typed `not_found`/`validation`/`conflict` and
+  leave no binary record.
+- **System 2 requirement (BE-04/BE-05 attachment endpoints):** implement
+  finalize as a conditional atomic transition against authoritative storage
+  (e.g. transaction/row lock or `UPDATE ... WHERE state='pending' AND
+  deleted_at IS NULL`) after processing uploaded bytes; never upsert a stale
+  read. Removal and finalization must serialize across requests/tabs, removal
+  must not leave an orphan Storage object, and repeated finalization of an
+  already-ready attachment must remain idempotent (return prior metadata
+  without rewriting explicit content). Use typed 404/409/422-equivalent
+  `not_found`/`conflict`/`validation` errors. Existing MIME/size/signature
+  rules and authorization remain unchanged.
+
+### 8.4 Malformed research metadata handling
+
+- `MockResearchRepository.listEntriesWithStatus` now classifies each record
+  before sorting. Known-type document failures stay `unsupported_document`;
+  metadata/contract failures (e.g. `updatedAt: null`, missing timestamp, bad
+  version/title) become `invalid_record`. Valid entries sort `updatedAt` desc
+  then `id` asc; unavailable descriptors sort by `id` asc. Malformed rows remain
+  untouched and safe generic messages never include raw content/titles/parser
+  errors.
+- **System 2 requirement:** apply equivalent per-row classification before any
+  sorting/JSON serialization. Do not fail the whole list for one malformed row;
+  use `invalid_record` for metadata failures and `unsupported_document` for
+  unsupported document versions/structures; preserve deterministic ordering and
+  never rewrite or delete malformed rows. Stored rows with no valid UUID cannot
+  be represented by the existing `ResearchEntryUnavailable` contract and are
+  skipped untouched.

@@ -36,7 +36,13 @@ import {
   readResearchDraft,
   researchDraftKey,
   writeResearchDraft,
+  type ResearchDraftScope,
+  type StoredResearchDraft,
 } from "@/features/research/draft-storage";
+import {
+  planDraftRecovery,
+  type DraftRecoveryConflict,
+} from "@/features/research/draft-recovery";
 import {
   invalidateResearchState,
   researchEntriesKey,
@@ -60,14 +66,11 @@ interface EditorMessage {
   readonly tone: "error" | "info";
 }
 
-interface RestoredDraftConflict {
-  readonly latest: ResearchEntry | null;
-  readonly draftBaseVersion: number | null;
-  readonly legacy: boolean;
-}
+type RestoredDraftConflict = DraftRecoveryConflict;
 
 type AutosaveState =
   | "idle"
+  | "restoring"
   | "unsaved"
   | "saving"
   | "saved"
@@ -104,53 +107,79 @@ export function ResearchEditorSheet({
     userId: runtime.session.userId,
   }));
 
-  const draftStorageKey =
-    intent.mode === "edit" && intent.entry
-      ? `edit:${intent.entry.id}`
-      : `new:${intent.entryType}`;
-  const draftKey = researchDraftKey(
-    sessionSnapshot.workspaceId,
-    sessionSnapshot.userId,
-    intent.entityRef,
-    draftStorageKey,
-  );
+  const newDraftSlot = `new:${intent.entryType}`;
   const createDraftKey = researchDraftKey(
     sessionSnapshot.workspaceId,
     sessionSnapshot.userId,
     intent.entityRef,
-    `new:${intent.entryType}`,
+    newDraftSlot,
   );
 
+  const [initialDraftContext] = React.useState(() => {
+    const scopeFor = (slot: string): ResearchDraftScope => ({
+      workspaceId: sessionSnapshot.workspaceId,
+      userId: sessionSnapshot.userId,
+      entityRef: intent.entityRef,
+      draftStorageKey: slot,
+    });
+    if (intent.mode === "edit" && intent.entry) {
+      const editSlot = `edit:${intent.entry.id}`;
+      const editKey = researchDraftKey(
+        sessionSnapshot.workspaceId,
+        sessionSnapshot.userId,
+        intent.entityRef,
+        editSlot,
+      );
+      const editDraft = readResearchDraft(editKey, scopeFor(editSlot));
+      if (editDraft) {
+        return { key: editKey, slot: editSlot, draft: editDraft };
+      }
+      const createDraft = readResearchDraft(
+        createDraftKey,
+        scopeFor(newDraftSlot),
+      );
+      if (createDraft && createDraft.entryId === intent.entry.id) {
+        return { key: createDraftKey, slot: newDraftSlot, draft: createDraft };
+      }
+      return { key: editKey, slot: editSlot, draft: null };
+    }
+    const createDraft = readResearchDraft(
+      createDraftKey,
+      scopeFor(newDraftSlot),
+    );
+    return { key: createDraftKey, slot: newDraftSlot, draft: createDraft };
+  });
+  const draftKey = initialDraftContext.key;
+
   const [initial] = React.useState(() => {
+    const baseEntry = intent.mode === "edit" ? (intent.entry ?? null) : null;
     const base = {
       mode: intent.mode,
       entityRef: intent.entityRef,
       entityKind: intent.entityKind,
-      title: intent.mode === "edit" ? (intent.entry?.title ?? "") : "",
-      type:
-        intent.mode === "edit"
-          ? (intent.entry?.type ?? intent.entryType)
-          : intent.entryType,
-      blocks:
-        intent.mode === "edit" && intent.entry
-          ? blocksFromRichDoc(intent.entry.content)
-          : createDefaultBlocks(),
-      entry: intent.entry ?? null,
+      title: baseEntry ? (baseEntry.title ?? "") : "",
+      type: baseEntry ? baseEntry.type : intent.entryType,
+      blocks: baseEntry
+        ? blocksFromRichDoc(baseEntry.content)
+        : createDefaultBlocks(),
+      entry: baseEntry,
+      pendingEntryId: baseEntry?.id ?? null,
+      storedDraft: null as StoredResearchDraft | null,
       draftId: crypto.randomUUID(),
       createKey: intent.mode === "create" ? crypto.randomUUID() : null,
-      baseVersion:
-        intent.mode === "edit" && intent.entry ? intent.entry.version : null,
+      baseVersion: baseEntry ? baseEntry.version : null,
       restored: false,
+      restoring: false,
       restoredConflict: null as RestoredDraftConflict | null,
     };
 
-    const stored = readResearchDraft(draftKey);
+    const stored = initialDraftContext.draft;
     if (!stored) return base;
     if (
       draftSignature(stored.title, stored.blocks) ===
       draftSignature(base.title, base.blocks)
     ) {
-      return base;
+      return { ...base, storedDraft: stored };
     }
 
     const draftId = stored.draftId || base.draftId;
@@ -158,48 +187,42 @@ export function ResearchEditorSheet({
       stored.blocks.length > 0
         ? cloneBlocks(stored.blocks)
         : createDefaultBlocks();
+    const common = {
+      ...base,
+      title: stored.title,
+      type: stored.type,
+      blocks,
+      draftId,
+      entry: intent.mode === "edit" ? null : base.entry,
+      pendingEntryId: stored.entryId,
+      storedDraft: stored,
+      createKey: stored.createIdempotencyKey ?? base.createKey,
+      baseVersion: stored.baseVersion,
+      restored: true,
+    };
 
-    if (base.mode === "create") {
+    if (
+      intent.mode === "create" &&
+      stored.entryId === null &&
+      stored.createIdempotencyKey === null
+    ) {
       return {
-        ...base,
-        title: stored.title,
-        type: stored.type,
-        blocks,
-        draftId,
-        createKey: stored.createIdempotencyKey ?? base.createKey,
-        restored: true,
-      };
-    }
-
-    const latest = base.entry;
-    const sameVersion =
-      stored.baseVersion !== null &&
-      latest !== null &&
-      stored.baseVersion === latest.version;
-
-    if (sameVersion) {
-      return {
-        ...base,
-        title: stored.title,
-        blocks,
-        draftId,
-        baseVersion: latest.version,
-        restored: true,
+        ...common,
+        createKey: null,
+        restoring: false,
+        restoredConflict: {
+          latest: null,
+          draftBaseVersion: stored.baseVersion,
+          legacy: true,
+          reason: "unresolved_new" as const,
+        },
       };
     }
 
     return {
-      ...base,
-      title: stored.title,
-      blocks,
-      draftId,
-      baseVersion: stored.baseVersion,
-      restored: false,
-      restoredConflict: {
-        latest,
-        draftBaseVersion: stored.baseVersion,
-        legacy: stored.legacy || stored.baseVersion === null,
-      },
+      ...common,
+      restoring: true,
+      restoredConflict: null,
     };
   });
 
@@ -212,6 +235,7 @@ export function ResearchEditorSheet({
   const [currentEntry, setCurrentEntryState] =
     React.useState<ResearchEntry | null>(initial.entry);
   const currentEntryRef = React.useRef<ResearchEntry | null>(initial.entry);
+  const draftEntryIdRef = React.useRef<string | null>(initial.pendingEntryId);
   const [, setDraftBaseVersionState] = React.useState<number | null>(
     initial.baseVersion,
   );
@@ -228,6 +252,8 @@ export function ResearchEditorSheet({
   const [deletedElsewhere, setDeletedElsewhereState] = React.useState(false);
   const deletedElsewhereRef = React.useRef(false);
   const [recoveryUnavailable, setRecoveryUnavailable] = React.useState(false);
+  const [recovering, setRecoveringState] = React.useState(initial.restoring);
+  const recoveringRef = React.useRef(initial.restoring);
 
   const [past, setPast] = React.useState<readonly TipTapNode[][]>([]);
   const [future, setFuture] = React.useState<readonly TipTapNode[][]>([]);
@@ -240,10 +266,25 @@ export function ResearchEditorSheet({
   );
   const [discardPrompt, setDiscardPrompt] = React.useState(false);
   const [autosaveState, setAutosaveState] = React.useState<AutosaveState>(
-    initial.restored ? "unsaved" : "idle",
+    initial.restoredConflict
+      ? "conflict"
+      : initial.restoring
+        ? "restoring"
+        : initial.restored
+          ? "unsaved"
+          : "idle",
   );
   const createKeyRef = React.useRef<string | null>(initial.createKey);
   const draftIdRef = React.useRef(initial.draftId);
+  const allowCreateRef = React.useRef(
+    intent.mode === "create" ||
+      (initial.storedDraft !== null &&
+        initial.storedDraft.entryId === null &&
+        initial.storedDraft.createIdempotencyKey !== null &&
+        initial.restoring),
+  );
+  const saveAsNewKeyRef = React.useRef<string | null>(null);
+  const saveAsNewDraftIdRef = React.useRef<string | null>(null);
   const saveInFlightRef = React.useRef<Promise<void>>(Promise.resolve());
   const mountedRef = React.useRef(true);
   const executeSaveRef = React.useRef<(kind: "autosave" | "explicit") => Promise<void>>(
@@ -285,6 +326,7 @@ export function ResearchEditorSheet({
 
   function applyEntry(entry: ResearchEntry) {
     currentEntryRef.current = entry;
+    draftEntryIdRef.current = entry.id;
     setCurrentEntryState(entry);
   }
 
@@ -308,20 +350,39 @@ export function ResearchEditorSheet({
     setRestoredConflictState(value);
   }
 
-  function persistDraftNow() {
-    writeResearchDraft(draftKey, {
-      schemaVersion: 2,
+  function setRecovering(value: boolean) {
+    recoveringRef.current = value;
+    setRecoveringState(value);
+  }
+
+  function buildDraftPayload(snapshot: {
+    title: string;
+    type: ResearchEntryType;
+    blocks: readonly TipTapNode[];
+  }): StoredResearchDraft {
+    return {
+      schemaVersion: 3,
       draftId: draftIdRef.current,
-      title,
-      type,
-      blocks,
+      workspaceId: sessionSnapshot.workspaceId,
+      userId: sessionSnapshot.userId,
+      entityRef: initial.entityRef,
+      entryId: currentEntryRef.current?.id ?? draftEntryIdRef.current ?? null,
+      title: snapshot.title,
+      type: snapshot.type,
+      blocks: snapshot.blocks,
       savedAt: new Date().toISOString(),
-      baseVersion:
-        initial.mode === "edit" ? draftBaseVersionRef.current : null,
-      createIdempotencyKey:
-        initial.mode === "create" ? createKeyRef.current : null,
+      baseVersion: draftBaseVersionRef.current,
+      createIdempotencyKey: createKeyRef.current,
       legacy: false,
-    });
+    };
+  }
+
+  function persistDraftState() {
+    writeResearchDraft(draftKey, buildDraftPayload(stateRef.current));
+  }
+
+  function persistDraftNow() {
+    persistDraftState();
   }
 
   function isCurrentSession(): boolean {
@@ -384,24 +445,18 @@ export function ResearchEditorSheet({
   }
 
   async function handleNotFound(): Promise<void> {
+    persistDraftNow();
     if (!(await recheckAccess())) return;
     setConflictBoth(null);
+    setRestoredConflictBoth(null);
     setDeletedElsewhereBoth(true);
     setAutosaveState("conflict");
     setMessage(null);
   }
 
   function handleSaveError(error: unknown): void {
+    persistDraftNow();
     if (isSymposiumError(error) && error.code === "conflict") {
-      if (initial.mode === "create" && !currentEntryRef.current) {
-        createKeyRef.current = crypto.randomUUID();
-        setAutosaveState("error");
-        setMessage({
-          text: "The previous save attempt was already used with a different draft. A fresh save key is ready; save again to create a new entry. Your draft is preserved.",
-          tone: "error",
-        });
-        return;
-      }
       setAutosaveState("conflict");
       return;
     }
@@ -431,6 +486,145 @@ export function ResearchEditorSheet({
     });
   }
 
+  async function loadLatestConflictForEntry(
+    latestRuntime: typeof runtime,
+    entryId: string,
+  ): Promise<void> {
+    try {
+      const result = await latestRuntime.knowledge.listResearchWithStatus(
+        initial.entityRef,
+      );
+      queryClient.setQueryData(
+        researchEntriesKey(
+          sessionSnapshot.workspaceId,
+          sessionSnapshot.userId,
+          initial.entityRef,
+        ),
+        result,
+      );
+      const latest = result.entries.find((entry) => entry.id === entryId) ?? null;
+      if (latest) {
+        draftEntryIdRef.current = latest.id;
+        setConflictBoth(latest);
+        setAutosaveState("conflict");
+        setMessage(null);
+        persistDraftNow();
+      } else {
+        await handleNotFound();
+      }
+    } catch {
+      setAutosaveState("error");
+      setMessage({
+        text: "The latest version could not be loaded. Your draft is preserved; resolve the conflict before retrying.",
+        tone: "error",
+      });
+      persistDraftNow();
+    }
+  }
+
+  async function adoptCommittedCreationForConflict(
+    latestRuntime: typeof runtime,
+    entryType: ResearchEntryType,
+  ): Promise<"retry" | "handled"> {
+    const key = createKeyRef.current;
+    if (!key) {
+      setAutosaveState("error");
+      setMessage({
+        text: "The creation key is unavailable, so the existing entry could not be confirmed. No new entry was created and your draft is preserved.",
+        tone: "error",
+      });
+      persistDraftNow();
+      return "handled";
+    }
+    try {
+      const resolution = await latestRuntime.knowledge.resolveResearchCreation(key);
+      if (resolution.status === "created") {
+        const entry = resolution.entry;
+        const sameEntity =
+          entry.entityRef.type === initial.entityRef.type &&
+          entry.entityRef.id === initial.entityRef.id;
+        if (!sameEntity || entry.type !== entryType) {
+          setRecoveryUnavailable(true);
+          setAutosaveState("error");
+          setMessage({
+            text: "A stored entry matches this creation key but does not belong to this parent entity or entry type. Nothing was overwritten and your draft is preserved locally.",
+            tone: "error",
+          });
+          persistDraftNow();
+          return "handled";
+        }
+        const base = draftBaseVersionRef.current;
+        if (entry.version === 1 && (base === null || base === 1)) {
+          applyEntry(entry);
+          setDraftBase(entry.version);
+          setRestoredConflictBoth(null);
+          setConflictBoth(null);
+          setDeletedElsewhereBoth(false);
+          persistDraftNow();
+          return "retry";
+        }
+        draftEntryIdRef.current = entry.id;
+        setRestoredConflictBoth({
+          latest: entry,
+          draftBaseVersion: base ?? 1,
+          legacy: false,
+          reason: "stale",
+        });
+        setAutosaveState("conflict");
+        persistDraftNow();
+        return "handled";
+      }
+      if (resolution.status === "missing") {
+        draftEntryIdRef.current = resolution.entryId;
+        setConflictBoth(null);
+        setRestoredConflictBoth(null);
+        setDeletedElsewhereBoth(true);
+        setAutosaveState("conflict");
+        setMessage(null);
+        persistDraftNow();
+        return "handled";
+      }
+      if (resolution.status === "unavailable") {
+        draftEntryIdRef.current = resolution.entryId;
+        setRecoveryUnavailable(true);
+        setAutosaveState("error");
+        setMessage({
+          text: "The stored research entry uses an unsupported structure and cannot be safely updated. Your draft is preserved unchanged.",
+          tone: "error",
+        });
+        persistDraftNow();
+        return "handled";
+      }
+      setAutosaveState("error");
+      setMessage({
+        text: "The save reported an idempotency conflict, but no committed entry could be confirmed for this key. No key was rotated. Your draft is preserved; reload before saving again.",
+        tone: "error",
+      });
+      persistDraftNow();
+      return "handled";
+    } catch (error) {
+      persistDraftNow();
+      if (
+        isSymposiumError(error) &&
+        (error.code === "forbidden" || error.code === "unauthenticated")
+      ) {
+        setRecoveryUnavailable(true);
+        setAutosaveState("error");
+        setMessage({
+          text: "Authorization could not be confirmed while recovering the created entry. Nothing was overwritten and your draft is preserved locally.",
+          tone: "error",
+        });
+      } else {
+        setAutosaveState("error");
+        setMessage({
+          text: `${errorText(error)} The existing creation could not be confirmed. No new entry was created and your draft is preserved.`,
+          tone: "error",
+        });
+      }
+      return "handled";
+    }
+  }
+
   async function executeSave(kind: "autosave" | "explicit"): Promise<void> {
     const latestRuntime = runtimeRef.current;
     if (!isCurrentSession()) {
@@ -438,6 +632,15 @@ export function ResearchEditorSheet({
       if (kind === "explicit") {
         setMessage({
           text: "Your session or workspace changed. This draft was not saved to the new workspace; it remains stored locally for the original workspace.",
+          tone: "error",
+        });
+      }
+      return;
+    }
+    if (recoveringRef.current) {
+      if (kind === "explicit") {
+        setMessage({
+          text: "The draft is still being recovered. Wait for recovery to finish before saving.",
           tone: "error",
         });
       }
@@ -488,7 +691,6 @@ export function ResearchEditorSheet({
 
     const cleanedTitle = state.title.trim();
     if (
-      initial.mode === "edit" &&
       target &&
       (target.title ?? "").length > 0 &&
       cleanedTitle.length === 0
@@ -523,7 +725,7 @@ export function ResearchEditorSheet({
       setFieldErrors({});
     }
 
-    const effectiveTarget = target;
+    const effectiveTarget = currentEntryRef.current;
     if (
       effectiveTarget &&
       draftSignature(state.title, state.blocks) ===
@@ -544,32 +746,56 @@ export function ResearchEditorSheet({
     }
 
     try {
-      let saved: ResearchEntry;
-      if (!effectiveTarget) {
-        if (initial.mode !== "create") {
-          throw new Error("Research entry is no longer available.");
+      let saved: ResearchEntry | null = null;
+      for (let attempt = 0; attempt < 2 && !saved; attempt += 1) {
+        const effective = currentEntryRef.current;
+        try {
+          if (!effective) {
+            if (!allowCreateRef.current) {
+              throw new Error("Research entry is no longer available.");
+            }
+            if (!createKeyRef.current) {
+              throw new Error(
+                "A valid creation key is required before creating a research entry.",
+              );
+            }
+            saved = await latestRuntime.knowledge.createResearch(
+              {
+                entityRef: initial.entityRef,
+                type: state.type,
+                content: doc,
+                ...(cleanedTitle ? { title: cleanedTitle } : {}),
+              },
+              { idempotencyKey: createKeyRef.current },
+            );
+          } else {
+            saved = await latestRuntime.knowledge.updateResearch(
+              effective.id,
+              {
+                expectedVersion: effective.version,
+                content: doc,
+                ...(cleanedTitle ? { title: cleanedTitle } : {}),
+              },
+            );
+          }
+        } catch (error) {
+          if (
+            isSymposiumError(error) &&
+            error.code === "conflict" &&
+            !effective
+          ) {
+            const outcome = await adoptCommittedCreationForConflict(
+              latestRuntime,
+              state.type,
+            );
+            if (outcome === "retry") continue;
+            return;
+          }
+          throw error;
         }
-        if (!createKeyRef.current) {
-          createKeyRef.current = crypto.randomUUID();
-        }
-        saved = await latestRuntime.knowledge.createResearch(
-          {
-            entityRef: initial.entityRef,
-            type: state.type,
-            content: doc,
-            ...(cleanedTitle ? { title: cleanedTitle } : {}),
-          },
-          { idempotencyKey: createKeyRef.current },
-        );
-      } else {
-        saved = await latestRuntime.knowledge.updateResearch(
-          effectiveTarget.id,
-          {
-            expectedVersion: effectiveTarget.version,
-            content: doc,
-            ...(cleanedTitle ? { title: cleanedTitle } : {}),
-          },
-        );
+      }
+      if (!saved) {
+        throw new Error("Research entry could not be saved.");
       }
 
       applyEntry(saved);
@@ -587,6 +813,7 @@ export function ResearchEditorSheet({
           onSavedRef.current(saved);
         }
       } else {
+        writeResearchDraft(draftKey, buildDraftPayload(latestState));
         setAutosaveState("unsaved");
         if (kind === "explicit") {
           setMessage({
@@ -601,41 +828,11 @@ export function ResearchEditorSheet({
         return;
       }
       if (isSymposiumError(error) && error.code === "conflict") {
-        if (initial.mode === "create" && !currentEntryRef.current) {
+        const conflictId = currentEntryRef.current?.id ?? target?.id;
+        if (conflictId) {
+          await loadLatestConflictForEntry(latestRuntime, conflictId);
+        } else {
           handleSaveError(error);
-          return;
-        }
-        try {
-          const result = await latestRuntime.knowledge.listResearchWithStatus(
-            initial.entityRef,
-          );
-          queryClient.setQueryData(
-            researchEntriesKey(
-              sessionSnapshot.workspaceId,
-              sessionSnapshot.userId,
-              initial.entityRef,
-            ),
-            result,
-          );
-          const latest =
-            result.entries.find(
-              (entry) =>
-                entry.id ===
-                (currentEntryRef.current?.id ?? effectiveTarget?.id),
-            ) ?? null;
-          if (latest) {
-            setConflictBoth(latest);
-            setAutosaveState("conflict");
-            setMessage(null);
-          } else {
-            await handleNotFound();
-          }
-        } catch {
-          setAutosaveState("error");
-          setMessage({
-            text: "The latest version could not be loaded. Your draft is preserved; resolve the conflict before retrying.",
-            tone: "error",
-          });
         }
         return;
       }
@@ -651,6 +848,242 @@ export function ResearchEditorSheet({
   React.useEffect(() => {
     executeSaveRef.current = executeSave;
   });
+
+  // One-shot asynchronous recovery for restored drafts. The persisted entry
+  // identity (or creation idempotency key) is resolved against authorized
+  // storage before any autosave or explicit save is allowed to run.
+  React.useEffect(() => {
+    if (!recovering) return;
+    let cancelled = false;
+    const draft = initialDraftContext.draft;
+    if (!draft) return;
+    const storedDraft: StoredResearchDraft = draft;
+
+    async function finishUnavailable(
+      text: string,
+      options: { sessionChanged?: boolean; markRecoveryUnavailable?: boolean } = {},
+    ) {
+      if (cancelled) return;
+      if (options.markRecoveryUnavailable) setRecoveryUnavailable(true);
+      if (options.sessionChanged) {
+        setAutosaveState("session-changed");
+      } else {
+        setAutosaveState("error");
+        setMessage({ text, tone: "error" });
+      }
+      setRecovering(false);
+    }
+
+    async function recover() {
+      await Promise.resolve();
+      if (cancelled) return;
+      const latestRuntime = runtimeRef.current;
+      if (!isCurrentSession()) {
+        await finishUnavailable("", { sessionChanged: true });
+        return;
+      }
+      let knownEntryId = storedDraft.entryId;
+      let recoveredFromCreationKey = false;
+      let creationUnused = false;
+
+      try {
+        if (!knownEntryId && storedDraft.createIdempotencyKey) {
+          const resolution =
+            await latestRuntime.knowledge.resolveResearchCreation(
+              storedDraft.createIdempotencyKey,
+            );
+          if (cancelled) return;
+          if (resolution.status === "unused") {
+            creationUnused = true;
+          } else if (resolution.status === "missing") {
+            draftEntryIdRef.current = resolution.entryId;
+            setConflictBoth(null);
+            setRestoredConflictBoth(null);
+            setDeletedElsewhereBoth(true);
+            setAutosaveState("conflict");
+            setMessage(null);
+            setRecovering(false);
+            return;
+          } else if (resolution.status === "unavailable") {
+            draftEntryIdRef.current = resolution.entryId;
+            await finishUnavailable(
+              "The stored research entry uses an unsupported structure and cannot be safely updated. Your draft is preserved unchanged.",
+              { markRecoveryUnavailable: true },
+            );
+            return;
+          } else {
+            knownEntryId = resolution.entry.id;
+            recoveredFromCreationKey = true;
+            draftEntryIdRef.current = resolution.entry.id;
+          }
+        }
+
+        if (!knownEntryId) {
+          if (cancelled) return;
+          setRestoredConflictBoth({
+            latest: null,
+            draftBaseVersion: storedDraft.baseVersion,
+            legacy: true,
+            reason: "unresolved_new",
+          });
+          setAutosaveState("conflict");
+          setRecovering(false);
+          return;
+        }
+
+        let current: ResearchEntry | null = null;
+        let entryUnavailable = false;
+        try {
+          const list = await latestRuntime.knowledge.listResearchWithStatus(
+            initial.entityRef,
+          );
+          if (cancelled) return;
+          queryClient.setQueryData(
+            researchEntriesKey(
+              sessionSnapshot.workspaceId,
+              sessionSnapshot.userId,
+              initial.entityRef,
+            ),
+            list,
+          );
+          current = list.entries.find((entry) => entry.id === knownEntryId) ?? null;
+          if (!current) {
+            entryUnavailable = list.unavailable.some(
+              (item) => item.id === knownEntryId,
+            );
+          }
+        } catch (error) {
+          if (cancelled) return;
+          if (
+            isSymposiumError(error) &&
+            (error.code === "forbidden" || error.code === "unauthenticated")
+          ) {
+            await finishUnavailable(
+              "Authorization could not be confirmed for this observation. Authorization failures are not treated as recoverable deletions. Your draft is preserved locally.",
+              { markRecoveryUnavailable: true },
+            );
+          } else if (isSymposiumError(error) && error.code === "not_found") {
+            await finishUnavailable(
+              "This observation is no longer available, so recovery could not be confirmed. Your draft is preserved locally.",
+              { markRecoveryUnavailable: true },
+            );
+          } else {
+            await finishUnavailable(
+              "Access could not be rechecked before recovery. Your draft is preserved; try again.",
+            );
+          }
+          return;
+        }
+        if (cancelled) return;
+
+        const plan = planDraftRecovery({
+          draft: storedDraft,
+          entityRef: initial.entityRef,
+          resolvedEntry: current,
+          entryUnavailable,
+          knownEntryId,
+          recoveredFromCreationKey,
+          creationUnused,
+        });
+
+        if (plan.kind === "new_entry") {
+          allowCreateRef.current = true;
+          draftEntryIdRef.current = null;
+          setDraftBase(null);
+          setRestoredConflictBoth(null);
+          setConflictBoth(null);
+          setDeletedElsewhereBoth(false);
+          setRestoredNotice(true);
+          setAutosaveState("unsaved");
+          persistDraftNow();
+          setRecovering(false);
+          return;
+        }
+
+        if (plan.kind === "resume") {
+          const currentState = stateRef.current;
+          const differs =
+            draftSignature(currentState.title, currentState.blocks) !==
+            draftSignature(
+              plan.entry.title ?? "",
+              blocksFromRichDoc(plan.entry.content),
+            );
+          applyEntry(plan.entry);
+          setDraftBase(plan.baseVersion);
+          allowCreateRef.current = false;
+          setRestoredConflictBoth(null);
+          setConflictBoth(null);
+          setDeletedElsewhereBoth(false);
+          if (differs) {
+            writeResearchDraft(draftKey, buildDraftPayload(currentState));
+            setRestoredNotice(true);
+            setAutosaveState("unsaved");
+          } else {
+            clearResearchDraft(draftKey);
+            setRestoredNotice(false);
+            setAutosaveState("saved");
+          }
+          setRecovering(false);
+          return;
+        }
+
+        if (plan.kind === "conflict") {
+          draftEntryIdRef.current = plan.conflict.latest?.id ?? knownEntryId;
+          setRestoredConflictBoth(plan.conflict);
+          setAutosaveState("conflict");
+          setRecovering(false);
+          return;
+        }
+
+        if (plan.kind === "deleted") {
+          draftEntryIdRef.current = plan.entryId;
+          setConflictBoth(null);
+          setRestoredConflictBoth(null);
+          setDeletedElsewhereBoth(true);
+          setAutosaveState("conflict");
+          setMessage(null);
+          setRecovering(false);
+          return;
+        }
+
+        if (plan.kind === "unavailable") {
+          draftEntryIdRef.current = plan.entryId;
+          await finishUnavailable(
+            "The stored research entry uses an unsupported structure and cannot be safely updated. Your draft is preserved unchanged.",
+            { markRecoveryUnavailable: true },
+          );
+          return;
+        }
+
+        await finishUnavailable(
+          "This draft's stored identity does not match the current workspace, parent entity or entry type. It was not applied. Your draft is preserved locally.",
+          { markRecoveryUnavailable: true },
+        );
+      } catch (error) {
+        if (cancelled) return;
+        if (
+          isSymposiumError(error) &&
+          (error.code === "forbidden" || error.code === "unauthenticated")
+        ) {
+          await finishUnavailable(
+            "Authorization could not be confirmed while recovering this draft. Your draft is preserved locally.",
+            { markRecoveryUnavailable: true },
+          );
+        } else {
+          await finishUnavailable(
+            "Draft recovery could not be confirmed. Your draft is preserved locally; reload or resolve before saving.",
+          );
+        }
+      }
+    }
+
+    void recover();
+    return () => {
+      cancelled = true;
+    };
+    // Recovery is intentionally one-shot per mounted editor draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recovering]);
 
   function commitBlocks(next: readonly TipTapNode[]) {
     setPast((current) => [...current.slice(-49), cloneBlocks(blocks)]);
@@ -680,7 +1113,7 @@ export function ResearchEditorSheet({
   }
 
   function requestClose() {
-    if (pending || pendingRef.current) return;
+    if (pending || pendingRef.current || recovering) return;
     if (
       dirty ||
       restoredConflict ||
@@ -709,8 +1142,12 @@ export function ResearchEditorSheet({
   function keepAsNewDraft() {
     const state = stateRef.current;
     writeResearchDraft(createDraftKey, {
-      schemaVersion: 2,
+      schemaVersion: 3,
       draftId: crypto.randomUUID(),
+      workspaceId: sessionSnapshot.workspaceId,
+      userId: sessionSnapshot.userId,
+      entityRef: initial.entityRef,
+      entryId: null,
       title: state.title,
       type: state.type,
       blocks: state.blocks,
@@ -719,12 +1156,14 @@ export function ResearchEditorSheet({
       createIdempotencyKey: crypto.randomUUID(),
       legacy: false,
     });
-    clearResearchDraft(draftKey);
+    if (draftKey !== createDraftKey) {
+      clearResearchDraft(draftKey);
+    }
     onClose();
   }
 
   async function saveAsNewEntry() {
-    if (pending) return;
+    if (pending || recovering) return;
     if (!(await recheckAccess())) return;
     const state = stateRef.current;
     const validation = validateResearchDraft(state.title, state.blocks);
@@ -739,6 +1178,29 @@ export function ResearchEditorSheet({
     setPending(true);
     setMessage(null);
     setAutosaveState("saving");
+    const newKey = saveAsNewKeyRef.current ?? crypto.randomUUID();
+    saveAsNewKeyRef.current = newKey;
+    const newDraftId = saveAsNewDraftIdRef.current ?? crypto.randomUUID();
+    saveAsNewDraftIdRef.current = newDraftId;
+    createKeyRef.current = newKey;
+    // Record the explicit new-entry intent and key before the create request so
+    // a committed-but-interrupted response remains recoverable without a
+    // second key or duplicate entry.
+    writeResearchDraft(createDraftKey, {
+      schemaVersion: 3,
+      draftId: newDraftId,
+      workspaceId: sessionSnapshot.workspaceId,
+      userId: sessionSnapshot.userId,
+      entityRef: initial.entityRef,
+      entryId: null,
+      title: state.title,
+      type: state.type,
+      blocks: state.blocks,
+      savedAt: new Date().toISOString(),
+      baseVersion: null,
+      createIdempotencyKey: newKey,
+      legacy: false,
+    });
     try {
       const latestRuntime = runtimeRef.current;
       if (!isCurrentSession()) {
@@ -749,18 +1211,82 @@ export function ResearchEditorSheet({
         });
         return;
       }
-      const newKey = crypto.randomUUID();
-      createKeyRef.current = newKey;
-      const created = await latestRuntime.knowledge.createResearch(
-        {
-          entityRef: initial.entityRef,
-          type: state.type,
-          content: validation.doc,
-          ...(cleanedTitle ? { title: cleanedTitle } : {}),
-        },
-        { idempotencyKey: newKey },
-      );
+      let created: ResearchEntry | null = null;
+      try {
+        created = await latestRuntime.knowledge.createResearch(
+          {
+            entityRef: initial.entityRef,
+            type: state.type,
+            content: validation.doc,
+            ...(cleanedTitle ? { title: cleanedTitle } : {}),
+          },
+          { idempotencyKey: newKey },
+        );
+      } catch (error) {
+        if (isSymposiumError(error) && error.code === "conflict") {
+          const resolution =
+            await latestRuntime.knowledge.resolveResearchCreation(newKey);
+          if (resolution.status === "created") {
+            const sameEntity =
+              resolution.entry.entityRef.type === initial.entityRef.type &&
+              resolution.entry.entityRef.id === initial.entityRef.id;
+            if (!sameEntity || resolution.entry.type !== state.type) {
+              throw new Error(
+                "The creation key resolved to a different research entry. Your draft is preserved.",
+              );
+            }
+            created = resolution.entry;
+          } else if (resolution.status === "missing") {
+            setAutosaveState("conflict");
+            setDeletedElsewhereBoth(true);
+            setMessage({
+              text: "The new entry created by the previous attempt was deleted elsewhere and will not be resurrected. Your draft is preserved.",
+              tone: "error",
+            });
+            return;
+          } else if (resolution.status === "unavailable") {
+            setRecoveryUnavailable(true);
+            setAutosaveState("error");
+            setMessage({
+              text: "The new entry created by the previous attempt uses an unsupported structure. Your draft is preserved unchanged.",
+              tone: "error",
+            });
+            return;
+          }
+          throw error;
+        }
+        throw error;
+      }
+      if (!created) return;
+      const matchesCreated =
+        (created.title ?? "") === cleanedTitle &&
+        JSON.stringify(created.content) === JSON.stringify(validation.doc);
       clearResearchDraft(draftKey);
+      if (createDraftKey !== draftKey) {
+        if (matchesCreated) {
+          clearResearchDraft(createDraftKey);
+        } else {
+          writeResearchDraft(createDraftKey, {
+            schemaVersion: 3,
+            draftId: newDraftId,
+            workspaceId: sessionSnapshot.workspaceId,
+            userId: sessionSnapshot.userId,
+            entityRef: initial.entityRef,
+            entryId: created.id,
+            title: state.title,
+            type: state.type,
+            blocks: state.blocks,
+            savedAt: new Date().toISOString(),
+            baseVersion: created.version,
+            createIdempotencyKey: newKey,
+            legacy: false,
+          });
+        }
+      }
+      saveAsNewKeyRef.current = null;
+      saveAsNewDraftIdRef.current = null;
+      applyEntry(created);
+      setDraftBase(created.version);
       setRestoredConflictBoth(null);
       setConflictBoth(null);
       setDeletedElsewhereBoth(false);
@@ -797,9 +1323,12 @@ export function ResearchEditorSheet({
     if (!latest) return;
     applyEntry(latest);
     setDraftBase(latest.version);
+    allowCreateRef.current = false;
     setRestoredConflictBoth(null);
     setConflictBoth(null);
+    setDeletedElsewhereBoth(false);
     setFieldErrors({});
+    persistDraftNow();
     setAutosaveState("unsaved");
     setMessage({
       text: "The latest version is now the explicit save target. Your draft was kept; review it and save again.",
@@ -812,14 +1341,18 @@ export function ResearchEditorSheet({
     if (!latest) return;
     applyEntry(latest);
     setTitle(latest.title ?? "");
+    setType(latest.type);
     setBlocks(blocksFromRichDoc(latest.content));
     setDraftBase(latest.version);
+    allowCreateRef.current = false;
     setRestoredConflictBoth(null);
     setConflictBoth(null);
+    setDeletedElsewhereBoth(false);
     setPast([]);
     setFuture([]);
     setFieldErrors({});
     clearResearchDraft(draftKey);
+    setRestoredNotice(false);
     setAutosaveState("saved");
     setMessage({
       text: "Latest version loaded. Your unsaved changes were discarded.",
@@ -851,26 +1384,19 @@ export function ResearchEditorSheet({
   // Debounced local draft persistence; local storage is keyed to the original
   // session snapshot so switching users cannot redirect the draft.
   React.useEffect(() => {
+    if (recovering) return;
     const timer = window.setTimeout(() => {
       if (dirty || restoredConflict || conflict || deletedElsewhere) {
-        writeResearchDraft(draftKey, {
-          schemaVersion: 2,
-          draftId: draftIdRef.current,
-          title,
-          type,
-          blocks,
-          savedAt: new Date().toISOString(),
-          baseVersion:
-            initial.mode === "edit" ? draftBaseVersionRef.current : null,
-          createIdempotencyKey:
-            initial.mode === "create" ? createKeyRef.current : null,
-          legacy: false,
-        });
+        writeResearchDraft(
+          draftKey,
+          buildDraftPayload({ title, type, blocks }),
+        );
       } else {
         clearResearchDraft(draftKey);
       }
     }, 240);
     return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     title,
     type,
@@ -880,14 +1406,16 @@ export function ResearchEditorSheet({
     conflict,
     deletedElsewhere,
     draftKey,
-    initial.mode,
+    recovering,
   ]);
 
   // Debounced repository autosave. It never runs while a conflict, stale
-  // draft, deletion recovery or session switch needs explicit resolution.
+  // draft, deletion recovery, session switch or draft recovery needs explicit
+  // resolution.
   React.useEffect(() => {
     if (
       sessionChanged ||
+      recovering ||
       restoredConflict ||
       conflict ||
       deletedElsewhere ||
@@ -906,6 +1434,7 @@ export function ResearchEditorSheet({
     blocks,
     dirty,
     sessionChanged,
+    recovering,
     restoredConflict,
     conflict,
     deletedElsewhere,
@@ -913,33 +1442,46 @@ export function ResearchEditorSheet({
   ]);
 
   React.useEffect(() => {
-    if (!dirty && !restoredConflict && !conflict && !deletedElsewhere) return;
+    if (
+      !dirty &&
+      !restoredConflict &&
+      !conflict &&
+      !deletedElsewhere &&
+      !recovering
+    ) {
+      return;
+    }
     function onBeforeUnload(event: BeforeUnloadEvent) {
       event.preventDefault();
       event.returnValue = "";
     }
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [dirty, restoredConflict, conflict, deletedElsewhere]);
+  }, [dirty, restoredConflict, conflict, deletedElsewhere, recovering]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (pendingRef.current) return;
+    if (pendingRef.current || recoveringRef.current) return;
     setMessage(null);
     setFieldErrors({});
     await enqueue(() => executeSaveRef.current("explicit"));
   }
 
   const typeLabel = researchEntryTypeLabel(type);
-  const heading =
-    initial.mode === "edit"
-      ? `Edit ${typeLabel.toLowerCase()}`
-      : `New ${typeLabel.toLowerCase()}`;
+  const hasExistingEntry =
+    currentEntry !== null ||
+    initial.mode === "edit" ||
+    Boolean(conflict) ||
+    Boolean(restoredConflict?.latest);
+  const heading = hasExistingEntry
+    ? `Edit ${typeLabel.toLowerCase()}`
+    : `New ${typeLabel.toLowerCase()}`;
   const conflictingEntry = restoredConflict?.latest ?? conflict;
   const isConflict = Boolean(restoredConflict || conflict);
-  const fieldsDisabled = pending || Boolean(restoredConflict);
+  const fieldsDisabled = pending || recovering || Boolean(restoredConflict);
   const saveDisabled =
     pending ||
+    recovering ||
     Boolean(restoredConflict) ||
     Boolean(conflict) ||
     deletedElsewhere ||
@@ -951,28 +1493,32 @@ export function ResearchEditorSheet({
       ? "session-changed"
       : isConflict
         ? "conflict"
-        : pending || autosaveState === "saving"
-          ? "saving"
-          : recoveryUnavailable || autosaveState === "error"
-            ? "error"
-            : dirty
-              ? "unsaved"
-              : "saved";
+        : recovering || autosaveState === "restoring"
+          ? "restoring"
+          : pending || autosaveState === "saving"
+            ? "saving"
+            : recoveryUnavailable || autosaveState === "error"
+              ? "error"
+              : dirty
+                ? "unsaved"
+                : "saved";
 
   const statusText =
     effectiveStatus === "session-changed"
       ? "Session changed — saving paused; draft kept locally"
       : effectiveStatus === "conflict"
         ? "Conflict — review before saving"
-        : effectiveStatus === "saving"
-          ? "Saving…"
-          : effectiveStatus === "error"
-            ? "Save failed — draft preserved locally"
-            : effectiveStatus === "unsaved"
-              ? "Unsaved changes · draft stored locally"
-              : currentEntry
-                ? `Saved · v${currentEntry.version}`
-                : "Saved state up to date";
+        : effectiveStatus === "restoring"
+          ? "Restoring draft…"
+          : effectiveStatus === "saving"
+            ? "Saving…"
+            : effectiveStatus === "error"
+              ? "Save failed — draft preserved locally"
+              : effectiveStatus === "unsaved"
+                ? "Unsaved changes · draft stored locally"
+                : currentEntry
+                  ? `Saved · v${currentEntry.version}`
+                  : "Saved state up to date";
 
   return (
     <Sheet
@@ -1091,13 +1637,16 @@ export function ResearchEditorSheet({
                 className="glass-inset mb-4 rounded-2xl px-3.5 py-3"
               >
                 <p className="text-ui-sm font-medium leading-relaxed text-foreground">
-                  {restoredConflict.legacy
-                    ? "A legacy local draft was restored without a recorded base version."
-                    : `Your restored draft is based on v${restoredConflict.draftBaseVersion ?? "unknown"}, but the stored entry is now v${restoredConflict.latest?.version ?? "unavailable"}.`}
+                  {restoredConflict.reason === "unresolved_new"
+                    ? "A legacy local draft has no recorded entry identity or creation key, so it could not be safely matched to a stored entry."
+                    : restoredConflict.legacy
+                      ? "A legacy local draft was restored without a recorded base version."
+                      : `Your restored draft is based on v${restoredConflict.draftBaseVersion ?? "unknown"}, but the stored entry is now v${restoredConflict.latest?.version ?? "unavailable"}.`}
                 </p>
                 <p className="mt-1.5 text-ui-sm leading-relaxed text-muted-foreground">
-                  It was not applied to the newer version and cannot autosave
-                  until you resolve this conflict.
+                  {restoredConflict.reason === "unresolved_new"
+                    ? "It was not applied or discarded and cannot autosave until you explicitly save it as a new entry or discard it."
+                    : "It was not applied to the newer version and cannot autosave until you resolve this conflict."}
                 </p>
                 {conflictingEntry ? (
                   <details className="mt-3 rounded-xl border border-hairline bg-surface p-3">
@@ -1113,8 +1662,9 @@ export function ResearchEditorSheet({
                   </details>
                 ) : (
                   <p className="mt-2 text-ui-sm text-muted-foreground">
-                    The original entry is no longer available. You can still
-                    save this draft as a new entry if access is confirmed.
+                    The original entry is no longer available or its identity
+                    could not be confirmed. You can still explicitly save this
+                    draft as a new entry if access is confirmed.
                   </p>
                 )}
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -1380,7 +1930,7 @@ export function ResearchEditorSheet({
                     aria-hidden="true"
                   />
                 ) : null}
-                {initial.mode === "edit"
+                {hasExistingEntry
                   ? "Save changes"
                   : `Save ${typeLabel.toLowerCase()}`}
               </Button>

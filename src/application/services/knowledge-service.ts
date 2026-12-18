@@ -34,6 +34,7 @@ import type { AppSession } from "@/domain/identity";
 import type {
   CreateResearchEntryInput,
   Learning,
+  ResearchCreationResolution,
   ResearchEntry,
   ResearchEntryList,
   RevisionSummary,
@@ -126,6 +127,9 @@ export interface KnowledgeServiceApi {
     input: CreateResearchEntryInput,
     options?: Partial<MutationOptions>,
   ): Promise<ResearchEntry>;
+  resolveResearchCreation(
+    idempotencyKey: string,
+  ): Promise<ResearchCreationResolution>;
   updateResearch(
     id: string,
     input: UpdateResearchEntryInput,
@@ -312,6 +316,12 @@ export class KnowledgeService implements KnowledgeServiceApi {
       idempotencyKey: options.idempotencyKey ?? crypto.randomUUID(),
       signal: options.signal,
     });
+  }
+
+  async resolveResearchCreation(
+    idempotencyKey: string,
+  ): Promise<ResearchCreationResolution> {
+    return this.ports.research.resolveCreateEntry(idempotencyKey);
   }
 
   async updateResearch(

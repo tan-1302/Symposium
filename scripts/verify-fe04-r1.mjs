@@ -419,7 +419,7 @@ try {
   const targetDraft = drafts.find((item) => item.key.includes(targetId));
   assert.ok(targetDraft);
   assert.equal(targetDraft.value.baseVersion, 1);
-  assert.equal(targetDraft.value.schemaVersion, 2);
+  assert.equal(targetDraft.value.schemaVersion, 3);
   assert.ok(targetDraft.value.draftId);
   // Close while keeping the draft locally so tab one's autosave cannot race the
   // second-tab save used to reproduce the stale-draft restoration probe.
