@@ -5,13 +5,21 @@
  * `@/domain/graph`; the form never invents a parallel rule set. These helpers
  * are presentation-adjacent but pure, so they are unit-testable without React.
  */
-import { normalizeTags } from "@/domain/contracts";
+import { isSymposiumError, normalizeTags } from "@/domain/contracts";
+import {
+  blocksToRichDoc,
+  blocksFromRichDoc,
+  createDefaultBlocks,
+  docHasMeaningfulContent,
+} from "@/features/research/document-model";
 import {
   exactPlainTextFromRichDoc,
   isPlainTextRichDoc,
+  parseRichDoc,
   plainTextFromRichDoc,
   richDocFromPlainText,
   type RichDoc,
+  type TipTapNode,
 } from "@/domain/content";
 import {
   createConnectionInputSchema,
@@ -44,6 +52,12 @@ export interface EntityFormValues {
   readonly rawEditable: boolean;
   /** True only after the user actually changed the raw textarea or cleared it. */
   readonly rawDirty: boolean;
+  /** Canonical blocks for the structured personal-document editor. */
+  readonly rawBlocks: readonly TipTapNode[];
+  /** True when the structured editor is active instead of the quick textarea. */
+  readonly rawStructured: boolean;
+  /** True only after an explicit structured document edit. */
+  readonly rawStructuredDirty: boolean;
   readonly memberIds: readonly string[];
   readonly rationale: string;
   readonly style: LinkStyle;
@@ -75,6 +89,9 @@ export function defaultFormValues(
     rawContext: null,
     rawEditable: true,
     rawDirty: false,
+    rawBlocks: createDefaultBlocks(),
+    rawStructured: false,
+    rawStructuredDirty: false,
     memberIds: [...seedMemberIds],
     rationale: "",
     style: defaultLinkStyle,
@@ -85,6 +102,9 @@ export function valuesFromObservation(entity: Observation): EntityFormValues {
   const rawContext =
     entity.kind === "self-observation" ? entity.rawContext : null;
   const rawEditable = rawContext ? isPlainTextRichDoc(rawContext) : true;
+  const rawBlocks = rawContext
+    ? blocksFromRichDoc(rawContext)
+    : createDefaultBlocks();
 
   return {
     ...defaultFormValues(entity.kind),
@@ -95,6 +115,9 @@ export function valuesFromObservation(entity: Observation): EntityFormValues {
     rawContext,
     rawEditable,
     rawDirty: false,
+    rawBlocks,
+    rawStructured: rawContext !== null && !rawEditable,
+    rawStructuredDirty: false,
     rawThought: rawContext
       ? rawEditable
         ? exactPlainTextFromRichDoc(rawContext) ?? ""
@@ -124,6 +147,9 @@ export function formSignature(values: EntityFormValues): string {
     rawContext: values.rawContext,
     rawEditable: values.rawEditable,
     rawDirty: values.rawDirty,
+    rawBlocks: values.rawBlocks,
+    rawStructured: values.rawStructured,
+    rawStructuredDirty: values.rawStructuredDirty,
     memberIds: values.memberIds,
     rationale: values.rationale,
     style: values.style,
@@ -287,15 +313,46 @@ export function validateObservationUpdate(
     tags: cleanedTags(values.tags),
   };
 
+  if (entity.kind === "self-observation" && values.rawStructuredDirty) {
+    try {
+      const draftDoc = blocksToRichDoc(values.rawBlocks);
+      const rawContext = docHasMeaningfulContent(draftDoc)
+        ? parseRichDoc(draftDoc)
+        : null;
+      const parsed = updateObservationInputSchema.safeParse({
+        ...base,
+        rawContext,
+      });
+      if (!parsed.success) {
+        const fieldErrors = fieldErrorsFrom(parsed.error);
+        return {
+          ok: false,
+          message: firstMessage(fieldErrors, "Check the observation fields."),
+          fieldErrors,
+        };
+      }
+      return { ok: true, input: parsed.data };
+    } catch (error) {
+      const message = isSymposiumError(error)
+        ? error.message
+        : "The structured personal document could not be validated.";
+      return {
+        ok: false,
+        message,
+        fieldErrors: { rawThought: message, rawDoc: message },
+      };
+    }
+  }
+
   if (entity.kind === "self-observation" && values.rawDirty) {
     if (!values.rawEditable) {
       return {
         ok: false,
         message:
-          "This personal document uses rich content that the quick-capture editor cannot edit without losing structure. Your content is preserved; metadata edits are safe.",
+          "This rich personal document must be edited with the structured editor so untouched paragraphs, marks, links and mathematics are preserved.",
         fieldErrors: {
           rawThought:
-            "Rich personal content is preserved and cannot be replaced here.",
+            "Open the structured editor to change this rich personal document safely.",
         },
       };
     }

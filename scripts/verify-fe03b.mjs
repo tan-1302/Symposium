@@ -418,9 +418,14 @@ try {
   const structuredDialog = page.getByRole("dialog");
   await structuredDialog.waitFor();
   assert.equal(
-    await structuredDialog.locator("#edit-raw-thought").isDisabled(),
-    true,
+    await structuredDialog.locator('[data-testid="structured-raw-editor"]').count(),
+    1,
   );
+  const structuredParagraph = structuredDialog.getByRole("textbox", {
+    name: "Paragraph 1 text",
+    exact: true,
+  });
+  assert.equal(await structuredParagraph.isDisabled(), false);
   await structuredDialog
     .locator("#edit-summary")
     .fill("Structured metadata only");
@@ -436,7 +441,37 @@ try {
     JSON.stringify(structuredAfter.rawContext),
     JSON.stringify(structuredRaw),
   );
-  log("Structured rich Self-Observation content is preserved and not editable in FE-03B");
+
+  // FE-04-R1: explicit structured editing updates only the chosen paragraph.
+  await page.getByRole("button", { name: "Edit" }).click();
+  const structuredEditDialog = page.getByRole("dialog");
+  await structuredEditDialog.waitFor();
+  await structuredEditDialog
+    .getByRole("textbox", { name: "Paragraph 1 text", exact: true })
+    .fill("Structured line edited");
+  await structuredEditDialog
+    .getByRole("button", { name: "Save changes" })
+    .click();
+  await structuredEditDialog.waitFor({ state: "detached", timeout: 15_000 });
+  observations = await readObservations();
+  const structuredEdited = observations.find(
+    (record) => record.id === structuredId,
+  );
+  assert.ok(structuredEdited);
+  assert.equal(
+    structuredEdited.rawContext.doc.content.length,
+    2,
+    "structured edit changed the document shape",
+  );
+  assert.equal(
+    structuredEdited.rawContext.doc.content[0].content[0].text,
+    "Structured line edited",
+  );
+  assert.equal(
+    structuredEdited.rawContext.doc.content[1].attrs.latex,
+    "E=mc^2",
+  );
+  log("Structured rich Self-Observation metadata-only edits preserve canonical content; explicit structured edits preserve untouched blocks");
 
   const selfStringStyles = () =>
     page

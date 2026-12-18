@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   exactPlainTextFromRichDoc,
   plainTextFromRichDoc,
+  richDocFromPlainText,
 } from "@/domain/content";
 import { isSymposiumError, toUserMessage } from "@/domain/contracts";
 import {
@@ -37,6 +38,11 @@ import {
 import { LinkStyleField } from "@/features/knowledge/components/link-style-field";
 import { MemberPicker } from "@/features/knowledge/components/member-picker";
 import { findParallelRelationship } from "@/features/knowledge/forms/relationship-duplicates";
+import {
+  blocksFromRichDoc,
+  createDefaultBlocks,
+} from "@/features/research/document-model";
+import { ResearchBlockEditor } from "@/features/research/components/research-block-editor";
 import {
   useEntityDetail,
   useKnowledgeMutations,
@@ -122,6 +128,19 @@ export function EditEntityPanel({
     setDraft({ ...values, ...patch });
     setErrors({});
     setMessage(null);
+  }
+
+  function enableStructuredRawEditor() {
+    if (!values) return;
+    const source =
+      values.rawContext ??
+      (values.rawThought ? richDocFromPlainText(values.rawThought) : null);
+    update({
+      rawStructured: true,
+      rawBlocks: source ? blocksFromRichDoc(source) : createDefaultBlocks(),
+      rawStructuredDirty: false,
+      rawDirty: false,
+    });
   }
 
   function reloadLatest(keepEdits: boolean) {
@@ -376,29 +395,66 @@ export function EditEntityPanel({
         {isObservation &&
         (entity as Observation).kind === "self-observation" ? (
           <Field
-            label="Raw thought"
+            label="Original personal content"
             htmlFor="edit-raw-thought"
             hint={
-              values.rawEditable
-                ? "Private. Line breaks and consecutive spaces are preserved exactly in the original document."
-                : "This rich personal document is preserved as-is. Structured editing arrives in FE-04; metadata edits never alter it."
+              values.rawStructured
+                ? "Structured personal document. Edit each paragraph independently; untouched blocks, marks, safe links and LaTeX are preserved. Metadata-only changes never rewrite this document."
+                : "Private. Line breaks and consecutive spaces are preserved exactly. Use the structured editor to add headings, lists, quotations, tables, code, safe links or mathematics."
             }
             error={errors.rawThought}
           >
-            <Textarea
-              id="edit-raw-thought"
-              value={values.rawThought}
-              onChange={(event) =>
-                update({
-                  rawThought: event.target.value,
-                  rawDirty: event.target.value !== originalRawText,
-                })
-              }
-              disabled={pending || !values.rawEditable}
-              readOnly={!values.rawEditable}
-              aria-readonly={!values.rawEditable}
-              aria-invalid={Boolean(errors.rawThought)}
-            />
+            {values.rawStructured ? (
+              <div id="edit-raw-thought" data-testid="structured-raw-editor">
+                <ResearchBlockEditor
+                  blocks={values.rawBlocks}
+                  disabled={pending}
+                  onChange={(next) =>
+                    update({
+                      rawBlocks: next,
+                      rawStructuredDirty: true,
+                    })
+                  }
+                />
+                {values.rawEditable && !values.rawStructuredDirty ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="mt-2"
+                    disabled={pending}
+                    onClick={() => update({ rawStructured: false })}
+                  >
+                    Use quick text editor
+                  </Button>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                <Textarea
+                  id="edit-raw-thought"
+                  value={values.rawThought}
+                  onChange={(event) =>
+                    update({
+                      rawThought: event.target.value,
+                      rawDirty: event.target.value !== originalRawText,
+                    })
+                  }
+                  disabled={pending}
+                  aria-invalid={Boolean(errors.rawThought)}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="mt-2"
+                  disabled={pending}
+                  onClick={enableStructuredRawEditor}
+                >
+                  Use structured editor
+                </Button>
+              </>
+            )}
           </Field>
         ) : null}
 

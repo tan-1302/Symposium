@@ -8,7 +8,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { primaryNavigation } from "@/config/navigation";
+import { findNavItem, primaryNavigation } from "@/config/navigation";
 import { cn } from "@/lib/utils";
 
 interface SidebarNavProps {
@@ -20,6 +20,7 @@ interface SidebarNavProps {
 
 export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
   const pathname = usePathname();
+  const activeHref = findNavItem(pathname)?.href;
 
   return (
     <nav
@@ -33,8 +34,7 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
       )}
 
       {primaryNavigation.map((item) => {
-        const active =
-          pathname === item.href || pathname.startsWith(`${item.href}/`);
+        const active = activeHref === item.href;
 
         const link = (
           <Link

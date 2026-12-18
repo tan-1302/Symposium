@@ -3,18 +3,24 @@
 **Learning Across Dimensions.** A private, cross-dimensional learning workstation
 for observations, relationships and research.
 
-> **Milestone status:** Frontend Phase 03D — cinematic entry experience, Home
-> and canvas polish — complete; backend BE-01/BE-01-R1 (PostgreSQL foundation)
-> synchronized from `main`. First visits open a skippable cinematic Intro;
-> returning visitors get a server-side 307 to the new Home dashboard. Pure-black
-> **Obsidian**, pure-white **Pearl** and richer **Sand** identities, larger
-> editorial typography and controls, a CSS/SVG motion layer (intro choreography,
-> orbital sphere, scroll reveal, bounded parallax, route transition) and a
-> clearer Playground with 320px cards, hover-expanded labels and a confirmed
-> Arrange layout action. FE-03B functionality and its 22-check browser suite are
-> preserved; **145 unit/contract tests** pass. Persistence remains the versioned
-> IndexedDB demo; no production backend, authentication or AI provider is wired
-> up. See [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md).
+> **Milestone status:** Frontend Phase 04-R1 — research integrity and
+> functional completion — complete on `frontend-dev` (not pushed or merged).
+> `/observations/[id]` research workspaces now preserve canonical nested
+> structured documents, restore drafts with base-version conflict protection,
+> complete structured Self-Observation editing (paragraphs, marks, safe links,
+> lists, quotations, tables, code, inline/block LaTeX), manual source
+> management with pre-reveal visibility, local validated attachment persistence
+> and previews, serialized repository autosave with explicit conflict/error
+> states, per-entry unsupported-document isolation, deleted-elsewhere recovery
+> and keyboard-accessible panels/section navigation. FE-03D Obsidian, Pearl and
+> Sand themes, motion, Intro/Home and all FE-03 regression suites are preserved.
+> `frontend-dev` is synchronized with approved `main` including BE-01/BE-02;
+> BE-03 remains System 2 work and no production backend, authentication UI or AI
+> provider is wired into the running IndexedDB demo. **42 files / 234 tests**
+> and all browser gates (including 18 new FE-04-R1 checks) pass. The FE-03A
+> PostgreSQL compatibility spike was executed under BE-01; live backend adapter
+> integration remains pending. See [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md)
+> and [`docs/FE-04-R1-HANDOFF.md`](docs/FE-04-R1-HANDOFF.md).
 
 ## Requirements
 
@@ -42,6 +48,8 @@ npm run dev        # http://localhost:3000 → Intro (first visit) or /home
 | `npm run verify:fe03c` | Theme, glass, motion, accessibility and performance browser checks + screenshots |
 | `npm run verify:fe03d` | Entry flow, Home, cinematic canvas, Arrange, reduced motion, mobile + screenshots |
 | `npm run verify:regression` | Final FE-03 regression: three themes × navigation, motion, entity management, console/hydration audit |
+| `npm run verify:fe04` | FE-04 Observation/Self-Observation workspaces, personal research editor, math, Stage 2 protection, themes + screenshots |
+| `npm run verify:fe04-r1` | FE-04-R1 integrity regressions: nested editing, stale drafts, structured self edit, sources, attachments, autosave, unsupported isolation, keyboard, recovery |
 | `npm run db:*` | Local Supabase/PostgreSQL (BE-01): start/stop/reset/test/types/verify/concurrency |
 
 CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, tests and the
@@ -64,7 +72,7 @@ reveal), all three palettes and screenshots under `docs/screenshots/fe-03d/`,
 Playground readability, hover-expanded labels, CN-01 label lift, the 380px
 inspector and 500px drawer, seeded pan/drag frame sampling, the Arrange
 confirmation grid persisting across reload, reduced motion, keyboard and 390px
-mobile flows. `npm run verify:regression` is the consolidated final FE-03 gate:
+mobile flows. `npm run verify:fe04` exercises direct workspace URLs, Stage 1/Stage 2 locks and explicit reveal, related-entity navigation, inspector Open workspace, personal research creation/editing/drafts/idempotent retry/conflict recovery/versioned deletion, exact original content preservation, KaTeX rendering/copy, session isolation, 390px mobile, reduced motion, console/hydration errors and captures all three themes under `docs/screenshots/fe-04/`. `npm run verify:regression` is the consolidated final FE-03 gate:
 for each of Obsidian, Pearl and Sand it loads the Intro, Enter → Home, every
 primary navigation destination, the returning-visitor 307, `/intro` replay, and
 an Observation create → edit → archive round-trip, asserting the motion layer
@@ -113,10 +121,13 @@ src/
 scripts/verify-fe03b.mjs         # FE-03B Playwright browser acceptance
 scripts/verify-fe03c.mjs         # FE-03C theme/glass/motion/perf browser checks
 scripts/verify-fe03d.mjs         # FE-03D entry/Home/canvas/motion/mobile checks
+scripts/verify-fe04.mjs          # FE-04 workspace/editor/math/reveal/theme/mobile checks
 scripts/db/                      # local database runners (psql, types, verification)
 supabase/                        # local migrations, seed and pgTAP suites (BE-01)
 docs/screenshots/fe-03c/         # FE-03C Playground, drawer and inspector themes
 docs/screenshots/fe-03d/         # Intro, Home, Playground, Arrange, mobile captures
+docs/screenshots/fe-04/         # FE-04 workspaces in Obsidian/Pearl/Sand + mobile captures
+docs/screenshots/fe-04-r1/      # FE-04-R1 research integrity captures
 docs/                            # dossier, master plan, guides, log, ADRs
 AGENTS.md                        # repository instructions for coding agents
 ```

@@ -1,0 +1,1090 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  BookOpen,
+  ChevronDown,
+  ExternalLink,
+  Feather,
+  FileText,
+  Link2,
+  LoaderCircle,
+  Lock,
+  Pencil,
+  RefreshCw,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ContentRenderer, hasRichBlocksContent } from "@/components/content/content-renderer";
+import { RichDocRenderer, richDocHasContent } from "@/components/content/rich-doc-renderer";
+import { ScrollReveal } from "@/components/motion/scroll-reveal";
+import type { RichBlocks } from "@/domain/content";
+import {
+  getObservationKindLabel,
+  getOriginLabel,
+  getStatusLabel,
+} from "@/domain/graph";
+import type {
+  ResearchEntry,
+  RevisionSummary,
+  SourceDTO,
+  Stage1,
+  Stage2,
+  Stage2Projection,
+} from "@/domain/research";
+import { safeExternalUrl } from "@/lib/url";
+import { cn } from "@/lib/utils";
+
+import {
+  findSourceById,
+  formatIsoDate,
+  researchEntryPreview,
+  revisionStage1Label,
+  revisionStage2Label,
+  sourceTypeLabel,
+  type RelatedRelationshipGroup,
+} from "@/features/observations/workspace-model";
+import {
+  researchEntryTypeLabel,
+} from "@/features/research/document-model";
+
+export function CollapsiblePanel({
+  title,
+  defaultOpen = true,
+  children,
+}: {
+  title: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = React.useState(defaultOpen);
+  const id = React.useId();
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const contentRef = React.useRef<HTMLDivElement>(null);
+
+  function toggle() {
+    if (
+      open &&
+      contentRef.current &&
+      document.activeElement instanceof Node &&
+      contentRef.current.contains(document.activeElement)
+    ) {
+      triggerRef.current?.focus();
+    }
+    setOpen((value) => !value);
+  }
+
+  return (
+    <div className="border-b border-hairline py-4 last:border-b-0">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={toggle}
+        className="flex w-full items-center justify-between gap-3 rounded-lg text-left outline-none focus-ring"
+      >
+        <span className="label-mono text-subtle-foreground">{title}</span>
+        <ChevronDown
+          className={cn(
+            "size-4 shrink-0 text-subtle-foreground transition-transform duration-200 ease-[var(--ease-out-soft)] motion-reduce:transition-none",
+            open && "rotate-180",
+          )}
+          strokeWidth={1.75}
+          aria-hidden="true"
+        />
+      </button>
+      <div
+        ref={contentRef}
+        id={id}
+        aria-hidden={open ? undefined : true}
+        inert={open ? undefined : true}
+        data-collapsed={open ? "false" : "true"}
+        className={cn(
+          "grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease-out-soft)] motion-reduce:transition-none",
+          open ? "mt-3 grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export function WorkspaceSection({
+  id,
+  eyebrow,
+  title,
+  description,
+  actions,
+  children,
+}: {
+  id: string;
+  eyebrow: string;
+  title: string;
+  description?: string;
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      id={id}
+      aria-labelledby={`${id}-heading`}
+      className="scroll-mt-36 border-t border-hairline py-10 first:border-t-0"
+    >
+      <ScrollReveal>
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            <p className="label-mono text-subtle-foreground">{eyebrow}</p>
+            <h2
+              id={`${id}-heading`}
+              tabIndex={-1}
+              className="mt-2 rounded-sm font-serif text-[1.65rem] leading-tight font-semibold tracking-[-0.015em] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-hairline-strong sm:text-[1.85rem]"
+            >
+              {title}
+            </h2>
+            {description ? (
+              <p className="mt-2 max-w-[66ch] text-ui leading-relaxed text-muted-foreground">
+                {description}
+              </p>
+            ) : null}
+          </div>
+          {actions ? (
+            <div className="flex flex-wrap items-center gap-2">{actions}</div>
+          ) : null}
+        </div>
+        {children}
+      </ScrollReveal>
+    </section>
+  );
+}
+
+export function EmptyPanel({
+  icon: Icon = FileText,
+  title,
+  children,
+}: {
+  icon?: LucideIcon;
+  title: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-2xl border border-dashed border-hairline px-5 py-8 text-center">
+      <Icon
+        className="mx-auto size-5 text-subtle-foreground"
+        strokeWidth={1.5}
+        aria-hidden="true"
+      />
+      <p className="mt-3 text-ui font-medium text-foreground">{title}</p>
+      {children ? (
+        <div className="mx-auto mt-2 max-w-[56ch] text-ui-sm leading-relaxed text-muted-foreground">
+          {children}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function SourceReferenceList({
+  sourceIds,
+  sources,
+}: {
+  sourceIds: readonly string[];
+  sources: readonly SourceDTO[];
+}) {
+  if (sourceIds.length === 0) return null;
+  return (
+    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+      {sourceIds.map((sourceId) => {
+        const source = findSourceById(sources, sourceId);
+        if (!source) {
+          return (
+            <span
+              key={sourceId}
+              className="label-mono rounded border border-dashed border-hairline px-1.5 py-0.5 text-subtle-foreground"
+            >
+              unresolved source
+            </span>
+          );
+        }
+        const label = source.citationKey ? `[${source.citationKey}]` : source.title;
+        const href = safeExternalUrl(source.url);
+        return href ? (
+          <a
+            key={sourceId}
+            href={href}
+            target="_blank"
+            rel="noreferrer noopener"
+            title={source.title}
+            className="label-mono inline-flex items-center gap-1 rounded border border-hairline px-1.5 py-0.5 text-muted-foreground transition-colors hover:border-hairline-strong hover:text-foreground focus-ring"
+          >
+            {label}
+            <ExternalLink className="size-3" aria-hidden="true" />
+          </a>
+        ) : (
+          <span
+            key={sourceId}
+            title={source.title}
+            className="label-mono rounded border border-hairline px-1.5 py-0.5 text-muted-foreground"
+          >
+            {label}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function ResearchSubsection({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="mt-7 first:mt-0">
+      <h3 className="text-title-lg font-medium tracking-[-0.01em] text-foreground">
+        {title}
+      </h3>
+      <div className="mt-2">{children}</div>
+    </div>
+  );
+}
+
+function BlocksList({
+  blocks,
+  sources,
+}: {
+  blocks: readonly RichBlocks[];
+  sources: readonly SourceDTO[];
+}) {
+  const visible = blocks.filter((block) => hasRichBlocksContent(block));
+  if (visible.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-4">
+      {visible.map((block, index) => (
+        <ContentRenderer key={index} content={block} sources={sources} />
+      ))}
+    </div>
+  );
+}
+
+export function Stage1ResearchView({
+  stage1,
+  sources,
+  isSelf,
+}: {
+  stage1: Stage1 | null;
+  sources: readonly SourceDTO[];
+  isSelf: boolean;
+}) {
+  if (!stage1) {
+    return (
+      <EmptyPanel icon={BookOpen} title="Stage 1 research is not available">
+        {isSelf
+          ? "Research stages are optional for Self-Observations. Your original thought, questions and personal investigations work fully without AI."
+          : "This observation has no generated research yet. You can still record hypotheses and investigation notes; no research content is fabricated here."}
+      </EmptyPanel>
+    );
+  }
+
+  const hasOriginators = stage1.originators.length > 0;
+  const hasQuestions = stage1.investigationQuestions.some((question) =>
+    hasRichBlocksContent(question),
+  );
+
+  return (
+    <div className="pl-1">
+      {stage1.historicalPeriod ? (
+        <p className="mb-5 text-ui-sm text-muted-foreground">
+          <span className="label-mono mr-2 text-subtle-foreground">
+            Historical period
+          </span>
+          {stage1.historicalPeriod}
+        </p>
+      ) : null}
+
+      {hasOriginators ? (
+        <ResearchSubsection title="Originators">
+          <ul className="flex flex-col gap-5">
+            {stage1.originators.map((originator, index) => (
+              <li key={`${originator.name}-${index}`}>
+                <p className="text-ui-lg font-medium text-foreground">
+                  {originator.name}
+                </p>
+                <ContentRenderer
+                  content={originator.context}
+                  sources={sources}
+                />
+                <SourceReferenceList
+                  sourceIds={originator.sourceIds}
+                  sources={sources}
+                />
+              </li>
+            ))}
+          </ul>
+        </ResearchSubsection>
+      ) : null}
+
+      {hasRichBlocksContent(stage1.originalContext) ? (
+        <ResearchSubsection title="Historical context">
+          <ContentRenderer content={stage1.originalContext} sources={sources} />
+        </ResearchSubsection>
+      ) : null}
+
+      {hasRichBlocksContent(stage1.significance) ? (
+        <ResearchSubsection title="Significance">
+          <ContentRenderer content={stage1.significance} sources={sources} />
+        </ResearchSubsection>
+      ) : null}
+
+      {hasRichBlocksContent(stage1.bottleneck) ? (
+        <ResearchSubsection title="Intellectual bottleneck">
+          <ContentRenderer content={stage1.bottleneck} sources={sources} />
+        </ResearchSubsection>
+      ) : null}
+
+      {hasRichBlocksContent(stage1.problemStatement) ? (
+        <ResearchSubsection title="Original problem">
+          <ContentRenderer content={stage1.problemStatement} sources={sources} />
+        </ResearchSubsection>
+      ) : null}
+
+      {hasQuestions ? (
+        <ResearchSubsection title="Investigation questions">
+          <ol className="flex list-decimal flex-col gap-4 pl-5 marker:text-subtle-foreground">
+            {stage1.investigationQuestions
+              .filter((question) => hasRichBlocksContent(question))
+              .map((question, index) => (
+                <li key={index} className="pl-1">
+                  <ContentRenderer content={question} sources={sources} />
+                </li>
+              ))}
+          </ol>
+        </ResearchSubsection>
+      ) : null}
+
+      <SourceReferenceList sourceIds={stage1.sourceIds} sources={sources} />
+    </div>
+  );
+}
+
+const evidenceLabels = {
+  fact: "Fact",
+  interpretation: "Interpretation",
+  hypothesis: "Hypothesis",
+  analogy: "Analogy",
+} as const;
+
+const verificationLabels = {
+  supported: "Supported",
+  partial: "Partial",
+  uncertain: "Uncertain",
+} as const;
+
+function Stage2RevealedContent({
+  content,
+  sources,
+}: {
+  content: Stage2;
+  sources: readonly SourceDTO[];
+}) {
+  return (
+    <div className="pl-1">
+      <ResearchSubsection title="Core solution">
+        <ContentRenderer content={content.coreSolution} sources={sources} />
+      </ResearchSubsection>
+
+      <ResearchSubsection title="Mechanism">
+        <ContentRenderer content={content.mechanism} sources={sources} />
+      </ResearchSubsection>
+
+      {content.timeline.length > 0 ? (
+        <ResearchSubsection title="Historical timeline">
+          <ol className="flex flex-col gap-5 border-l border-hairline pl-5">
+            {content.timeline.map((item, index) => (
+              <li key={`${item.period}-${index}`} className="relative">
+                <span
+                  aria-hidden="true"
+                  className="absolute top-2.5 -left-[25px] size-2 rounded-full border border-hairline-strong bg-canvas"
+                />
+                <p className="label-mono text-subtle-foreground">
+                  {item.period}
+                </p>
+                <ContentRenderer content={item.event} sources={sources} />
+                <SourceReferenceList
+                  sourceIds={item.sourceIds}
+                  sources={sources}
+                />
+              </li>
+            ))}
+          </ol>
+        </ResearchSubsection>
+      ) : null}
+
+      {content.originalBreakthrough &&
+      hasRichBlocksContent(content.originalBreakthrough) ? (
+        <ResearchSubsection title="Original breakthrough">
+          <ContentRenderer
+            content={content.originalBreakthrough}
+            sources={sources}
+          />
+        </ResearchSubsection>
+      ) : null}
+
+      {content.intermediateWorkarounds.some((block) =>
+        hasRichBlocksContent(block),
+      ) ? (
+        <ResearchSubsection title="Intermediate workarounds">
+          <BlocksList
+            blocks={content.intermediateWorkarounds}
+            sources={sources}
+          />
+        </ResearchSubsection>
+      ) : null}
+
+      {content.modernDevelopments.some((block) =>
+        hasRichBlocksContent(block),
+      ) ? (
+        <ResearchSubsection title="Modern developments">
+          <BlocksList blocks={content.modernDevelopments} sources={sources} />
+        </ResearchSubsection>
+      ) : null}
+
+      {content.limitations.some((block) => hasRichBlocksContent(block)) ? (
+        <ResearchSubsection title="Limitations and uncertainty">
+          <BlocksList blocks={content.limitations} sources={sources} />
+        </ResearchSubsection>
+      ) : null}
+
+      {content.crossDimensionalFraming.some((block) =>
+        hasRichBlocksContent(block),
+      ) ? (
+        <ResearchSubsection title="Cross-dimensional framing">
+          <BlocksList
+            blocks={content.crossDimensionalFraming}
+            sources={sources}
+          />
+        </ResearchSubsection>
+      ) : null}
+
+      {content.claims.length > 0 ? (
+        <ResearchSubsection title="Claims and evidence">
+          <ul className="flex flex-col gap-5">
+            {content.claims.map((claim, index) => (
+              <li
+                key={index}
+                className="border-l border-hairline pl-4"
+              >
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  <Badge tone="outline">
+                    {evidenceLabels[claim.evidenceType]}
+                  </Badge>
+                  <Badge tone="neutral">
+                    {verificationLabels[claim.verification]}
+                  </Badge>
+                </div>
+                <ContentRenderer content={claim.text} sources={sources} />
+                <SourceReferenceList
+                  sourceIds={claim.sourceIds}
+                  sources={sources}
+                />
+              </li>
+            ))}
+          </ul>
+        </ResearchSubsection>
+      ) : null}
+
+      {content.relationshipDetails ? (
+        <>
+          {content.relationshipDetails.sharedPrinciples.some((block) =>
+            hasRichBlocksContent(block),
+          ) ? (
+            <ResearchSubsection title="Shared principles">
+              <BlocksList
+                blocks={content.relationshipDetails.sharedPrinciples}
+                sources={sources}
+              />
+            </ResearchSubsection>
+          ) : null}
+          {content.relationshipDetails.similarities.some((block) =>
+            hasRichBlocksContent(block),
+          ) ? (
+            <ResearchSubsection title="Similarities">
+              <BlocksList
+                blocks={content.relationshipDetails.similarities}
+                sources={sources}
+              />
+            </ResearchSubsection>
+          ) : null}
+          {content.relationshipDetails.differences.some((block) =>
+            hasRichBlocksContent(block),
+          ) ? (
+            <ResearchSubsection title="Differences">
+              <BlocksList
+                blocks={content.relationshipDetails.differences}
+                sources={sources}
+              />
+            </ResearchSubsection>
+          ) : null}
+          {content.relationshipDetails.analogyLimits.some((block) =>
+            hasRichBlocksContent(block),
+          ) ? (
+            <ResearchSubsection title="Analogy limits">
+              <BlocksList
+                blocks={content.relationshipDetails.analogyLimits}
+                sources={sources}
+              />
+            </ResearchSubsection>
+          ) : null}
+          {content.relationshipDetails.evidence.length > 0 ? (
+            <ResearchSubsection title="Evidence">
+              <ul className="flex flex-col gap-5">
+                {content.relationshipDetails.evidence.map((item, index) => (
+                  <li key={index} className="border-l border-hairline pl-4">
+                    <ContentRenderer content={item.claim} sources={sources} />
+                    <SourceReferenceList
+                      sourceIds={item.sourceIds}
+                      sources={sources}
+                    />
+                    {item.caveat && hasRichBlocksContent(item.caveat) ? (
+                      <div className="mt-2">
+                        <ContentRenderer content={item.caveat} sources={sources} />
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </ResearchSubsection>
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+export function Stage2ResearchView({
+  stage2,
+  sources,
+  revisionNo,
+  isSelf,
+  onReveal,
+}: {
+  stage2: Stage2Projection;
+  sources: readonly SourceDTO[];
+  revisionNo: number | null;
+  isSelf: boolean;
+  onReveal: () => void;
+}) {
+  if (stage2.state === "not_generated") {
+    return (
+      <EmptyPanel icon={BookOpen} title="Stage 2 has not been generated">
+        {isSelf
+          ? "Optional AI research has not been generated for this observation. Your personal research is complete without it."
+          : "Only the research available for this revision is shown. If a Stage 1 draft exists, it remains a draft with no solution content; nothing is fabricated."}
+      </EmptyPanel>
+    );
+  }
+
+  if (stage2.state === "locked") {
+    return (
+      <div className="glass-inset rounded-2xl px-5 py-6">
+        <div className="flex flex-wrap items-start gap-4">
+          <span className="glass flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground">
+            <Lock className="size-5" strokeWidth={1.6} aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-ui-lg font-medium text-foreground">
+              Stage 2 is locked
+              {revisionNo !== null ? ` · Revision ${revisionNo}` : ""}
+            </p>
+            <p className="mt-1.5 max-w-[62ch] text-ui leading-relaxed text-muted-foreground">
+              The researched solution and subsequent developments are withheld
+              until you explicitly reveal this revision. Your hypotheses and
+              personal research entries stay independent and are never
+              overwritten.
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="mt-4"
+              onClick={onReveal}
+            >
+              <Lock className="size-4" strokeWidth={1.75} aria-hidden="true" />
+              Reveal Stage 2
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="glass-inset mb-6 flex flex-wrap items-center gap-2.5 rounded-2xl px-4 py-3">
+        <Badge tone="solid">Revealed</Badge>
+        <p className="text-ui-sm text-muted-foreground">
+          {revisionNo !== null
+            ? `Stage 2 revealed for Revision ${revisionNo}.`
+            : "Stage 2 is revealed for this revision."}
+        </p>
+      </div>
+      <Stage2RevealedContent content={stage2.content} sources={sources} />
+    </div>
+  );
+}
+
+export function ResearchEntryCard({
+  entry,
+  disabled,
+  onEdit,
+  onDelete,
+  resolveAttachmentUrl,
+}: {
+  entry: ResearchEntry;
+  disabled?: boolean;
+  onEdit: (entry: ResearchEntry) => void;
+  onDelete: (entry: ResearchEntry) => void;
+  resolveAttachmentUrl?: (attachmentId: string) => string | null;
+}) {
+  const label = researchEntryTypeLabel(entry.type);
+  const title = researchEntryPreview(entry);
+  return (
+    <article
+      data-research-entry={entry.id}
+      className="surface-card rounded-2xl px-5 py-5"
+    >
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="outline">{label}</Badge>
+            <span className="numeric text-caption text-subtle-foreground">
+              v{entry.version}
+            </span>
+          </div>
+          {title ? (
+            <h3 className="mt-2.5 font-serif text-title-lg leading-snug font-semibold tracking-[-0.01em] text-foreground">
+              {title}
+            </h3>
+          ) : null}
+          <p className="mt-1 text-caption text-subtle-foreground">
+            Updated {formatIsoDate(entry.updatedAt)} · Created{" "}
+            {formatIsoDate(entry.createdAt)}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            aria-label={`Edit ${title || label}`}
+            onClick={() => onEdit(entry)}
+          >
+            <Pencil className="size-4" strokeWidth={1.75} aria-hidden="true" />
+            Edit
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            aria-label={`Delete ${title || label}`}
+            onClick={() => onDelete(entry)}
+          >
+            <Trash2 className="size-4" strokeWidth={1.75} aria-hidden="true" />
+            Delete
+          </Button>
+        </div>
+      </header>
+      <div className="mt-3">
+        {richDocHasContent(entry.content) ? (
+          <RichDocRenderer
+            doc={entry.content}
+            resolveAttachmentUrl={resolveAttachmentUrl}
+          />
+        ) : (
+          <p className="text-ui-sm text-subtle-foreground">
+            This entry has no document content yet.
+          </p>
+        )}
+      </div>
+    </article>
+  );
+}
+
+export function SourcesSectionBody({
+  sources,
+  isLocked,
+}: {
+  sources: readonly SourceDTO[];
+  isLocked: boolean;
+}) {
+  if (sources.length === 0) {
+    return (
+      <EmptyPanel icon={Link2} title="No sources are available">
+        No source records are attached to the currently available research
+        for this revision.
+      </EmptyPanel>
+    );
+  }
+
+  return (
+    <div>
+      <p className="mb-4 text-ui-sm text-muted-foreground">
+        {isLocked
+          ? "Only pre-reveal sources safe for the locked stage are shown."
+          : "Sources authorized for the revealed research are shown below."}
+      </p>
+      <ul className="divide-y divide-hairline">
+        {sources.map((source) => {
+          const href = safeExternalUrl(source.url);
+          return (
+            <li key={source.id} className="py-5 first:pt-0 last:pb-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="outline">{sourceTypeLabel(source.sourceType)}</Badge>
+                <Badge tone="neutral">
+                  {source.visibility === "post_reveal"
+                    ? "Post-reveal"
+                    : "Pre-reveal"}
+                </Badge>
+                {source.citationKey ? (
+                  <span className="numeric text-caption text-subtle-foreground">
+                    [{source.citationKey}]
+                  </span>
+                ) : null}
+              </div>
+              <h3 className="mt-2.5 text-ui-lg font-medium leading-snug text-foreground">
+                {href ? (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="inline-flex items-center gap-1.5 underline decoration-hairline-strong underline-offset-4 transition-colors hover:decoration-foreground focus-ring rounded-sm"
+                  >
+                    {source.title}
+                    <ExternalLink
+                      className="size-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                  </a>
+                ) : (
+                  source.title
+                )}
+              </h3>
+              <p className="mt-1 text-ui-sm text-subtle-foreground">
+                {[
+                  source.authors.join(", "),
+                  source.publisher,
+                  source.publishedAt ? formatIsoDate(source.publishedAt) : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              {source.snippet ? (
+                <p className="mt-2 max-w-[70ch] text-ui leading-relaxed text-muted-foreground">
+                  {source.snippet}
+                </p>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+export function RevisionsSectionBody({
+  revisions,
+  currentRevisionId,
+  isPending,
+  error,
+  onRetry,
+}: {
+  revisions: readonly RevisionSummary[];
+  currentRevisionId: string | null;
+  isPending: boolean;
+  error: unknown;
+  onRetry: () => void;
+}) {
+  if (isPending) {
+    return (
+      <p
+        role="status"
+        className="flex items-center gap-2.5 text-ui-sm text-muted-foreground"
+      >
+        <LoaderCircle
+          className="size-4 animate-spin motion-reduce:animate-none"
+          aria-hidden="true"
+        />
+        Loading research revisions…
+      </p>
+    );
+  }
+
+  if (error) {
+    return (
+      <div role="alert" className="glass-inset flex flex-wrap items-center gap-3 rounded-2xl px-3.5 py-3">
+        <AlertTriangle
+          className="size-5 text-muted-foreground"
+          strokeWidth={1.75}
+          aria-hidden="true"
+        />
+        <p className="text-ui-sm text-foreground">
+          Research revision metadata could not be loaded.
+        </p>
+        <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
+          <RefreshCw className="size-4" aria-hidden="true" />
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
+  if (revisions.length === 0) {
+    return (
+      <EmptyPanel icon={FileText} title="No research revisions published">
+        This observation has no published revision yet. Personal hypotheses and
+        research entries do not require one.
+      </EmptyPanel>
+    );
+  }
+
+  return (
+    <ol className="divide-y divide-hairline">
+      {revisions.map((revision) => {
+        const current = revision.id === currentRevisionId;
+        return (
+          <li
+            key={revision.id}
+            className="flex flex-wrap items-start justify-between gap-3 py-4 first:pt-0 last:pb-0"
+          >
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-ui-lg font-medium text-foreground">
+                  Revision {revision.revisionNo}
+                </span>
+                {current ? <Badge tone="solid">Current</Badge> : null}
+              </div>
+              <p className="mt-1 text-ui-sm text-subtle-foreground">
+                {formatIsoDate(revision.createdAt)} · Schema v
+                {revision.schemaVersion} · {revisionStage1Label(revision.stage1Available)}{" "}
+                · {revisionStage2Label(revision.stage2State)}
+              </p>
+            </div>
+            <span
+              className="numeric max-w-[46%] truncate text-caption text-subtle-foreground"
+              title={revision.id}
+            >
+              {revision.id}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function RelatedEntitiesBody({
+  relationships,
+  isPending,
+  error,
+  onRetry,
+}: {
+  relationships: readonly RelatedRelationshipGroup[];
+  isPending: boolean;
+  error: unknown;
+  onRetry: () => void;
+}) {
+  if (isPending) {
+    return (
+      <p
+        role="status"
+        className="flex items-center gap-2.5 text-ui-sm text-muted-foreground"
+      >
+        <LoaderCircle
+          className="size-4 animate-spin motion-reduce:animate-none"
+          aria-hidden="true"
+        />
+        Loading related entities…
+      </p>
+    );
+  }
+
+  if (error) {
+    return (
+      <div role="alert" className="glass-inset flex flex-wrap items-center gap-3 rounded-2xl px-3.5 py-3">
+        <AlertTriangle
+          className="size-5 text-muted-foreground"
+          strokeWidth={1.75}
+          aria-hidden="true"
+        />
+        <p className="text-ui-sm text-foreground">
+          Related entities could not be loaded.
+        </p>
+        <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
+          <RefreshCw className="size-4" aria-hidden="true" />
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
+  if (relationships.length === 0) {
+    return (
+      <EmptyPanel icon={Link2} title="No connections or self-strings yet">
+        Connect this observation to another node in the Playground to build
+        related knowledge paths.
+      </EmptyPanel>
+    );
+  }
+
+  return (
+    <ul className="flex flex-col gap-5">
+      {relationships.map((relationship) => (
+        <li
+          key={relationship.id}
+          className="border-l border-hairline pl-4"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="outline">{relationship.kindLabel}</Badge>
+            <Badge tone="neutral">{getStatusLabel(relationship.status)}</Badge>
+          </div>
+          <h3 className="mt-2 text-ui-lg font-medium leading-snug text-foreground">
+            {relationship.title}
+          </h3>
+          {relationship.safeSummary ? (
+            <p className="mt-1.5 max-w-[68ch] text-ui leading-relaxed text-muted-foreground">
+              {relationship.safeSummary}
+            </p>
+          ) : null}
+          {relationship.relatedEntities.length > 0 ? (
+            <div className="mt-3">
+              <p className="label-mono text-subtle-foreground">
+                Related knowledge
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {relationship.relatedEntities.map((related) => (
+                  <Link
+                    key={related.id}
+                    href={`/observations/${related.id}`}
+                    className="glass glass-interactive inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-ui-sm text-foreground outline-none focus-ring"
+                  >
+                    <span className="max-w-[18rem] truncate">
+                      {related.title}
+                    </span>
+                    <span className="label-mono text-subtle-foreground">
+                      {related.kind === "observation" ? "Observation" : "Self"}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function GenericLoading({ label }: { label: string }) {
+  return (
+    <p
+      role="status"
+      className="flex items-center gap-2.5 text-ui-sm text-muted-foreground"
+    >
+      <LoaderCircle
+        className="size-4 animate-spin motion-reduce:animate-none"
+        aria-hidden="true"
+      />
+      {label}
+    </p>
+  );
+}
+
+export function GenericError({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div role="alert" className="glass-inset flex flex-wrap items-center gap-3 rounded-2xl px-3.5 py-3">
+      <AlertTriangle
+        className="size-5 text-muted-foreground"
+        strokeWidth={1.75}
+        aria-hidden="true"
+      />
+      <p className="text-ui-sm text-foreground">{message}</p>
+      <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
+        <RefreshCw className="size-4" aria-hidden="true" />
+        Retry
+      </Button>
+    </div>
+  );
+}
+
+export function ObservationMetadataValues({
+  kind,
+  origin,
+  status,
+}: {
+  kind: "observation" | "self-observation";
+  origin: "manual" | "ai_generated" | "self_observation";
+  status: "draft" | "ready" | "archived";
+}) {
+  return (
+    <>
+      {getObservationKindLabel(kind)} · {getOriginLabel(origin)} ·{" "}
+      {getStatusLabel(status)}
+    </>
+  );
+}
+
+export function SelfOriginalThought({
+  doc,
+  resolveAttachmentUrl,
+}: {
+  doc: ResearchEntry["content"] | null;
+  resolveAttachmentUrl?: (attachmentId: string) => string | null;
+}) {
+  return (
+    <div className="surface-card overflow-hidden rounded-3xl">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-5 py-3.5">
+        <div className="flex items-center gap-2">
+          <Feather
+            className="size-4 text-subtle-foreground"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+          <p className="label-mono text-subtle-foreground">
+            Original thought · preserved exactly
+          </p>
+        </div>
+        <Badge tone="outline">Private</Badge>
+      </div>
+      <div className="px-5 py-5 sm:px-7">
+        {doc && richDocHasContent(doc) ? (
+          <RichDocRenderer
+            doc={doc}
+            resolveAttachmentUrl={resolveAttachmentUrl}
+          />
+        ) : (
+          <p className="text-ui leading-relaxed text-muted-foreground">
+            No original thought was captured for this Self-Observation. You can
+            still build personal research below.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
