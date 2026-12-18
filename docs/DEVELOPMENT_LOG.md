@@ -2,19 +2,19 @@
 
 Status: Frontend **Phase 03D complete** (cinematic Intro, Home surface, three
 themes, motion layer, canvas polish) and **backend BE-01 + BE-01-R1 + BE-02 +
-BE-02-R1 + BE-03 + BE-03-R1 + BE-04 + BE-04-R1 complete** — the versioned
-IndexedDB demo includes manual knowledge management, imperative layout
+BE-02-R1 + BE-03 + BE-03-R1 + BE-04 + BE-04-R1 + BE-04-R2 complete** — the
+versioned IndexedDB demo includes manual knowledge management, imperative layout
 persistence, safe local search, archive/membership preservation and the premium
-FE-03C/FE-03D experience. The local PostgreSQL/Auth foundation has 12
-forward-only migration groups, a deterministic seed, **411 pgTAP assertions**,
+FE-03C/FE-03D experience. The local PostgreSQL/Auth foundation has 13
+forward-only migration groups, a deterministic seed, **434 pgTAP assertions**,
 18 schema-precise mapping checks, generated types, a gated PostgreSQL
 shared-contract parity suite and a server-side auth/graph/research layer (19
 application tables: 10 `public`, 9 `private`; only the narrow `auth_api`,
 `graph_api` and `research_api` schemas are exposed to PostgREST). FE-03C, FE-03D
 and the FE-03 closeout regression are merged into `main`; BE-00 … BE-03 are
-merged into `main`. BE-04 and BE-04-R1 are on `backend-dev` awaiting review. The
-running frontend still uses the IndexedDB demo adapter: no production backend, AI
-provider or hosted database is wired up.
+merged into `main`. BE-04, BE-04-R1 and BE-04-R2 are on `backend-dev` awaiting
+review. The running frontend still uses the IndexedDB demo adapter: no production
+backend, AI provider or hosted database is wired up.
 
 ## Current milestone
 
@@ -29,10 +29,53 @@ merged**; ADR 0006 (backend) records the BE-02 auth/server-RPC decisions, amende
 for the BE-02-R1 `auth_api` surface.
 
 Next slices: FE-04 (Observation and Self-Observation workspaces and the content
-system), FE-11 auth interfaces and BE-03 (graph services; implemented locally on
-`backend-dev`, awaiting review).
+system), FE-11 auth interfaces and the BE-04/BE-04-R1/BE-04-R2 re-review
+(implemented locally on `backend-dev`, awaiting review).
 
 ---
+
+## 2026-12-18 — BE-04-R2: source visibility hardening and documentation
+
+- **Task:** BE-04-R2 (P3 follow-ups after the independent BE-04-R1 PASS).
+  **Branch:** `backend-dev` on top of `af6571a` (history preserved). **No push,
+  merge or deploy; no frontend file changed; BE-05 not started.**
+- **Migration:** new forward-only
+  `20261217130000_be04_r2_source_visibility_hardening.sql` (001–012 untouched):
+  `private.visible_sources` re-created with (1) a workspace-membership predicate
+  delegated to `private.is_workspace_member` and evaluated once per caller
+  membership (helper-per-row measured 61.9 ms vs 8.5 ms for 4,000 sources),
+  (2) workspace-scoped `NOT EXISTS` `post_reveal` predicates correlated on
+  `(workspace_id, source_id)` replacing the workspace-wide `NOT IN` subqueries
+  (8.5 ms vs 11.4 ms on the 4,000+4,000 source fixture), (3) unchanged reveal
+  rules and ACLs (view revoked from `public`/`anon`/`authenticated`,
+  `service_role` keeps SELECT).
+- **Indexes:** none added. The proposed partial indexes
+  `(workspace_id, source_id) WHERE visibility = 'post_reveal'` were measured in
+  the same rolled-back 4,000-source fixture: the planner does not use them for
+  this plan shape (the hash anti joins need `observation_id`/`connection_id`
+  for the entity join) and timings were unchanged (7.9–8.1 ms vs 8.1–8.8 ms).
+- **Semantics documented (unchanged):** `docs/BE-04-RESEARCH.md` §9 records the
+  revision-less `post_reveal` rule (`list_sources` gates on the entity active
+  revision while `get_learning`/`get_learning_revision` gate on the viewed
+  revision — intentional and fail-closed for the listing), the multi-link union,
+  manual-unlink visibility and the workspace-vs-revision visibility boundary.
+- **Docs:** `GET /api/v1/sources` now documents the 503 (`transient`) fail-closed
+  response for demo/unconfigured deployments; README and supabase README counts
+  updated (13 migrations, 13 suites / 434 assertions); `scripts/db/perf-probe.mjs`
+  `ANALYZE`s its fixture tables before measuring.
+- **Tests added:** pgTAP suite `13_be04_r2_source_visibility_test.sql` (23
+  assertions) covering view ACLs, workspace-membership isolation, fail-closed
+  gating, multi-link union, per-user reveals and the documented revision-less
+  rule. Negative control: the BE-04-R1 view fails the membership assertions.
+- **Verification:** `supabase db reset` 13/13; pgTAP **13 files / 434 assertions
+  PASS**; mapping 18/18; concurrency 11/11; `db:contracts` 26/26; `verify:be04`
+  19, `verify:be03` 13, `verify:be02` 51; `db:types:check` up to date; `db:perf`
+  recorded (`docs/BE-04-RESEARCH.md` §10); lint/typecheck exit 0; `npm test` 35
+  files / 200 tests (+1 skipped parity placeholder); `npm run build` exit 0.
+- **Next task:** independent re-review, then push + merge of BE-04/R1/R2.
+
+---
+
 ## 2026-12-17 — BE-04-R1: source visibility, contract parity and performance corrections
 
 - **Task:** BE-04-R1 corrective milestone after the independent BE-04 review

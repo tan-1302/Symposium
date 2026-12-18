@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * BE-04(-R1) performance probe — representative fixtures + EXPLAIN (ANALYZE).
+ * BE-04(-R2) performance probe — representative fixtures + EXPLAIN (ANALYZE).
  *
  * Runs inside ONE transaction against the disposable local database and rolls
  * back, so it leaves no rows behind. Measurements come from the local Docker
@@ -115,6 +115,14 @@ select pg_catalog.gen_random_uuid(), '${WORKSPACE}', '${TARGET_OBSERVATION}', '$
  where s.workspace_id = '${WORKSPACE}' and s.title like 'Perf source %'
  limit 50 offset 30;
 `);
+
+  // Fresh statistics for the fixtures keep the planned plans representative
+  // (without ANALYZE the planner works from the tiny seeded row counts).
+  script.push("reset role;");
+  script.push(
+    "analyze private.sources; analyze private.observation_sources; analyze private.connection_sources;" +
+      " analyze public.research_entries; analyze private.observation_revisions; analyze public.observations;",
+  );
 
   script.push(asOwner());
 

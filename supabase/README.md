@@ -11,11 +11,11 @@ Run from the repository root, with Docker Desktop running:
 ```powershell
 npm run db:start        # npx supabase@3.6.0 start   (PostgreSQL 17.12)
 npm run db:reset        # migrations + deterministic seed from an empty DB
-npm run db:test         # pgTAP suites in supabase/tests (12 files, 411 assertions)
+npm run db:test         # pgTAP suites in supabase/tests (13 files, 434 assertions)
 npm run db:types        # regenerate src/server/database/types.generated.ts
 npm run db:types:check  # fail if committed generated types drift from a clean schema
 npm run db:verify       # C03 mapping / DTO key / Stage 2 / FE-03B compatibility checks
-npm run db:concurrency  # two independent psql sessions racing (5 scenarios)
+npm run db:concurrency  # two independent psql sessions racing (11 scenarios)
 npm run db:stop         # keep the volumes; no destructive flags
 ```
 
@@ -27,7 +27,7 @@ dependency, so the frontend install stays unchanged.
 | Path | Contents |
 | --- | --- |
 | `config.jsonc` | local stack configuration (`project_id = symposium`, `auto_expose_new_tables = false`, `auth_api`, `graph_api` and `research_api` schemas exposed for auth/graph/research RPCs, email confirmations enabled) |
-| `migrations/` | timestamped, forward-only SQL migrations (12 groups: identity, graph, research, idempotency, layout, BE-01-R1 review corrections, BE-02 authentication/authorization, BE-02-R1 security corrections, BE-03 graph management, BE-03-R1 membership locking, BE-04 research and learning, BE-04-R1 source visibility) |
+| `migrations/` | timestamped, forward-only SQL migrations (13 groups: identity, graph, research, idempotency, layout, BE-01-R1 review corrections, BE-02 authentication/authorization, BE-02-R1 security corrections, BE-03 graph management, BE-03-R1 membership locking, BE-04 research and learning, BE-04-R1 source visibility, BE-04-R2 source visibility hardening) |
 | `seed.sql` | synthetic two-user fixtures: auth users with GoTrue token columns, all four entity kinds, a three-member Connection, locked and revealed revisions, LaTeX documents, layouts |
 | `tests/` | pgTAP suites run by `supabase test db` |
 

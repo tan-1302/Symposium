@@ -1,8 +1,9 @@
 # BE-04 — Research Storage, Immutable Revisions & Learning Services
 
 **Milestone:** BE-04. **Branch:** `backend-dev` (local, awaiting independent
-review). **Status:** implemented and verified against the local Supabase stack;
-the frontend still runs on IndexedDB (FE-11/FE-04 HTTP adapter wiring deferred).
+review). **Status:** implemented and verified against the local Supabase stack
+(BE-04, BE-04-R1 and the BE-04-R2 hardening); the frontend still runs on
+IndexedDB (FE-11/FE-04 HTTP adapter wiring deferred).
 
 Read alongside `docs/BE-03-GRAPH-PERSISTENCE.md`, `docs/BE-02-AUTHENTICATION.md`
 and the shared contracts in `src/domain/research.ts`.
@@ -62,7 +63,11 @@ source link and an unchanged active pointer (asserted in pgTAP suite 11).
   `private.observation_reveals` / `connection_reveals` row exists for
   `(workspace, user, revision)`.
 - Sources: `pre_reveal` links always visible; `post_reveal` links (and any link
-  pinned to the unrevealed revision) only after reveal for that revision.
+  pinned to the unrevealed revision) only after reveal for that revision. A
+  revision-less `post_reveal` link is treated as attached to the revision being
+  read, so it appears in `get_learning` / `get_learning_revision` once *that*
+  revision is revealed; the workspace listing `list_sources` instead gates it on
+  the entity **active** revision (§9.4 documents the distinction).
 - `reveal_learning` is idempotent (`on conflict do nothing`), scoped to
   workspace membership, entity and exact revision, and rejects revisions without
   Stage 2 (`revision_not_revealable`). Revealing revision A never reveals
@@ -89,6 +94,11 @@ round-trips unchanged (verified with `$\frac{a}{b}$`). Stale edits/deletes raise
 - `unlink_source` removes only manual links; links attached to a published
   revision are immutable provenance (`immutable_revision_provenance`).
 - Cross-workspace sources are rejected (`unknown_source`). No URL fetching.
+- **Who can see a source:** `api.list_sources` returns only rows of
+  `private.visible_sources`, which requires workspace membership and hides a
+  source while any `post_reveal` link of it is unrevealed for the caller. See §9
+  for the complete visibility rules, including the effect of unlinking a manual
+  `post_reveal` link.
 
 ## 6. HTTP API reference (all nine route files)
 
@@ -181,11 +191,15 @@ the verified session; no route accepts a workspace or user identifier.
 - 200 `{ data: SourceRecord[] }` where `SourceRecord = { id, title, url|null,
   authors[], publisher|null, publishedAt|null, retrievedAt|null, sourceType:
   "web"|"manual"|"photo", snippet|null }`, newest first.
-- **Reveal-aware (BE-04-R1):** a source is hidden while any of its `post_reveal`
-  links is not yet revealed for the calling user (pinned links require that
-  exact revision; revision-less links require the entity's active revision).
-  Unlinked manual sources and `pre_reveal` sources are always listed.
-- Errors: 400, 401.
+- **Reveal-aware (BE-04-R1) and membership-aware (BE-04-R2):** the caller must be
+  a member of the workspace, and a source is hidden while any of its
+  `post_reveal` links is not yet revealed for the calling user (pinned links
+  require that exact revision; revision-less links require the entity's active
+  revision; an unresolved gating revision stays hidden). Unlinked manual sources
+  and `pre_reveal` sources are always listed. See §9.
+- Errors: 400, 401, **503 (`transient`) when the deployment is in demo mode or
+  the Supabase Auth configuration is missing/invalid — the route fails closed
+  rather than falling back to demo data**.
 
 ### `POST /api/v1/sources`
 
@@ -244,16 +258,16 @@ schemas) which are documented here but not yet in
 
 
 
-## 7. Verification (actual results, BE-04-R1)
+## 7. Verification (actual results, BE-04-R2)
 
 | Gate | Result |
 | --- | --- |
-| `supabase db reset` | 12/12 migrations + seed |
-| `supabase test db` | **12 files / 411 assertions, PASS** (suite 11 = 46, suite 12 = 20) |
+| `supabase db reset` | 13/13 migrations + seed |
+| `supabase test db` | **13 files / 434 assertions, PASS** (suite 11 = 46, suite 12 = 20, suite 13 = 23) |
 | `node scripts/db/verify-mapping.mjs` | 18/18 (5 schemas, 16 graph + 12 research wrappers, `api`/`private` absent, internal publication functions not exposed) |
 | `node scripts/db/concurrency-probe.mjs` | **11/11** two-session scenarios |
 | `npm run db:contracts` (gated) | **26/26 shared contract tests pass against PostgreSQL** |
-| `npm run db:perf` | fixtures + `EXPLAIN (ANALYZE, BUFFERS)` recorded (§9) |
+| `npm run db:perf` | fixtures (`ANALYZE`d) + `EXPLAIN (ANALYZE, BUFFERS)` recorded (§10) |
 | `npm run db:types` / `db:types:check` | regenerated (banner includes `research_api`), up to date |
 | `npm run verify:be04` | **19 HTTP checks passed** |
 | `npm run verify:be03` | 13 checks (regression) |
@@ -300,30 +314,149 @@ Forward-only migration `20261217120000_be04_r1_source_visibility.sql`
 7. **P3-3:** the generated-types banner now lists `research_api`.
 8. **P2-1:** the gated PostgreSQL contract parity harness was added
    (`src/tests/integration/postgres-contracts.test.ts`) and both shared suites
-   pass against PostgreSQL (§10).
+   pass against PostgreSQL (§11).
 9. **P3-7:** three more two-session concurrency scenarios (same-key research
    creation, concurrent autosave on one expectedVersion, concurrent reveal).
 
-## 9. Performance measurements (local, indicative only)
+## 9. BE-04-R2 — source visibility hardening and semantics
+
+Forward-only migration `20261217130000_be04_r2_source_visibility_hardening.sql`
+(001–012 untouched). Grants, PostgREST exposure and product semantics are
+unchanged; the change is defense in depth, query scoping and documentation.
+
+### 9.1 Workspace membership inside `private.visible_sources`
+
+The view now requires workspace membership for the caller in addition to
+`auth.uid() is not null`. Calling the `SECURITY DEFINER` helper once per source
+row measured 61.9 ms for 4,000 sources, so membership is resolved through the
+canonical helper **once per caller membership** and hashed:
+
+```sql
+and s.workspace_id in (
+  select m.workspace_id
+    from private.workspace_members m
+   where m.user_id = auth.uid()
+     and private.is_workspace_member(m.workspace_id)
+)
+```
+
+`api.list_sources` still calls `private.require_workspace_member` and filters
+to one workspace, so this is defense in depth for any future direct consumer of
+the view. `private` stays unexposed and the ACLs are unchanged (revoked from
+`public`/`anon`/`authenticated`, `service_role` keeps SELECT).
+
+### 9.2 Workspace-scoped blocking subqueries
+
+Both `post_reveal` predicates are `NOT EXISTS` correlated on
+`(os.workspace_id, os.source_id) = (s.workspace_id, s.id)` (and the
+`connection_sources` equivalent) instead of two workspace-wide `NOT IN`
+subqueries; the planner decorrelates them into hash anti joins over the caller's
+workspace links only. Measured in one rolled-back transaction with an
+`ANALYZE`d fixture (4,000 workspace-A sources, 4,000 workspace-B sources, 3,000
+A `observation_sources` + 1,500 A `connection_sources` links, 4,000 B
+`post_reveal` links; `select count(*) from private.visible_sources where
+workspace_id = 'A'`):
+
+| View variant | Run 1 | Run 2 |
+| --- | --- | --- |
+| BE-04-R1 view (unscoped `NOT IN`, no membership) | 11.39 ms | 10.73 ms |
+| R2, membership as inline `EXISTS` | 8.17 ms | 8.11 ms |
+| **R2, membership through the helper (chosen)** | **8.49 ms** | **8.79 ms** |
+| R2 shape, helper per source row (rejected) | 61.88 ms | — |
+| R2 shape + proposed partial indexes (no gain) | 7.90 ms | 8.10 ms |
+
+### 9.3 Index decision: no new source-link index
+
+The candidate partial indexes `(workspace_id, source_id) WHERE visibility =
+'post_reveal'` on `observation_sources` / `connection_sources` were created in
+the same rolled-back measurement. `EXPLAIN` shows the planner does **not** use
+them for this plan shape: the anti joins hash the workspace's link rows
+(`Hash Anti Join` on `s.id = os.source_id` / `s.id = cs.source_id`, fed by
+`Seq Scan on observation_sources ... Filter: workspace_id = ... AND visibility =
+'post_reveal'`, or by the entity index when the observation join is selective).
+A partial `(workspace_id, source_id)` index cannot serve the join to
+`observations`/`connections`, which needs `observation_id`/`connection_id`, so
+they would only add write overhead. Migration 013 adds no index; the existing
+`(workspace_id, source_id)` and entity-leading indexes remain.
+
+### 9.4 Visibility semantics (documented, unchanged)
+
+1. **Workspace boundary.** `list_sources` is a workspace-level listing: it
+   requires membership and returns only the caller's workspace
+   (`api.list_sources` rejects a non-member workspace with `SY003`). Another
+   workspace's sources are never returned, even when unlinked.
+2. **Per-user, per-revision reveal.** A source is hidden while **any**
+   `post_reveal` link of it is unrevealed for `auth.uid()`: pinned links need the
+   reveal row for that exact revision; revision-less links need the reveal row
+   for the entity **active** revision; a missing reveal or unresolved gating
+   revision (no active revision, missing entity) stays hidden (fail closed).
+   Reveals are never inherited by another member.
+3. **Multiple `post_reveal` links.** Links combine as a union: links to a
+   revealed revision A and an unrevealed revision B keep the source hidden until
+   both are revealed. A `pre_reveal` link never overrides a `post_reveal` link on
+   the same source.
+4. **Revision-less links vs. revision reads (intentional difference).**
+   `get_learning` / `get_learning_revision` gate sources on the revision being
+   read, so a revealed historical revision includes the entity's revision-less
+   `post_reveal` sources in that revision DTO. `list_sources` has no viewed
+   revision, so it gates revision-less links on the **active** revision. The
+   asymmetry is intentional and fail-closed for the listing (regression-pinned in
+   pgTAP suite 13); it was not aligned in either direction, and the listing is
+   never looser than the revision the workspace currently presents.
+5. **Manual unlink.** `api.unlink_source` removes only links with
+   `revision_id is null`; revision-pinned links are immutable provenance
+   (`immutable_revision_provenance`). Removing an unpinned `post_reveal` link
+   removes that gate, so the source becomes visible in `list_sources` once no
+   other unrevealed `post_reveal` link references it (it is a workspace source
+   record every member can see when unlinked). Published post-reveal sources are
+   pinned and cannot be unlinked, so this cannot reveal another member's research
+   content.
+6. **`pre_reveal` sources and unlinked manual sources** are always listed for
+   workspace members.
+
+### 9.5 Tests and verification (BE-04-R2)
+
+- New pgTAP suite `13_be04_r2_source_visibility_test.sql` (23 assertions):
+  committed view ACLs, membership isolation (workspace-A member cannot read
+  workspace-B sources even when unlinked; workspace-B member sees none of A; a
+  user with no membership sees nothing; a session without a verified subject
+  sees nothing), fail-closed unresolved gating revision, multi-link union,
+  per-user reveal isolation, the revision-less listing rule vs. the revision DTO,
+  and the fixture grant revocation. The suite grants `SELECT` to `authenticated`
+  only inside its rolled-back transaction to assert the membership predicate
+  directly. *Negative control:* restoring the BE-04-R1 view inside a rolled-back
+  transaction makes avery see the unlinked workspace-B source, i.e. the
+  membership assertions fail without the fix.
+- `scripts/db/perf-probe.mjs` now `ANALYZE`s its fixture tables before measuring
+  (without statistics the planner planned against seeded row counts and the inner
+  `visible_sources` plan was inflated: 8.8 ms / 2,113 buffers instead of
+  ~1.0–1.5 ms / ~60–90 buffers).
+- `GET /api/v1/sources` documentation now includes the 503 (`transient`)
+  fail-closed response for demo/unconfigured deployments (§6).
+
+## 10. Performance measurements (local, indicative only)
 
 `npm run db:perf` runs one rolled-back transaction with representative fixtures
 (1000 observations, 10 revisions on one entity, 50 research entries, 250 sources
-with 30 `pre_reveal` + 50 `post_reveal` links) and prints
-`EXPLAIN (ANALYZE, COSTS OFF)` timings plus inner plans. Observed on the local
-Docker PostgreSQL 17 container (single machine, warm cache):
+with 30 `pre_reveal` + 50 `post_reveal` links), `ANALYZE`s the fixture tables
+(BE-04-R2) and prints `EXPLAIN (ANALYZE, COSTS OFF)` timings plus inner plans.
+Observed on the local Docker PostgreSQL 17 container (single machine, warm
+cache; BE-04-R2 / migration 013 view):
 
 | Query | Fixture | Execution (two runs) |
 | --- | --- | --- |
-| `api.search_knowledge` | 100 / 500 / 1000 observations | 13–18 / 36–37 / 46–67 ms |
-| `api.get_graph_snapshot` | 100 / 500 / 1000 observations | 11–14 / 23–27 / 30–31 ms |
-| `api.get_learning` (active revision) | 10 revisions, 30+50 links | ~3.7–4.0 ms |
-| `api.get_learning_revision` (historical) | same | ~4.2–5.6 ms |
-| `api.list_research_revisions` | 10 revisions | ~1.6–3.8 ms |
-| `api.list_research_entries` | 50 entries | ~3.3–4.0 ms |
-| `api.list_sources` (reveal-aware) | 250 sources / 80 links / 50 hidden | ~21–23 ms |
-| inner: learning source lookup | 30 links | ~1.4–4.3 ms (~200–3k buffers, entity index) |
-| inner: `visible_sources` filter | 250 sources | ~1–13 ms (~0.5–1.4k buffers) |
-| inner: research entries for one entity | 50 entries | ~0.25–0.5 ms |
+| `api.search_knowledge` | 100 / 500 / 1000 observations | 12–20 / 27–32 / 54–88 ms |
+| `api.get_graph_snapshot` | 100 / 500 / 1000 observations | ~15.5 / 19–24 / 37–61 ms |
+| `api.get_learning` (active revision) | 10 revisions, 30+50 links | 3.6–4.9 ms |
+| `api.get_learning_revision` (historical) | same | 3.3–4.1 ms |
+| `api.list_research_revisions` | 10 revisions | 1.4–1.9 ms |
+| `api.list_research_entries` | 50 entries | 3.2–4.9 ms |
+| `api.list_sources` (reveal-aware, membership-aware) | 250 sources / 80 links / 50 hidden | 11.5–13.5 ms |
+| inner: learning source lookup | 30 links | 0.4 ms (7 buffers, entity index) |
+| inner: `visible_sources` filter | 250 sources | 1.3–1.5 ms (78–87 buffers) |
+| inner: research entries for one entity | 50 entries | 0.2–0.3 ms |
+
+The large-fixture comparison for the view change is in §9.2.
 
 Run-to-run variance on a single Docker container is significant (warm-up, cache
 state); treat these as order-of-magnitude indicators only.
@@ -332,7 +465,7 @@ Caveats: single-machine Docker, warm cache, one run; **not** production-scale
 evidence. Still unmeasured: multi-thousand-revision histories, very large
 workspaces (10k+ entities), concurrent read load, and HTTP layer overhead.
 
-## 10. PostgreSQL shared-contract parity harness
+## 11. PostgreSQL shared-contract parity harness
 
 `src/tests/integration/postgres-contracts.test.ts` runs
 `runRepositoryContractTests` and `runKnowledgeManagementContractTests` from
@@ -363,7 +496,7 @@ adapter divergence had to be accommodated — the shared contracts were not
 weakened. The suite needs `SYMPOSIUM_SUPABASE_URL` /
 `SYMPOSIUM_SUPABASE_PUBLISHABLE_KEY` (from `npx supabase@3.6.0 status -o env`).
 
-## 11. Deferred / not in BE-04
+## 12. Deferred / not in BE-04
 
 - **Attachments** (Supabase Storage upload/signed URLs/lifecycle) — BE-05.
 - **AI generation**: no provider integration, prompts, workers, quotas or Exa
@@ -372,7 +505,7 @@ weakened. The suite needs `SYMPOSIUM_SUPABASE_URL` /
 - **FE-04/FE-04-R1 coordination:** those branches are absent here; see §6
   (`KnowledgeServiceApi.listRevisions` and `research-sources.ts` need System 1
   confirmation).
-- Performance at production scale (see §9 caveats).
+- Performance at production scale (see §10 caveats).
 - P3 follow-ups from BE-03 (style null handling, derived title caveat,
   pagination, `cluster_dto` N+1) remain as documented.
 - `p_created_by` is validated as a workspace member before publication; a
