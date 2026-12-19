@@ -111,7 +111,125 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "cluster_members": {
+            "activity_events": {
+                  Row: {
+                    "actor_id": string,"created_at": string,"entity_id": string,"entity_type": string,"event": string,"id": string,"safe_metadata": NonNullable<Json>,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id": string,"created_at"?: string,"entity_id": string,"entity_type": string,"event": string,"id"?: string,"safe_metadata"?: NonNullable<Json>,"workspace_id": string
+                  }
+                  Update: {
+                    "actor_id"?: string,"created_at"?: string,"entity_id"?: string,"entity_type"?: string,"event"?: string,"id"?: string,"safe_metadata"?: NonNullable<Json>,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "activity_events_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"checklist_item_connections": {
+                  Row: {
+                    "connection_id": string,"item_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "connection_id": string,"item_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "connection_id"?: string,"item_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "checklist_item_connections_workspace_id_connection_id_fkey"
+      columns: ["workspace_id","connection_id"]
+isOneToOne: false
+      referencedRelation: "connections"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "checklist_item_connections_workspace_id_item_id_fkey"
+      columns: ["workspace_id","item_id"]
+isOneToOne: false
+      referencedRelation: "checklist_items"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
+                },"checklist_item_observations": {
+                  Row: {
+                    "item_id": string,"observation_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "item_id": string,"observation_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "item_id"?: string,"observation_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "checklist_item_observations_workspace_id_item_id_fkey"
+      columns: ["workspace_id","item_id"]
+isOneToOne: false
+      referencedRelation: "checklist_items"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "checklist_item_observations_workspace_id_observation_id_fkey"
+      columns: ["workspace_id","observation_id"]
+isOneToOne: false
+      referencedRelation: "observations"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
+                },"checklist_items": {
+                  Row: {
+                    "archived_at": string | null,"checklist_id": string,"completed_at": string | null,"created_at": string,"created_by": string,"description": string,"due_at": string | null,"id": string,"priority": string,"sort_order": number,"status": string,"title": string,"updated_at": string,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "archived_at"?: string | null,"checklist_id": string,"completed_at"?: string | null,"created_at"?: string,"created_by": string,"description"?: string,"due_at"?: string | null,"id"?: string,"priority"?: string,"sort_order"?: number,"status"?: string,"title": string,"updated_at"?: string,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "archived_at"?: string | null,"checklist_id"?: string,"completed_at"?: string | null,"created_at"?: string,"created_by"?: string,"description"?: string,"due_at"?: string | null,"id"?: string,"priority"?: string,"sort_order"?: number,"status"?: string,"title"?: string,"updated_at"?: string,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "checklist_items_workspace_id_checklist_id_fkey"
+      columns: ["workspace_id","checklist_id"]
+isOneToOne: false
+      referencedRelation: "checklists"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "checklist_items_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"checklists": {
+                  Row: {
+                    "created_at": string,"created_by": string,"description": string,"id": string,"status": string,"title": string,"updated_at": string,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"description"?: string,"id"?: string,"status"?: string,"title": string,"updated_at"?: string,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"description"?: string,"id"?: string,"status"?: string,"title"?: string,"updated_at"?: string,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "checklists_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"cluster_members": {
                   Row: {
                     "cluster_id": string,"created_at": string,"observation_id": string,"ordinal": number,"workspace_id": string
                   }
@@ -151,6 +269,78 @@ isOneToOne: false
                   Relationships: [
                     {
       foreignKeyName: "clusters_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"collection_connections": {
+                  Row: {
+                    "collection_id": string,"connection_id": string,"ordinal": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "collection_id": string,"connection_id": string,"ordinal": number,"workspace_id": string
+                  }
+                  Update: {
+                    "collection_id"?: string,"connection_id"?: string,"ordinal"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "collection_connections_workspace_id_collection_id_fkey"
+      columns: ["workspace_id","collection_id"]
+isOneToOne: false
+      referencedRelation: "collections"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "collection_connections_workspace_id_connection_id_fkey"
+      columns: ["workspace_id","connection_id"]
+isOneToOne: false
+      referencedRelation: "connections"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
+                },"collection_observations": {
+                  Row: {
+                    "collection_id": string,"observation_id": string,"ordinal": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "collection_id": string,"observation_id": string,"ordinal": number,"workspace_id": string
+                  }
+                  Update: {
+                    "collection_id"?: string,"observation_id"?: string,"ordinal"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "collection_observations_workspace_id_collection_id_fkey"
+      columns: ["workspace_id","collection_id"]
+isOneToOne: false
+      referencedRelation: "collections"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "collection_observations_workspace_id_observation_id_fkey"
+      columns: ["workspace_id","observation_id"]
+isOneToOne: false
+      referencedRelation: "observations"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
+                },"collections": {
+                  Row: {
+                    "created_at": string,"created_by": string,"description": string,"id": string,"name": string,"status": string,"updated_at": string,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"description"?: string,"id"?: string,"name": string,"status"?: string,"updated_at"?: string,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"description"?: string,"id"?: string,"name"?: string,"status"?: string,"updated_at"?: string,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "collections_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
       referencedRelation: "workspaces"
@@ -243,6 +433,78 @@ isOneToOne: false
                   Relationships: [
                     {
       foreignKeyName: "graph_layouts_workspace_fk"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"note_connections": {
+                  Row: {
+                    "connection_id": string,"note_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "connection_id": string,"note_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "connection_id"?: string,"note_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "note_connections_workspace_id_connection_id_fkey"
+      columns: ["workspace_id","connection_id"]
+isOneToOne: false
+      referencedRelation: "connections"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "note_connections_workspace_id_note_id_fkey"
+      columns: ["workspace_id","note_id"]
+isOneToOne: false
+      referencedRelation: "notes"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
+                },"note_observations": {
+                  Row: {
+                    "note_id": string,"observation_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "note_id": string,"observation_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "note_id"?: string,"observation_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "note_observations_workspace_id_note_id_fkey"
+      columns: ["workspace_id","note_id"]
+isOneToOne: false
+      referencedRelation: "notes"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "note_observations_workspace_id_observation_id_fkey"
+      columns: ["workspace_id","observation_id"]
+isOneToOne: false
+      referencedRelation: "observations"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
+                },"notes": {
+                  Row: {
+                    "content": NonNullable<Json>,"created_at": string,"created_by": string,"id": string,"plain_text": string,"status": string,"tags": (string)[],"title": string,"updated_at": string,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "content": NonNullable<Json>,"created_at"?: string,"created_by": string,"id"?: string,"plain_text"?: string,"status"?: string,"tags"?: (string)[],"title": string,"updated_at"?: string,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "content"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string,"id"?: string,"plain_text"?: string,"status"?: string,"tags"?: (string)[],"title"?: string,"updated_at"?: string,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notes_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
       referencedRelation: "workspaces"
@@ -397,6 +659,111 @@ isOneToOne: false
           CompositeTypes: {
             [_ in never]: never
           }
+        },"workspace_api": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "archive_checklist":
+{ Args: { "p_checklist_id": string,"p_expected_version": number }; Returns: Json
+                           },
+"archive_checklist_item":
+{ Args: { "p_expected_version": number,"p_item_id": string }; Returns: Json
+                           },
+"archive_collection":
+{ Args: { "p_collection_id": string,"p_expected_version": number }; Returns: Json
+                           },
+"archive_note":
+{ Args: { "p_expected_version": number,"p_note_id": string }; Returns: Json
+                           },
+"complete_attachment_cleanup":
+{ Args: { "p_cleanup_id": string,"p_error"?: string,"p_succeeded": boolean }; Returns: Json
+                           },
+"create_attachment_intent":
+{ Args: { "p_input": Json,"p_parent": Json,"p_workspace_id": string }; Returns: Json
+                           },
+"create_checklist":
+{ Args: { "p_idempotency_key": string,"p_input": Json,"p_request_hash": string,"p_workspace_id": string }; Returns: Json
+                           },
+"create_checklist_item":
+{ Args: { "p_checklist_id": string,"p_idempotency_key": string,"p_input": Json,"p_request_hash": string }; Returns: Json
+                           },
+"create_collection":
+{ Args: { "p_idempotency_key": string,"p_input": Json,"p_request_hash": string,"p_workspace_id": string }; Returns: Json
+                           },
+"create_note":
+{ Args: { "p_idempotency_key": string,"p_input": Json,"p_request_hash": string,"p_workspace_id": string }; Returns: Json
+                           },
+"fail_attachment":
+{ Args: { "p_attachment_id": string }; Returns: Json
+                           },
+"finalize_attachment":
+{ Args: { "p_actual_bytes": number,"p_attachment_id": string,"p_checksum"?: string,"p_mime_ok": boolean }; Returns: Json
+                           },
+"get_attachment_content":
+{ Args: { "p_attachment_id": string }; Returns: Json
+                           },
+"get_checklist":
+{ Args: { "p_checklist_id": string }; Returns: Json
+                           },
+"get_collection":
+{ Args: { "p_collection_id": string }; Returns: Json
+                           },
+"get_note":
+{ Args: { "p_note_id": string }; Returns: Json
+                           },
+"list_activity":
+{ Args: { "p_query"?: Json,"p_workspace_id": string }; Returns: Json
+                           },
+"list_attachment_cleanup":
+{ Args: { "p_limit"?: number,"p_workspace_id": string }; Returns: Json
+                           },
+"list_attachments":
+{ Args: { "p_parent": Json }; Returns: Json
+                           },
+"list_checklists":
+{ Args: { "p_query"?: Json,"p_workspace_id": string }; Returns: Json
+                           },
+"list_collections":
+{ Args: { "p_query"?: Json,"p_workspace_id": string }; Returns: Json
+                           },
+"list_notes":
+{ Args: { "p_query"?: Json,"p_workspace_id": string }; Returns: Json
+                           },
+"prepare_attachment_finalize":
+{ Args: { "p_attachment_id": string }; Returns: Json
+                           },
+"remove_attachment":
+{ Args: { "p_attachment_id": string }; Returns: Json
+                           },
+"reorder_checklist_items":
+{ Args: { "p_checklist_id": string,"p_expected_version": number,"p_item_ids": Json }; Returns: Json
+                           },
+"set_collection_members":
+{ Args: { "p_collection_id": string,"p_expected_version": number,"p_members": Json }; Returns: Json
+                           },
+"update_checklist":
+{ Args: { "p_checklist_id": string,"p_expected_version": number,"p_input": Json }; Returns: Json
+                           },
+"update_checklist_item":
+{ Args: { "p_expected_version": number,"p_input": Json,"p_item_id": string }; Returns: Json
+                           },
+"update_collection":
+{ Args: { "p_collection_id": string,"p_expected_version": number,"p_input": Json }; Returns: Json
+                           },
+"update_note":
+{ Args: { "p_expected_version": number,"p_input": Json,"p_note_id": string }; Returns: Json
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
         }
 }
 
@@ -523,6 +890,10 @@ export const Constants = {
 
           }
         },"research_api": {
+          Enums: {
+
+          }
+        },"workspace_api": {
           Enums: {
 
           }

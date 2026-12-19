@@ -325,6 +325,41 @@ const EXPECTED_GENERATED_SCHEMAS = [
   "graphql_public",
   "public",
   "research_api",
+  "workspace_api",
+];
+
+/** BE-05 narrow exposed workspace RPCs (notes, checklists, collections, attachments). */
+const EXPECTED_WORKSPACE_API_WRAPPERS = [
+  "archive_checklist",
+  "archive_checklist_item",
+  "archive_collection",
+  "archive_note",
+  "complete_attachment_cleanup",
+  "create_attachment_intent",
+  "create_checklist",
+  "create_checklist_item",
+  "create_collection",
+  "create_note",
+  "fail_attachment",
+  "finalize_attachment",
+  "get_attachment_content",
+  "get_checklist",
+  "get_collection",
+  "get_note",
+  "list_activity",
+  "list_attachment_cleanup",
+  "list_attachments",
+  "list_checklists",
+  "list_collections",
+  "list_notes",
+  "prepare_attachment_finalize",
+  "remove_attachment",
+  "reorder_checklist_items",
+  "set_collection_members",
+  "update_checklist",
+  "update_checklist_item",
+  "update_collection",
+  "update_note",
 ];
 
 /** Wrappers BE-04 exposes through the narrow `research_api` schema. */
@@ -418,6 +453,10 @@ async function verifyGeneratedTypes() {
   const missingResearchWrappers = EXPECTED_RESEARCH_API_WRAPPERS.filter(
     (name) => !researchBody.includes(`"${name}":`),
   );
+  const workspaceBody = schemas.get("workspace_api") ?? "";
+  const missingWorkspaceWrappers = EXPECTED_WORKSPACE_API_WRAPPERS.filter(
+    (name) => !workspaceBody.includes(`"${name}":`),
+  );
   const forbiddenGraphFunctions = FORBIDDEN_GRAPH_API_FUNCTIONS.filter((name) =>
     graphBody.includes(`"${name}":`),
   );
@@ -445,9 +484,11 @@ async function verifyGeneratedTypes() {
                   ? `unexpected graph_api functions: ${forbiddenGraphFunctions.join(", ")}`
                   : missingResearchWrappers.length > 0
                     ? `research_api wrappers missing: ${missingResearchWrappers.join(", ")}`
-                    : leakedInternalFunctions.length > 0
-                      ? `internal functions exposed: ${leakedInternalFunctions.join(", ")}`
-                      : `schemas ${schemaNames.join(", ")}; ${EXPECTED_GRAPH_API_WRAPPERS.length} graph_api + ${EXPECTED_RESEARCH_API_WRAPPERS.length} research_api wrappers; api/private absent`;
+                    : missingWorkspaceWrappers.length > 0
+                      ? `workspace_api wrappers missing: ${missingWorkspaceWrappers.join(", ")}`
+                      : leakedInternalFunctions.length > 0
+                        ? `internal functions exposed: ${leakedInternalFunctions.join(", ")}`
+                        : `schemas ${schemaNames.join(", ")}; ${EXPECTED_GRAPH_API_WRAPPERS.length} graph_api + ${EXPECTED_RESEARCH_API_WRAPPERS.length} research_api + ${EXPECTED_WORKSPACE_API_WRAPPERS.length} workspace_api wrappers; api/private absent`;
 
   record(
     "generated database types describe the migration schema only",
@@ -459,6 +500,7 @@ async function verifyGeneratedTypes() {
       missingGraphWrappers.length === 0 &&
       forbiddenGraphFunctions.length === 0 &&
       missingResearchWrappers.length === 0 &&
+      missingWorkspaceWrappers.length === 0 &&
       leakedInternalFunctions.length === 0,
     detail,
   );

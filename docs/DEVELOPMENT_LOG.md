@@ -46,6 +46,20 @@ interfaces and BE-05 (attachments/Storage).
 
 ---
 
+## 2026-12-19 — BE-05: notes, checklist, collections and secure attachment storage
+
+- **Task:** BE-05 backend milestone. **Branch:** `backend-dev` on top of `303d9ea` (BE-04 integrated; history preserved). **No push, merge or deploy; no frontend source changed; BE-06 not started.**
+- **Baseline:** `main` and `backend-dev` at `303d9ea`; FE-05 is pushed to `frontend-dev` (`332cb3d`) but not merged to `main`; no FE-05 shared-contract additions were needed (FE-05 adds no domain/port contract changes).
+- **Migrations (forward-only; 001–014 untouched):** `20261219090000_be05_notes_and_activity.sql` (notes + junctions + activity_events + RLS + `workspace_api` + note/activity RPCs + idempotency ops), `20261219090100_be05_checklists_and_collections.sql` (checklists/items/junctions/collections/membership + RPCs), `20261219090200_be05_attachments_and_storage.sql` (`private.attachments`, `private.attachment_cleanup`, private `attachments` bucket, attachment lifecycle/cleanup RPCs). `supabase/config.jsonc` exposes `workspace_api` and configures the bucket.
+- **Server:** `src/domain/{notes,checklist,collections,workspace-attachments}.ts`; `src/application/ports/workspace-repositories.ts`; `src/server/workspace/{rpc,notes-repository,checklist-repository,collection-repository,attachment-service,route-support}.ts`; 16 HTTP route files under `src/app/api/v1/{notes,checklists,checklist-items,collections,activity,attachments}/**`. Types regenerated; `verify-mapping.mjs` expects `workspace_api` + 30 RPCs.
+- **Finalization:** preflight → external binary download + size/signature validation → single authoritative conditional DB transition; removed/expired/failed intents never resurrect; durable cleanup rows + idempotent retries; Storage private bucket with RLS default-deny (no policies attached by migration role; documented).
+- **Tests added:** pgTAP suites 15 (39 assertions) and 16 (36 assertions); `scripts/workspace/verify-be05.mjs` (`npm run verify:be05`, 32 HTTP/PostgreSQL/Storage checks incl. FE-04-R2 race, late upload, simultaneous finalization, cleanup idempotency).
+- **Documentation:** new `docs/BE-05-WORKSPACE-SERVICES.md`; DEVELOPMENT_LOG/README/supabase README counts updated (17 migrations, 16 pgTAP suites / 533 assertions, 11 concurrency scenarios, 39 gated parity tests).
+- **Verification (actual):** `supabase db reset` 17/17; pgTAP **16 files / 533 assertions PASS**; mapping 18/18; `db:types:check` up to date; concurrency 11/11; `db:contracts` 29/29; `verify:be05` 32; `verify:be04` 19, `verify:be03` 13, `verify:be02` 51; `npm run lint` exit 0; `npm run typecheck` exit 0; `npm test` and `npm run build` passed (reported in completion).
+- **Next task:** independent review of BE-05.
+
+---
+
 ## 2026-12-18 — BE-04 final verification and GitHub integration
 
 - **Task:** final acceptance of BE-04 (research storage, immutable revisions,
