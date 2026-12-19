@@ -316,7 +316,7 @@ function collectGeneratedSchemas(source) {
 
 /**
  * The exact schema set the committed types may describe: the Supabase default
- * `graphql_public`, the RLS-protected `public` tables and the two deliberately
+ * `graphql_public`, the RLS-protected `public` tables and the three deliberately
  * narrow exposed RPC surfaces. `api` and `private` must never appear.
  */
 const EXPECTED_GENERATED_SCHEMAS = [
@@ -324,6 +324,32 @@ const EXPECTED_GENERATED_SCHEMAS = [
   "graph_api",
   "graphql_public",
   "public",
+  "research_api",
+];
+
+/** Wrappers BE-04 exposes through the narrow `research_api` schema. */
+const EXPECTED_RESEARCH_API_WRAPPERS = [
+  "create_research_entry",
+  "create_source",
+  "delete_research_entry",
+  "get_learning",
+  "get_learning_revision",
+  "link_source",
+  "list_research_entries",
+  "list_research_revisions",
+  "list_sources",
+  "resolve_research_creation",
+  "reveal_learning",
+  "unlink_source",
+  "update_research_entry",
+];
+
+/** Internal research publication must never be reachable through PostgREST. */
+const FORBIDDEN_EXPOSED_FUNCTIONS = [
+  "publish_research_revision",
+  "assert_research_stage",
+  "assert_rich_blocks",
+  "research_stage_source_ids",
 ];
 
 /** Wrappers BE-03 exposes through the narrow `graph_api` schema. */
@@ -380,6 +406,7 @@ async function verifyGeneratedTypes() {
   const publicBody = schemas.get("public") ?? "";
   const authBody = schemas.get("auth_api") ?? "";
   const graphBody = schemas.get("graph_api") ?? "";
+  const researchBody = schemas.get("research_api") ?? "";
 
   const describesObservations = /"observations":\s*\{/.test(publicBody);
   const authFunctions = ["bootstrap_account", "get_session_context"].filter(
@@ -388,8 +415,17 @@ async function verifyGeneratedTypes() {
   const missingGraphWrappers = EXPECTED_GRAPH_API_WRAPPERS.filter(
     (name) => !graphBody.includes(`"${name}":`),
   );
+  const missingResearchWrappers = EXPECTED_RESEARCH_API_WRAPPERS.filter(
+    (name) => !researchBody.includes(`"${name}":`),
+  );
   const forbiddenGraphFunctions = FORBIDDEN_GRAPH_API_FUNCTIONS.filter((name) =>
     graphBody.includes(`"${name}":`),
+  );
+  const leakedInternalFunctions = FORBIDDEN_EXPOSED_FUNCTIONS.filter(
+    (name) =>
+      authBody.includes(`"${name}":`) ||
+      graphBody.includes(`"${name}":`) ||
+      researchBody.includes(`"${name}":`),
   );
 
   const detail =
@@ -407,7 +443,11 @@ async function verifyGeneratedTypes() {
                 ? `graph_api wrappers missing: ${missingGraphWrappers.join(", ")}`
                 : forbiddenGraphFunctions.length > 0
                   ? `unexpected graph_api functions: ${forbiddenGraphFunctions.join(", ")}`
-                  : `schemas ${schemaNames.join(", ")}; ${EXPECTED_GRAPH_API_WRAPPERS.length} graph_api wrappers; api/private absent`;
+                  : missingResearchWrappers.length > 0
+                    ? `research_api wrappers missing: ${missingResearchWrappers.join(", ")}`
+                    : leakedInternalFunctions.length > 0
+                      ? `internal functions exposed: ${leakedInternalFunctions.join(", ")}`
+                      : `schemas ${schemaNames.join(", ")}; ${EXPECTED_GRAPH_API_WRAPPERS.length} graph_api + ${EXPECTED_RESEARCH_API_WRAPPERS.length} research_api wrappers; api/private absent`;
 
   record(
     "generated database types describe the migration schema only",
@@ -417,7 +457,9 @@ async function verifyGeneratedTypes() {
       describesObservations &&
       authFunctions.length === 2 &&
       missingGraphWrappers.length === 0 &&
-      forbiddenGraphFunctions.length === 0,
+      forbiddenGraphFunctions.length === 0 &&
+      missingResearchWrappers.length === 0 &&
+      leakedInternalFunctions.length === 0,
     detail,
   );
 }

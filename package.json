@@ -12,6 +12,7 @@
     "verify:fe03b": "node scripts/verify-fe03b.mjs",
     "verify:be02": "node scripts/auth/verify-be02.mjs",
     "verify:be03": "node scripts/graph/verify-be03.mjs",
+    "verify:be04": "node scripts/research/verify-be04.mjs",
     "verify:fe03c": "node scripts/verify-fe03c.mjs",
     "verify:fe03d": "node scripts/verify-fe03d.mjs",
     "verify:regression": "node scripts/verify-regression.mjs",
@@ -26,7 +27,9 @@
     "db:types": "node scripts/db/generate-types.mjs",
     "db:types:check": "node scripts/db/generate-types.mjs --check",
     "db:verify": "node scripts/db/verify-mapping.mjs",
-    "db:concurrency": "node scripts/db/concurrency-probe.mjs"
+    "db:concurrency": "node scripts/db/concurrency-probe.mjs",
+    "db:contracts": "vitest run src/tests/integration/postgres-contracts.test.ts",
+    "db:perf": "node scripts/db/perf-probe.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.4",

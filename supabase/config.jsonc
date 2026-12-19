@@ -14,8 +14,9 @@
     // endpoints. `public` and `graphql_public` schemas are included by default.
     // BE-02-R1 exposes only `auth_api` (two narrow auth bootstrap wrappers).
     // BE-03 adds `graph_api` (thin wrappers over the graph/management RPCs).
-    // `api` (all platform RPCs) and `private` remain unexposed.
-    "schemas": ["public", "graphql_public", "auth_api", "graph_api"],
+    // BE-04 adds `research_api` (research, sources and learning projections).
+    // `api` (all platform RPCs; includes internal publication) and `private` remain unexposed.
+    "schemas": ["public", "graphql_public", "auth_api", "graph_api", "research_api"],
     // Extra schemas to add to the search_path of every request.
     "extra_search_path": ["public", "extensions"],
     // The maximum number of rows returned from a view, table, or stored procedure. Limits payload size
