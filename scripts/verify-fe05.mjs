@@ -158,6 +158,27 @@ async function putStore(page, storeName, record) {
   );
 }
 
+async function readConnectionMembers(page, connectionId) {
+  return page.evaluate(async (cId) => {
+    const names = (await indexedDB.databases())
+      .map((item) => item.name)
+      .filter((name) => name && name.startsWith("symposium-demo"));
+    if (!names[0]) return null;
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(names[0]);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const rows = await new Promise((resolve, reject) => {
+      const req = db.transaction("connectionMembers", "readonly").objectStore("connectionMembers").index("by-connection").getAll(["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", cId]);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return rows;
+  }, connectionId);
+}
+
 async function deleteStoreKey(page, storeName, key) {
   await page.evaluate(
     async ({ store, id }) => {
@@ -954,82 +975,10 @@ try {
     await page.goto(`${baseUrl}/playground`, { waitUntil: "networkidle" });
     await page.locator('[aria-label="Graph counts"]').waitFor({ timeout: 15_000 });
 
-    const seededConnection = {
-      id: "50000000-0000-4000-8000-000000000001",
-      workspaceId: IDS.workspaceA,
-      createdBy: IDS.userA,
-      kind: "connection",
-      title: "Connection with Locked Stage 2",
-      safeSummary: "Testing Stage 2 spoiler protection",
-      memberIds: [IDS.light, IDS.music],
-      status: "ready",
-      activeRevisionId: "50000000-0000-4000-8000-000000000001-rev1",
-      version: 1,
-      createdAt: "2026-12-18T09:00:00.000Z",
-      updatedAt: "2026-12-18T09:00:00.000Z",
-    };
-    await putStore(page, "connections", seededConnection);
-
-    const connMemberRecords = [
-      {
-        key: `50000000-0000-4000-8000-000000000001:${IDS.light}`,
-        workspaceId: IDS.workspaceA,
-        connectionId: "50000000-0000-4000-8000-000000000001",
-        observationId: IDS.light,
-        ordinal: 0,
-      },
-      {
-        key: `50000000-0000-4000-8000-000000000001:${IDS.music}`,
-        workspaceId: IDS.workspaceA,
-        connectionId: "50000000-0000-4000-8000-000000000001",
-        observationId: IDS.music,
-        ordinal: 1,
-      },
-    ];
-    for (const member of connMemberRecords) {
-      await putStore(page, "connectionMembers", member);
-    }
-
-    const seededRevision = {
-      id: "50000000-0000-4000-8000-000000000001-rev1",
-      workspaceId: IDS.workspaceA,
-      entityType: "connection",
-      entityId: "50000000-0000-4000-8000-000000000001",
-      revisionNo: 1,
-      stage1: makeStage1(),
-      stage2: makeStage2(STAGE2_CANARY_CONNECTION),
-      memberSnapshot: { memberIds: [IDS.light, IDS.music], inputVersions: {} },
-      stage2State: "locked",
-      sources: [
-        { id: "50000000-0000-4000-8000-000000000001-src1", title: POST_SOURCE_CANARY_TITLE, url: "https://example.com/post-reveal-source", authors: ["Test Author"], publisher: "Test Publisher", publishedAt: "2026-01-01T00:00:00.000Z", retrievedAt: "2026-12-18T09:00:00.000Z", sourceType: "web", permittedSnippet: "Post-reveal source metadata canary: " + POST_SOURCE_CANARY_META, visibility: "post_reveal", citationKey: "POST1" },
-        { id: "50000000-0000-4000-8000-000000000001-src2", title: "Pre-reveal Source", url: "https://example.com/pre-reveal-source", authors: ["Test Author"], publisher: "Test Publisher", publishedAt: "2026-01-01T00:00:00.000Z", retrievedAt: "2026-12-18T09:00:00.000Z", sourceType: "web", permittedSnippet: "Pre-reveal source", visibility: "pre_reveal", citationKey: "PRE1" },
-      ],
-      sourceLinks: [
-        { id: "50000000-0000-4000-8000-000000000001-sl1", workspaceId: IDS.workspaceA, entityType: "connection", entityId: "50000000-0000-4000-8000-000000000001", sourceId: "50000000-0000-4000-8000-000000000001-src1", revisionId: "50000000-0000-4000-8000-000000000001-rev1", visibility: "post_reveal" },
-        { id: "50000000-0000-4000-8000-000000000001-sl2", workspaceId: IDS.workspaceA, entityType: "connection", entityId: "50000000-0000-4000-8000-000000000001", sourceId: "50000000-0000-4000-8000-000000000001-src2", revisionId: "50000000-0000-4000-8000-000000000001-rev1", visibility: "pre_reveal" },
-      ],
-      createdAt: "2026-12-18T09:00:00.000Z",
-    };
-    await putStore(page, "revisions", seededRevision);
-
-    const historicalRevision = {
-      id: "50000000-0000-4000-8000-000000000001-rev0",
-      workspaceId: IDS.workspaceA,
-      entityType: "connection",
-      entityId: "50000000-0000-4000-8000-000000000001",
-      revisionNo: 0,
-      stage1: makeStage1(),
-      stage2: makeStage2(HISTORICAL_REVISION_CANARY),
-      memberSnapshot: { memberIds: [IDS.light, IDS.music], inputVersions: {} },
-      stage2State: "locked",
-      sources: [],
-      sourceLinks: [],
-      createdAt: "2026-12-17T09:00:00.000Z",
-    };
-    await putStore(page, "revisions", historicalRevision);
-
+    // Seed a Self-String with protected rationale directly (before creating connection)
+    const selfStringId = "60000000-0000-4000-8000-000000000001";
     const seededSelfString = {
-      id: "60000000-0000-4000-8000-000000000001",
+      id: selfStringId,
       workspaceId: IDS.workspaceA,
       createdBy: IDS.userA,
       kind: "self-string",
@@ -1045,19 +994,19 @@ try {
       updatedAt: "2026-12-18T09:00:00.000Z",
     };
     await putStore(page, "connections", seededSelfString);
-
+    
     const ssMemberRecords = [
       {
-        key: `60000000-0000-4000-8000-000000000001:${IDS.selfLight}`,
+        key: `${selfStringId}:${IDS.selfLight}`,
         workspaceId: IDS.workspaceA,
-        connectionId: "60000000-0000-4000-8000-000000000001",
+        connectionId: selfStringId,
         observationId: IDS.selfLight,
         ordinal: 0,
       },
       {
-        key: `60000000-0000-4000-8000-000000000001:${IDS.light}`,
+        key: `${selfStringId}:${IDS.light}`,
         workspaceId: IDS.workspaceA,
-        connectionId: "60000000-0000-4000-8000-000000000001",
+        connectionId: selfStringId,
         observationId: IDS.light,
         ordinal: 1,
       },
@@ -1065,18 +1014,24 @@ try {
     for (const member of ssMemberRecords) {
       await putStore(page, "connectionMembers", member);
     }
+    console.log("Seeded self-string:", selfStringId);
 
-    // Debug: verify seeded data
-    const debugConn = await readStore(page, "connections");
-    const debugSeededConn = debugConn.find(c => c.id === "50000000-0000-4000-8000-000000000001");
-    console.log("DEBUG: Seeded connection:", JSON.stringify(debugSeededConn?.memberIds));
-    console.log("DEBUG: Seeded connection workspaceId:", debugSeededConn?.workspaceId);
-    const debugMembers = await readStore(page, "connectionMembers");
-    const debugSeededMembers = debugMembers.filter(m => m.connectionId === "50000000-0000-4000-8000-000000000001");
-    console.log("DEBUG: Seeded members:", JSON.stringify(debugSeededMembers.map(m => ({ key: m.key, observationId: m.observationId, ordinal: m.ordinal }))));
-    
-    // Debug: check session workspace
-    const sessionWorkspace = await page.evaluate(async () => {
+    // Create a Connection through the actual application workflow
+    await page.locator('button:has-text("Create")').click();
+    await page.waitForTimeout(500);
+    await page.locator('button:has-text("Connection")').click();
+    await page.waitForTimeout(500);
+    await page.locator('button[aria-label="Add Light"]').click({ force: true });
+    await page.waitForTimeout(200);
+    await page.locator('button[aria-label="Add Music"]').click({ force: true });
+    await page.waitForTimeout(200);
+    await page.locator('#create-connection-title').fill('Connection with Locked Stage 2');
+    await page.locator('#create-connection-summary').fill('Testing Stage 2 spoiler protection');
+    await page.locator('button:has-text("Create Connection")').click();
+    await page.waitForTimeout(3000);
+
+    // Find the created connection ID
+    let testConnectionId = await page.evaluate(async () => {
       const names = (await indexedDB.databases())
         .map((item) => item.name)
         .filter((name) => name && name.startsWith("symposium-demo"));
@@ -1086,67 +1041,114 @@ try {
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
-      const tx = db.transaction("workspaces", "readonly");
-      const workspaces = await new Promise((resolve, reject) => {
-        const req = tx.objectStore("workspaces").getAll();
+      const records = await new Promise((resolve, reject) => {
+        const req = db.transaction("connections", "readonly").objectStore("connections").getAll();
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
       db.close();
-      return workspaces.map(w => ({ id: w.id, name: w.name }));
+      const conn = records.find(c => c.title === "Connection with Locked Stage 2");
+      return conn?.id ?? null;
     });
-    console.log("DEBUG: Workspaces in DB:", JSON.stringify(sessionWorkspace));
-    
-    // Debug: check current session from localStorage
-    const currentSession = await page.evaluate(() => {
-      try {
-        return window.localStorage.getItem("symposium.demo.session.v1");
-      } catch {
-        return null;
-      }
-    });
-    console.log("DEBUG: Current session ID:", currentSession);
-    
-    // Debug: check if observations exist
-    const debugObservations = await readStore(page, "observations");
-    const lightObs = debugObservations.find(o => o.id === IDS.light);
-    const musicObs = debugObservations.find(o => o.id === IDS.music);
-    console.log("DEBUG: Light observation:", lightObs ? "exists" : "NOT FOUND");
-    console.log("DEBUG: Music observation:", musicObs ? "exists" : "NOT FOUND");
-    
-    await page.goto(`${baseUrl}/connections/50000000-0000-4000-8000-000000000001`, { waitUntil: "networkidle" });
-    
-    // Debug: check session from DemoRuntime
-    const demoSession = await page.evaluate(async () => {
-      // Access the demo runtime from the window (if exposed)
-      // The demo runtime is not exposed globally, but we can check the session from localStorage
-      // or from the query client
-      try {
-        const queryClient = window.__SYMPOSIUM_QUERY_CLIENT__;
-        if (queryClient) {
-          // Check if there are any queries that might reveal the session
-          const queries = queryClient.getQueryCache().getAll();
-          for (const query of queries) {
-            if (query.queryKey[0] === 'knowledge-entity') {
-              return { queryKey: query.queryKey, state: query.state.status, error: query.state.error?.message };
-            }
-          }
-        }
-      } catch {}
-      return null;
-    });
-    console.log("DEBUG: Demo session from query client:", JSON.stringify(demoSession));
-    
-    // Debug: check connection after navigation
-    await page.waitForTimeout(2000);
-    const postNavConn = await readStore(page, "connections");
-    const postNavSeededConn = postNavConn.find(c => c.id === "50000000-0000-4000-8000-000000000001");
-    console.log("DEBUG: Connection after navigation:", postNavSeededConn ? "exists" : "NOT FOUND");
-    if (postNavSeededConn) {
-      console.log("DEBUG: Connection workspaceId:", postNavSeededConn.workspaceId);
-      console.log("DEBUG: Connection memberIds:", postNavSeededConn.memberIds);
-    }
-    
+    assert.ok(testConnectionId, "Test connection should be created");
+    console.log("Created test connection:", testConnectionId);
+
+    // Verify the new connection
+    const newConn = await readStore(page, "connections");
+    const testConn = newConn.find(c => c.id === testConnectionId);
+    console.log("DEBUG: New connection state:", JSON.stringify({
+      id: testConn?.id,
+      title: testConn?.title,
+      memberIds: testConn?.memberIds,
+      status: testConn?.status,
+      activeRevisionId: testConn?.activeRevisionId,
+      version: testConn?.version,
+    }));
+
+    const newMembers = await readConnectionMembers(page, testConnectionId);
+    console.log("DEBUG: New connection members:", JSON.stringify(newMembers.map(m => ({ key: m.key, observationId: m.observationId, ordinal: m.ordinal }))));
+
+    // Seed a revision with locked Stage 2 containing canary
+    const seededRevision = {
+      id: `${testConnectionId}-rev1`,
+      workspaceId: IDS.workspaceA,
+      entityType: "connection",
+      entityId: testConnectionId,
+      revisionNo: 1,
+      stage1: makeStage1(),
+      stage2: makeStage2(STAGE2_CANARY_CONNECTION),
+      memberSnapshot: { memberIds: testConn?.memberIds ?? [IDS.light, IDS.music], inputVersions: {} },
+      stage2State: "locked",
+      sources: [
+        { id: `${testConnectionId}-src1`, title: POST_SOURCE_CANARY_TITLE, url: "https://example.com/post-reveal-source", authors: ["Test Author"], publisher: "Test Publisher", publishedAt: "2026-01-01T00:00:00.000Z", retrievedAt: "2026-12-18T09:00:00.000Z", sourceType: "web", permittedSnippet: "Post-reveal source metadata canary: " + POST_SOURCE_CANARY_META, visibility: "post_reveal", citationKey: "POST1" },
+        { id: `${testConnectionId}-src2`, title: "Pre-reveal Source", url: "https://example.com/pre-reveal-source", authors: ["Test Author"], publisher: "Test Publisher", publishedAt: "2026-01-01T00:00:00.000Z", retrievedAt: "2026-12-18T09:00:00.000Z", sourceType: "web", permittedSnippet: "Pre-reveal source", visibility: "pre_reveal", citationKey: "PRE1" },
+      ],
+      sourceLinks: [
+        { id: `${testConnectionId}-sl1`, workspaceId: IDS.workspaceA, entityType: "connection", entityId: testConnectionId, sourceId: `${testConnectionId}-src1`, revisionId: `${testConnectionId}-rev1`, visibility: "post_reveal" },
+        { id: `${testConnectionId}-sl2`, workspaceId: IDS.workspaceA, entityType: "connection", entityId: testConnectionId, sourceId: `${testConnectionId}-src2`, revisionId: `${testConnectionId}-rev1`, visibility: "pre_reveal" },
+      ],
+      createdAt: "2026-12-18T09:00:00.000Z",
+    };
+    await putStore(page, "revisions", seededRevision);
+
+    // Update the connection to point to this revision
+    await page.evaluate(async ({ connectionId, revisionId }) => {
+      const names = (await indexedDB.databases())
+        .map((item) => item.name)
+        .filter((name) => name && name.startsWith("symposium-demo"));
+      if (!names[0]) throw new Error("demo database not found");
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open(names[0]);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      
+      const tx = db.transaction("connections", "readwrite");
+      const store = tx.objectStore("connections");
+      const record = await new Promise((resolve, reject) => {
+        const req = store.get(connectionId);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      
+      if (!record) throw new Error("Connection not found");
+      
+      const updatedRecord = {
+        ...record,
+        activeRevisionId: revisionId,
+        status: "ready",
+        updatedAt: new Date().toISOString(),
+      };
+      
+      await new Promise((resolve, reject) => {
+        const req = store.put(updatedRecord);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+      
+      await tx.done;
+      db.close();
+    }, { connectionId: testConnectionId, revisionId: `${testConnectionId}-rev1` });
+
+    // Seed an unrevealed historical revision with canary
+    const historicalRevision = {
+      id: `${testConnectionId}-rev0`,
+      workspaceId: IDS.workspaceA,
+      entityType: "connection",
+      entityId: testConnectionId,
+      revisionNo: 0,
+      stage1: makeStage1(),
+      stage2: makeStage2(HISTORICAL_REVISION_CANARY),
+      memberSnapshot: { memberIds: testConn?.memberIds ?? [IDS.light, IDS.music], inputVersions: {} },
+      stage2State: "locked",
+      sources: [],
+      sourceLinks: [],
+      createdAt: "2026-12-17T09:00:00.000Z",
+    };
+    await putStore(page, "revisions", historicalRevision);
+
+    // Now test Connection workspace with locked Stage 2
+    await page.goto(`${baseUrl}/connections/${testConnectionId}`, { waitUntil: "networkidle" });
     await waitReady(page);
     let ws = activeWorkspace(page);
 
