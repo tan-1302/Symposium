@@ -56,7 +56,7 @@ export interface ResearchEditorIntent {
   readonly sessionId: number;
   readonly mode: "create" | "edit";
   readonly entityRef: EntityRef;
-  readonly entityKind: "observation" | "self-observation";
+  readonly entityKind: "observation" | "self-observation" | "connection" | "self-string";
   readonly entryType: ResearchEntryType;
   readonly entry?: ResearchEntry;
 }
@@ -409,7 +409,11 @@ export function ResearchEditorSheet({
       return false;
     }
     try {
-      await latest.knowledge.getObservation(initial.entityRef.id);
+      if (initial.entityRef.type === "observation") {
+        await latest.knowledge.getObservation(initial.entityRef.id);
+      } else {
+        await latest.knowledge.getConnection(initial.entityRef.id);
+      }
       return true;
     } catch (error) {
       if (
@@ -420,7 +424,7 @@ export function ResearchEditorSheet({
         setDeletedElsewhereBoth(false);
         setAutosaveState("error");
         setMessage({
-          text: "Authorization could not be confirmed for this observation. Authorization failures are not treated as recoverable deletions. Your draft is preserved locally.",
+          text: "Authorization could not be confirmed for this entity. Authorization failures are not treated as recoverable deletions. Your draft is preserved locally.",
           tone: "error",
         });
         return false;
@@ -430,7 +434,7 @@ export function ResearchEditorSheet({
         setDeletedElsewhereBoth(false);
         setAutosaveState("error");
         setMessage({
-          text: "This observation is no longer available, so recovery could not be confirmed. Your draft is preserved locally.",
+          text: "This entity is no longer available, so recovery could not be confirmed. Your draft is preserved locally.",
           tone: "error",
         });
         return false;

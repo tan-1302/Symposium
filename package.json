@@ -19,6 +19,7 @@
     "verify:fe04": "node scripts/verify-fe04.mjs",
     "verify:fe04-r1": "node scripts/verify-fe04-r1.mjs",
     "verify:fe04-r2": "node scripts/verify-fe04-r2.mjs",
+    "verify:fe05": "node scripts/verify-fe05.mjs",
     "db:start": "npx --yes supabase@3.6.0 start",
     "db:stop": "npx --yes supabase@3.6.0 stop",
     "db:reset": "npx --yes supabase@3.6.0 db reset",

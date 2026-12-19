@@ -8,7 +8,7 @@ import {
 
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import { UUID_PATTERN, SymposiumError, type EntityRef } from "@/domain/contracts";
-import type { Observation } from "@/domain/graph";
+import type { Connection, Observation } from "@/domain/graph";
 import type {
   Learning,
   ResearchEntryList,
@@ -25,6 +25,14 @@ export function observationEntityKey(
   id: string,
 ) {
   return ["knowledge-entity", workspaceId, userId, "observation", id] as const;
+}
+
+export function connectionEntityKey(
+  workspaceId: string,
+  userId: string,
+  id: string,
+) {
+  return ["knowledge-entity", workspaceId, userId, "connection", id] as const;
 }
 
 export function learningKey(
@@ -87,6 +95,22 @@ export function useObservationEntity(id: string) {
   });
 }
 
+export function useConnectionEntity(id: string) {
+  const runtime = useApplicationRuntime();
+  const session = runtime.session;
+
+  return useQuery<Connection>({
+    queryKey: connectionEntityKey(session.workspaceId, session.userId, id),
+    queryFn: async ({ signal }) => {
+      if (!isValidEntityId(id)) {
+        throw new SymposiumError("not_found", "Connection was not found.");
+      }
+      await runtime.initialize();
+      return runtime.knowledge.getConnection(id, signal);
+    },
+  });
+}
+
 export function useObservationLearning(
   entityRef: EntityRef,
   enabled = true,
@@ -100,6 +124,26 @@ export function useObservationLearning(
     queryFn: async ({ signal }) => {
       if (!isValidEntityId(entityRef.id)) {
         throw new SymposiumError("not_found", "Observation was not found.");
+      }
+      await runtime.initialize();
+      return runtime.knowledge.getLearning(entityRef, signal);
+    },
+  });
+}
+
+export function useConnectionLearning(
+  entityRef: EntityRef,
+  enabled = true,
+) {
+  const runtime = useApplicationRuntime();
+  const session = runtime.session;
+
+  return useQuery<Learning>({
+    queryKey: learningKey(session.workspaceId, session.userId, entityRef),
+    enabled,
+    queryFn: async ({ signal }) => {
+      if (!isValidEntityId(entityRef.id)) {
+        throw new SymposiumError("not_found", "Connection was not found.");
       }
       await runtime.initialize();
       return runtime.knowledge.getLearning(entityRef, signal);
@@ -127,6 +171,26 @@ export function useObservationRevisions(
   });
 }
 
+export function useConnectionRevisions(
+  entityRef: EntityRef,
+  enabled = true,
+) {
+  const runtime = useApplicationRuntime();
+  const session = runtime.session;
+
+  return useQuery<RevisionSummary[]>({
+    queryKey: revisionsKey(session.workspaceId, session.userId, entityRef),
+    enabled,
+    queryFn: async ({ signal }) => {
+      if (!isValidEntityId(entityRef.id)) {
+        throw new SymposiumError("not_found", "Connection was not found.");
+      }
+      await runtime.initialize();
+      return runtime.knowledge.listRevisions(entityRef, signal);
+    },
+  });
+}
+
 export function useResearchEntries(entityRef: EntityRef, enabled = true) {
   const runtime = useApplicationRuntime();
   const session = runtime.session;
@@ -136,7 +200,7 @@ export function useResearchEntries(entityRef: EntityRef, enabled = true) {
     enabled,
     queryFn: async ({ signal }) => {
       if (!isValidEntityId(entityRef.id)) {
-        throw new SymposiumError("not_found", "Observation was not found.");
+        throw new SymposiumError("not_found", "Entity was not found.");
       }
       await runtime.initialize();
       return runtime.knowledge.listResearchWithStatus(entityRef, signal);

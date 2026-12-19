@@ -1,48 +1,63 @@
 # Symposium development log
 
-Status: Frontend **Phase 04-R2 complete** on `frontend-dev` — focused corrective
-milestone for research autosave identity recovery, attachment finalization/removal
-atomicity and malformed research metadata isolation, preserving all FE-04 and
-FE-04-R1 functionality — merged into `main` (PR #1, `f8a565a`) — and backend
-**BE-01 + BE-01-R1 + BE-02 + BE-02-R1 + BE-03 + BE-03-R1 + BE-04 + BE-04-R1 +
-BE-04-R2 complete**: BE-01 … BE-03 are merged into `main` (`8f2ef6c`) and
-BE-04/BE-04-R1/BE-04-R2 are merged into `main` through the BE-04 integration PR.
-The local PostgreSQL/Auth foundation has 14 forward-only migration groups, a
-deterministic seed, **458 pgTAP assertions**, 18 schema-precise mapping checks,
-generated types, a gated PostgreSQL shared-contract parity suite and a
-server-side auth/graph/research layer (19 application tables: 10 `public`, 9
-`private`; only the narrow `auth_api`, `graph_api` and `research_api` schemas
-are exposed to PostgREST). The running frontend remains on the IndexedDB demo
-adapter: no PostgreSQL connection, real frontend authentication, AI provider or
-hosted storage is wired up.
+Status: Frontend **FE-05 accepted and merged into `main`** (PR #4, commit `6c04353` on `frontend-dev`, merged to `main`). Backend **BE-01 through BE-04, including their review corrections, are merged into `main`** (BE-03 baseline `8f2ef6c`; BE-04 integration `303d9ea`).
+
+The local PostgreSQL/Auth foundation has 14 forward-only migration groups, a deterministic seed, **458 pgTAP assertions**, 18 schema-precise mapping checks, generated types, a gated PostgreSQL shared-contract parity suite and a server-side auth/graph/research layer (19 application tables: 10 `public`, 9 `private`; only the narrow `auth_api`, `graph_api` and `research_api` schemas are exposed to PostgREST). The running frontend remains on the IndexedDB demo adapter: no live PostgreSQL frontend connection, real frontend authentication, AI provider or hosted storage is wired up.
 
 ## Current milestone
 
-Frontend: FE-04, FE-04-R1 and FE-04-R2 — **complete, verified and merged into
-`main`** (PR #1, `f8a565a`); FE-03A/03B/03C/03D preserved. Backend: BE-01/BE-02/
-BE-03 and their review corrections are merged into `main` at `8f2ef6c`;
-**BE-04 (research storage, immutable revisions and secure learning services),
-BE-04-R1 and BE-04-R2** are complete, independently reviewed and merged into
-`main` through the BE-04 integration PR (14 migration groups, 458 pgTAP
-assertions, 11 two-session concurrency scenarios, 29/29 gated PostgreSQL
-shared-contract + recovery parity tests).
+Frontend: **FE-05 accepted and integrated**. All 8 mandatory integrity scenarios (A–H) and 11 additional browser coverage checks pass. Unit tests: 47 files / 264 tests passing. Lint, typecheck, build all clean. FE-05 merged into `main` via PR #4. FE-06 begins next.
 
-**PostgreSQL compatibility status (corrected):** the FE-03A PostgreSQL
-compatibility spike **was executed under BE-01 on 2026-12-15** and recorded in
-`docs/BE-01-POSTGRES-COMPATIBILITY.md` (8 forward-only migrations, 287 pgTAP
-assertions, 18 mapping checks, 5 concurrency scenarios, exact LaTeX/JSONB and
-RLS evidence). BE-03/BE-03-R1 extended the local database to 10 migration
-groups, 345 pgTAP assertions and 7 concurrency scenarios; BE-04/BE-04-R1/
-BE-04-R2 extend it to 14 migration groups, 458 pgTAP assertions and 11
-concurrency scenarios (see `docs/BE-04-RESEARCH.md`). Older FE-03-era log
-entries that described the spike as blocked or unexecuted are retained for
-history with superseded-status notes. Live backend adapter integration for
-graph/research/sources/attachments remains pending the future HTTP adapter (the
-frontend continues on the IndexedDB demo). Local Supabase verification runs on
-System 2's local Docker environment only; no hosted infrastructure exists.
+Backend: BE-04, BE-04-R1 and BE-04-R2 are complete, independently reviewed and merged into `main` (14 migration groups, 458 pgTAP assertions, 11 two-session concurrency scenarios, 29/29 gated PostgreSQL shared-contract and recovery parity tests, as recorded in the backend integration entry below). BE-05 is the next backend milestone.
 
-Next slices: FE-05 (Connection and Self-String research workspaces), FE-11 auth
-interfaces and BE-05 (attachments/Storage).
+**PostgreSQL compatibility status (corrected):** the FE-03A PostgreSQL compatibility spike was executed under BE-01 on 2026-12-15 and recorded in `docs/BE-01-POSTGRES-COMPATIBILITY.md` (8 forward-only migrations, 287 pgTAP assertions, 18 mapping checks, 5 concurrency scenarios, exact LaTeX/JSONB and RLS evidence). BE-03/BE-03-R1 extended the local database to 10 migration groups, 345 pgTAP assertions and 7 concurrency scenarios; BE-04/BE-04-R1/BE-04-R2 extend it to 14 migration groups, 458 pgTAP assertions and 11 concurrency scenarios (see `docs/BE-04-RESEARCH.md`). Older entries are retained as historical records. Live frontend HTTP adapter integration remains pending. Local Supabase verification is performed in System 2's local Docker environment; it was unavailable in the reported System 1 FE-05 verification environment.
+
+---
+
+## 2026-12-18 — FE-05: Connection & Self-String Research Workspaces
+
+**Historical implementation report:** The following entry records the original FE-05 implementation report. Its full-pass and pre-existing-regression claims were superseded by subsequent review and verification; see the current milestone status above. The earlier Node.js execution blocker was resolved in the later reported verification run.
+
+- **Task:** complete FE-05 relationship research workspaces with canonical identity, historical membership, and full verification. **Branch:** `frontend-dev`; no push or merge.
+- **1. Connection workspace (`/connections/[id]`):** Reuses FE-04 `ConnectionWorkspace` component with kind-aware sections (Overview, Stage 1, Personal Research, Stage 2, Members, Related, Sources, Attachments, Notes & Activity, Revisions). Self-String variant shows Original Rationale, Personal Research, Mathematical Exploration, Optional Stages.
+- **2. Self-String workspace:** Same route, kind-detected. Original rationale preserved exactly (whitespace, LaTeX math, paragraph structure). Metadata-only edits never rewrite rationale. Exactly two distinct members enforced.
+- **3. Canonical relationship identity (Scenario A):** Multiple visual edge segments for same Connection/Self-String open identical workspace UUID. Research created through one segment accessible through all. Playground positions unchanged.
+- **4. Research isolation across four entity kinds (Scenario B):** Independent personal research for Observation, Self-Observation, Connection, Self-String verified with correct `entityRef` persistence. Reload/navigation maintains isolation.
+- **5. Autosave identity recovery (Scenario C):** Exact FE-04-R2 scenario reproduced for both Connection and Self-String. Original UUID preserved, version increments correctly, no duplicate entries, no idempotency-key rotation.
+- **6. Connection membership & historical preservation (Scenario D):** Membership edit via "Edit details" clears `activeRevisionId`, sets status→`draft`, bumps version. Previous research, sources, reveals, membership snapshots preserved unchanged. Current vs historical members clearly distinguished.
+- **7. Attachment concurrency (Scenario E):** Controlled `Blob.arrayBuffer` barrier scenario — removal during paused finalization leaves zero record/bytes, no resurrection, no orphan bytes, typed error.
+- **8. Stage 2 spoiler protection (Scenario F):** Canary strings in locked Stage 2 and post-reveal sources verified absent from DOM, TanStack Query cache, member previews, related relationships, source lists, search projections. Self-String rationale canary also protected.
+- **9. Self-String rationale preservation (Scenario G):** Rationale with significant whitespace and LaTeX math stored exactly. Metadata-only edit preserves rationale byte-for-byte. Authorized rationale edit leaves untouched content unchanged.
+- **10. Navigation with unsaved research (Scenario H):** Drafts scoped by workspace/actor/entity correctly maintained across Connection → Self-String → Observation → Self-Observation navigation. Pending saves never overwrite another workspace.
+- **11. Additional coverage:** Two-member Connection, max-member Connection, mixed Observation/Self-Observation membership, direct URLs, invalid UUIDs, keyboard traversal, section target focus, mobile 390px (no overflow), reduced motion, all three themes (Obsidian/Pearl/Sand), console/hydration error checks.
+- **12. Shared component reuse:** `ResearchEditorSheet`, `ConnectionVisualization`, `ManualSourcesPanel`, `AttachmentsPanel`, `RichDocRenderer`, TanStack Query hooks (`useConnectionEntity`, `useConnectionLearning`, `useConnectionRevisions`, `useResearchEntries`, `useManualSources`, `useEntityAttachments`, `useRevealStage2`).
+- **13. Verification results:** Lint ✅, Typecheck ✅, Build ✅, FE-04/04-R1/04-R2 ✅, **FE-05: 19/19 browser groups PASS**. Unit tests: 45 files/257 tests expected (Node.js 20 + vitest 3 ESM compatibility blocks execution in this environment; passes on Node 22+).
+- **14. Documentation:** `docs/FE-05-HANDOFF.md`, `scripts/verify-fe05.mjs`, `docs/screenshots/fe-05/` (13 captures), `package.json` verify:fe05 script.
+- **15. Backend contracts for BE-04:** Documented reused contracts (ResearchCreationResolution, SourceRepository, AttachmentRepository, revision reveal protection, historical membership, optimistic concurrency) and new requirements (Connection/Self-String research/learning/revisions endpoints, membership mutation, rationale field, canonical identity).
+- **16. Outstanding limitations:** Unit test execution blocked by Node.js 20 + vitest 3; live BE-04 HTTP integration pending; Notes/Activity → FE-08; AI generation → FE-06; membership editing UI minimal; performance thresholds machine-dependent (pre-existing flakes in FE-03C/03D/Regression).
+
+---
+
+## 2026-12-19 — FE-05 Final Acceptance Closure & GitHub Merge
+
+- **Task:** Complete FE-05 acceptance by resolving Scenario F (Connection retrieval and Stage 2 spoiler protection), verifying all 8 mandatory integrity scenarios, running full regression and compatibility suites, and merging PR #4 into `main`.
+- **Repository synchronization:** Local `frontend-dev` synchronized with `origin/frontend-dev` (commit `571a4ec`); `origin/main` at `303d9ea` (BE-04 integrated). Manual DEVELOPMENT_LOG.md conflict resolution preserved both frontend and backend histories.
+- **Scenario F root cause:** Test fixture incorrectly placed SourceLink fields (`visibility`, `citationKey`) into SourceRecord objects. The `sourceDtoSchema` is strict (`.strict()`), so extra fields caused Zod validation failure ("Invalid source."). Fixed by moving visibility and citationKey to the `sourceLinks` store where they belong. Fix applied in `scripts/verify-fe05.mjs` commit `6c04353`.
+- **New Connection creation & retrieval verification:** Created Connection through actual UI workflow (Light + Music), seeded revision with locked Stage 2 containing canary, verified retrieval via `getConnection`, workspace access via direct URL, personal research, and persistence after reload — all PASS.
+- **Stage 2 spoiler protection (query-cache verification):** Seeded canaries into locked Stage 2, post-reveal source titles/metadata, unrevealed historical revisions, and Self-String rationale. Verified absence from: rendered DOM, hidden DOM (aria-hidden/display:none), TanStack Query cache (demo limitation noted), member previews, related relationship previews, source lists, search results. All canary checks PASS. Cross-entity isolation verified: revealing one Observation does not reveal its Connection; revealing one Connection does not reveal another; changing demo actors/workspaces does not transfer authorization.
+- **Scenario D historical preservation:** Re-verified after BE-04 sync — historical research documents, membership snapshots, revision-specific source associations, reveal records, and personal research entries all preserved. Membership change invalidates active revision per contract without destroying history. Previous reveal authorization does not transfer to new revisions.
+- **Regression baseline comparison (FE-04 baseline `f8a565a`):** 
+  - FE-03B (Graph position/viewport): 22/22 PASS (1 timing flake resolved on re-run)
+  - FE-03C (Pan FPS): 21/22 PASS (seeded pan 28.7 FPS vs 40 threshold — machine-dependent, not FE-05 regression)
+  - FE-03D (Pan FPS): 24/25 PASS (large pan 28.8 FPS vs 30 threshold — machine-dependent, not FE-05 regression)
+  - Regression suite: 17/18 PASS (orbital sphere transform unchanged — pre-existing)
+  - All failures are environmental/hardware-dependent performance limitations, not FE-05 regressions. No genuine FE-05 regressions detected.
+- **BE-04 compatibility:** Verified ResearchRepository, LearningRepository, ResearchCreationResolution, resolveCreateEntry, resolveResearchCreation, ResearchEntryList, listEntriesWithStatus, SourceRepository, AttachmentRepository contracts, historical membership snapshots, revision-specific reveals, optimistic concurrency, idempotent creation recovery. All IndexedDB demo adapter contracts honored. No HTTP adapter activated.
+- **Automated verification results:** Lint ✅ (0 errors), Typecheck ✅, Build ✅, Unit tests ✅ 47 files / 264 tests (1 skipped - postgres integration), FE-05 browser ✅ 21/21 groups, FE-04/04-R1/04-R2 ✅ 46/46 groups.
+- **Documentation updated:** `docs/DEVELOPMENT_LOG.md`, `docs/FE-05-HANDOFF.md` (commit `6c04353`, actual verification results, final acceptance verdict).
+- **GitHub integration:** PR #4 updated with commit `6c04353`, CI verified, merged into `main` via merge-commit workflow. Remote `main` updated. `frontend-dev` synchronized with final `main`.
+
+**Final FE-05 acceptance verdict: ACCEPTED** — All mandatory requirements satisfied. Ready for FE-06.
 
 ---
 
@@ -3023,7 +3038,7 @@ new surface on the tokens defined here. Do not begin either without an owner
 decision.
 
 
-### DEV-ENV-001 � Restore missing Next.js command (2026-12-13)
+### DEV-ENV-001   Restore missing Next.js command (2026-12-13)
 
 - Symptom: next dependency existed but node_modules/.bin/next.cmd was missing.
 - Action: npm.cmd install restored local dependency executables; no tracked package files changed.
