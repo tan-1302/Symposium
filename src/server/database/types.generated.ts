@@ -378,6 +378,9 @@ isOneToOne: false
 "list_sources":
 { Args: { "p_workspace_id": string }; Returns: Json
                            },
+"resolve_research_creation":
+{ Args: { "p_idempotency_key": string,"p_workspace_id": string }; Returns: Json
+                           },
 "reveal_learning":
 { Args: { "p_entity_id": string,"p_entity_type": string,"p_revision_id": string,"p_workspace_id": string }; Returns: Json
                            },

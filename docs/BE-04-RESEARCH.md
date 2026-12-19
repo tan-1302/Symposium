@@ -1,9 +1,10 @@
 # BE-04 — Research Storage, Immutable Revisions & Learning Services
 
-**Milestone:** BE-04. **Branch:** `backend-dev` (local, awaiting independent
-review). **Status:** implemented and verified against the local Supabase stack
-(BE-04, BE-04-R1 and the BE-04-R2 hardening); the frontend still runs on
-IndexedDB (FE-11/FE-04 HTTP adapter wiring deferred).
+**Milestone:** BE-04 (with BE-04-R1, BE-04-R2 and the FE-04 integration).
+**Branch:** `backend-dev` merged into `main` via the BE-04 integration PR.
+**Status:** implemented, independently reviewed (BE-04 BLOCK → BE-04-R1 PASS →
+BE-04-R2 PASS) and verified against the local Supabase stack; the frontend still
+runs on IndexedDB (FE-11 HTTP adapter wiring deferred).
 
 Read alongside `docs/BE-03-GRAPH-PERSISTENCE.md`, `docs/BE-02-AUTHENTICATION.md`
 and the shared contracts in `src/domain/research.ts`.
@@ -28,7 +29,9 @@ Forward-only; 001–010 untouched. Adds:
    `security definer` wrappers (`get_learning`, `reveal_learning`,
    `get_learning_revision`, `list_research_revisions`, `list_research_entries`,
    `create/update/delete_research_entry`, `create_source`, `list_sources`,
-   `link_source`, `unlink_source`). `api` and `private` stay unexposed.
+   `link_source`, `unlink_source`). A 13th wrapper,
+   `resolve_research_creation`, is added by migration 014 (§13). `api` and
+   `private` stay unexposed.
 
 `supabase/config.jsonc` exposes `public`, `graphql_public`, `auth_api`,
 `graph_api`, `research_api`.
@@ -258,22 +261,22 @@ schemas) which are documented here but not yet in
 
 
 
-## 7. Verification (actual results, BE-04-R2)
+## 7. Verification (actual results, BE-04-R2 + FE-04 integration)
 
 | Gate | Result |
 | --- | --- |
-| `supabase db reset` | 13/13 migrations + seed |
-| `supabase test db` | **13 files / 434 assertions, PASS** (suite 11 = 46, suite 12 = 20, suite 13 = 23) |
-| `node scripts/db/verify-mapping.mjs` | 18/18 (5 schemas, 16 graph + 12 research wrappers, `api`/`private` absent, internal publication functions not exposed) |
+| `supabase db reset` | 14/14 migrations + seed |
+| `supabase test db` | **14 files / 458 assertions, PASS** (suite 11 = 46, suite 12 = 20, suite 13 = 23, suite 14 = 24) |
+| `node scripts/db/verify-mapping.mjs` | 18/18 (5 schemas, 16 graph + 13 research wrappers, `api`/`private` absent, internal publication functions not exposed) |
 | `node scripts/db/concurrency-probe.mjs` | **11/11** two-session scenarios |
-| `npm run db:contracts` (gated) | **26/26 shared contract tests pass against PostgreSQL** |
+| `npm run db:contracts` (gated) | **29/29 shared contract + recovery parity tests pass against PostgreSQL** |
 | `npm run db:perf` | fixtures (`ANALYZE`d) + `EXPLAIN (ANALYZE, BUFFERS)` recorded (§10) |
 | `npm run db:types` / `db:types:check` | regenerated (banner includes `research_api`), up to date |
 | `npm run verify:be04` | **19 HTTP checks passed** |
 | `npm run verify:be03` | 13 checks (regression) |
 | `npm run verify:be02` | 51 checks (auth regression) |
 | `npm run lint` / `npm run typecheck` | exit 0 |
-| `npm test` | 35 files / 200 tests + 1 skipped gated parity placeholder |
+| `npm test` | 47 files / 293 tests passed (includes FE-04 suites and the gated parity placeholder skipped) |
 | `npm run build` | exit 0 |
 
 ## 8. BE-04-R1 corrections (after the independent review)
@@ -501,16 +504,101 @@ weakened. The suite needs `SYMPOSIUM_SUPABASE_URL` /
 - **Attachments** (Supabase Storage upload/signed URLs/lifecycle) — BE-05.
 - **AI generation**: no provider integration, prompts, workers, quotas or Exa
   retrieval; publication accepts deterministic synthetic fixtures only.
-- Source metadata editing (only create/list/link/unlink).
-- **FE-04/FE-04-R1 coordination:** those branches are absent here; see §6
-  (`KnowledgeServiceApi.listRevisions` and `research-sources.ts` need System 1
-  confirmation).
+- Source metadata editing (only create/list/link/unlink; `SourceRepository.
+  updateManualSource` has no backend RPC yet — see §13).
+- **FE-04/FE-04-R1/FE-04-R2 coordination:** those frontend milestones are merged
+  into `main` (`f8a565a`); compatibility with their shared contracts is assessed
+  in §13, and `docs/BE-04-RESEARCH.md` §6 remains the HTTP reference for FE-11.
 - Performance at production scale (see §10 caveats).
 - P3 follow-ups from BE-03 (style null handling, derived title caveat,
   pagination, `cluster_dto` N+1) remain as documented.
 - `p_created_by` is validated as a workspace member before publication; a
   service-role caller can still attribute a revision to any member of that
   workspace (documented trust boundary).
+
+## 13. BE-04 final integration with FE-04 (migration 014)
+
+- **Synchronization:** `origin/main` advanced to `f8a565a` (PR #1 merging
+  `frontend-dev`: FE-04, FE-04-R1, FE-04-R2). `backend-dev` (BE-04 `0831d26`,
+  BE-04-R1 `af6571a`, BE-04-R2 `37f282a`) was merged with `origin/main` on top
+  of `37f282a`. Only `docs/DEVELOPMENT_LOG.md` conflicted (status/current
+  milestone headers) and both sides were preserved; `README.md` and
+  `package.json` auto-merged. No frontend source file was changed by System 2.
+- **Shared-contract compatibility:**
+  - `ResearchRepository` (FE-04-R2) gained `listEntriesWithStatus(entityRef)` →
+    `ResearchEntryList` and `resolveCreateEntry(idempotencyKey)` →
+    `ResearchCreationResolution`. `PostgresResearchRepository` now implements
+    both:
+    - `listEntriesWithStatus` reads `research_api.list_research_entries` and
+      classifies each row — valid rows become `entries` (`updatedAt` desc,
+      `id` asc); malformed rows become content-free `unavailable` descriptors
+      (`unsupported_document` when a known type's document cannot be parsed,
+      otherwise `invalid_record`, using the same fixed messages as the IndexedDB
+      adapter; the requested entity is the entityRef fallback; rows without a
+      UUID id are ignored; unavailable sorted by `id`). `listEntries` returns
+      the valid entries of that list, matching the IndexedDB adapter.
+    - `resolveCreateEntry` calls the new read-only RPC (below) and maps the
+      result to `unused` | `created` (entry re-validated with
+      `researchEntrySchema`) | `missing`; a committed but unreadable entry maps
+      to `unavailable` with its `entryId`.
+  - `KnowledgeServiceApi.resolveResearchCreation` / `listResearchWithStatus`
+    are thin service methods over the same port; no backend change was needed.
+  - `SourceRepository` (`listManualSources`, `createManualSource`,
+    `updateManualSource`, `unlinkManualSource`) maps onto the existing
+    `api.create_source` / `list_sources` / `link_source` / `unlink_source`
+    RPCs except `updateManualSource` (manual source metadata/citation edit) and
+    the per-entity manual-source view, which have no backend RPC yet — a
+    documented follow-up for the FE-11 HTTP adapter. `GET /api/v1/sources`
+    remains the workspace listing.
+  - `AttachmentRepository` / `src/domain/attachments.ts` are the approved BE-05
+    contract (upload intent → finalize → read → remove; pending/ready/failed
+    lifecycle; byte processing and signature validation before the final write
+    transaction; removal/finalization atomicity). BE-05 must implement it in
+    PostgreSQL + Storage with the same typed errors and lifecycle; BE-04 has no
+    attachment surface.
+  - Connection and Self-String research ownership, historical membership
+    snapshots, immutable revisions, revision-specific reveal authorization,
+    optimistic concurrency, recoverable idempotent creation and
+    unsupported-record classification remain covered by the shared contract
+    suites (parity 29/29) and pgTAP suites 11–14.
+- **Migration 014 (`20261218090000_be04_research_creation_resolution.sql`,
+  forward-only, 001–013 untouched):**
+  - `api.resolve_research_creation(p_workspace_id, p_idempotency_key)` —
+    `STABLE SECURITY DEFINER`, `search_path = ''`. Requires workspace membership
+    (`private.require_workspace_member`), derives the actor from `auth.uid()`,
+    validates the key with the same `^[A-Za-z0-9._:-]{8,128}$` rule as
+    `private.begin_idempotent`, looks up a `create:research` ledger row for this
+    workspace + actor + key and returns `unused`, `created` (`entryId` +
+    canonical `private.research_entry_dto`) or `missing` (`entryId`). It never
+    inserts, updates, deletes or rotates ledger rows; another actor's key
+    resolves as `unused`; a non-member workspace raises `SY003`;
+    `private.purge_expired_idempotency` remains the only way a key is released.
+  - `research_api.resolve_research_creation(p_workspace_id, p_idempotency_key)`
+    — thin `SECURITY DEFINER` wrapper (the 13th `research_api` wrapper);
+    `authenticated`/`service_role` execute, `anon`/`public` revoked.
+    `api` and `private` remain unexposed.
+  - `scripts/db/verify-mapping.mjs` expects the new wrapper; generated types
+    regenerated (`db:types:check` up to date).
+- **Tests added:** pgTAP suite
+  `14_be04_research_creation_resolution_test.sql` (24 assertions: privileges,
+  anon/no-subject refusal, unused/created/missing, actor and workspace scoping,
+  non-create operations ignored, delete-then-resolve, ledger immutability,
+  invalid keys); unit tests `src/server/research/postgres-research-repository.test.ts`
+  (7 tests for status classification and creation resolution mapping); three
+  gated parity tests for `resolveCreateEntry` / `listEntriesWithStatus` against
+  PostgreSQL in `src/tests/integration/postgres-contracts.test.ts` (29 total).
+- **Verification on the synchronized tree (actual):** `db reset` 14/14; pgTAP
+  **14 files / 458 assertions PASS**; mapping 18/18 (16 graph + 13 research
+  wrappers); concurrency 11/11; `db:types:check` up to date; `db:contracts`
+  **29/29**; `db:perf` recorded; `verify:be04` 19, `verify:be03` 13,
+  `verify:be02` 51; `npm run lint` exit 0; `npm run typecheck` exit 0;
+  `npm test` **47 files / 293 tests passed**; `npm run build` exit 0; browser
+  suites against the production build in demo mode (Chrome): `verify:regression`
+  18, `verify:fe04` 20, `verify:fe04-r1` 18, `verify:fe04-r2` 8 groups — all
+  passed, confirming the IndexedDB demo remains functional.
+- **Status:** BE-04/BE-04-R1/BE-04-R2 + this integration are merged into `main`
+  through the BE-04 integration PR after CI verification; the frontend keeps
+  using the IndexedDB demo adapter (no HTTP adapter activation).
 
 
 

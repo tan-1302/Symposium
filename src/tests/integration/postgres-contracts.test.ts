@@ -24,7 +24,7 @@
 import { execFileSync } from "node:child_process";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { EntityRef } from "@/domain/contracts";
 import { richDocFromPlainText } from "@/domain/content";
@@ -507,6 +507,40 @@ async function runParity(): Promise<void> {
   };
 
   runKnowledgeManagementContractTests(managementEnvironment);
+
+  // BE-04 integration: FE-04 creation-recovery and list-status contracts
+  // (`resolveCreateEntry`, `listEntriesWithStatus`) against PostgreSQL.
+  const recoveryRepository = researchOf(primary);
+  describe("BE-04 research recovery contracts: PostgreSQL adapters", () => {
+    const entityRef: EntityRef = { type: "observation", id: LOCKED_OBSERVATION };
+    const key = `be04-parity-resolve-${crypto.randomUUID()}`;
+
+    it("resolves an unused creation key as unused", async () => {
+      expect(await recoveryRepository.resolveCreateEntry(key)).toEqual({ status: "unused" });
+    });
+
+    it("resolves a committed creation key and lists entries with status", async () => {
+      const created = await recoveryRepository.createEntry(
+        {
+          entityRef,
+          type: "investigation",
+          content: richDocFromPlainText("BE-04 recovery parity entry"),
+        },
+        { idempotencyKey: key },
+      );
+      const resolution = await recoveryRepository.resolveCreateEntry(key);
+      expect(resolution).toEqual({ status: "created", entry: created });
+      const list = await recoveryRepository.listEntriesWithStatus(entityRef);
+      expect(list.unavailable).toEqual([]);
+      expect(list.entries.some((item) => item.id === created.id)).toBe(true);
+    });
+
+    it("never resolves another actor's creation key", async () => {
+      expect(await researchOf(sameWorkspaceUser).resolveCreateEntry(key)).toEqual({
+        status: "unused",
+      });
+    });
+  });
 }
 
 if (!enabled) {

@@ -152,15 +152,15 @@ AGENTS.md                        # repository instructions for coding agents
 The PostgreSQL and Supabase Auth foundation lives in `supabase/` and is **not**
 connected to the running frontend: the Playground still uses the IndexedDB demo
 adapter, and API mode fails closed rather than falling back. BE-01/BE-01-R1,
-BE-02/BE-02-R1, BE-03/BE-03-R1 and BE-04/BE-04-R1/BE-04-R2 (13 forward-only
-migration groups, deterministic seed, 13 pgTAP suites / 434 assertions,
+BE-02/BE-02-R1, BE-03/BE-03-R1 and BE-04/BE-04-R1/BE-04-R2 (14 forward-only
+migration groups, deterministic seed, 14 pgTAP suites / 458 assertions,
 generated types, server-side mapping and Supabase Auth SSR) are implemented;
-BE-01 … BE-03 are merged into `main` and BE-04 awaits review.
+BE-01 … BE-04 and their review corrections are merged into `main`.
 
 ```powershell
 npm run db:start        # local Supabase stack (PostgreSQL 17.12) — needs Docker
-npm run db:reset        # apply the 13 migrations + the deterministic seed
-npm run db:test         # pgTAP: 13 suites / 434 assertions
+npm run db:reset        # apply the 14 migrations + the deterministic seed
+npm run db:test         # pgTAP: 14 suites / 458 assertions
 npm run db:types        # regenerate src/server/database/types.generated.ts
 npm run db:types:check  # clean-schema type drift check (no test artifacts)
 npm run db:verify       # C03 mapping, DTO key-set, Stage 2 and FE-03B compatibility checks

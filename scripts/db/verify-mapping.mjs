@@ -338,6 +338,7 @@ const EXPECTED_RESEARCH_API_WRAPPERS = [
   "list_research_entries",
   "list_research_revisions",
   "list_sources",
+  "resolve_research_creation",
   "reveal_learning",
   "unlink_source",
   "update_research_entry",
