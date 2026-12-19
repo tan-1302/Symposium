@@ -3,24 +3,23 @@
 **Learning Across Dimensions.** A private, cross-dimensional learning workstation
 for observations, relationships and research.
 
-> **Milestone status:** Frontend Phase 04-R1 — research integrity and
-> functional completion — complete on `frontend-dev` (not pushed or merged).
-> `/observations/[id]` research workspaces now preserve canonical nested
-> structured documents, restore drafts with base-version conflict protection,
-> complete structured Self-Observation editing (paragraphs, marks, safe links,
-> lists, quotations, tables, code, inline/block LaTeX), manual source
-> management with pre-reveal visibility, local validated attachment persistence
-> and previews, serialized repository autosave with explicit conflict/error
-> states, per-entry unsupported-document isolation, deleted-elsewhere recovery
-> and keyboard-accessible panels/section navigation. FE-03D Obsidian, Pearl and
-> Sand themes, motion, Intro/Home and all FE-03 regression suites are preserved.
-> `frontend-dev` is synchronized with approved `main` including BE-01/BE-02;
-> BE-03 remains System 2 work and no production backend, authentication UI or AI
-> provider is wired into the running IndexedDB demo. **42 files / 234 tests**
-> and all browser gates (including 18 new FE-04-R1 checks) pass. The FE-03A
-> PostgreSQL compatibility spike was executed under BE-01; live backend adapter
-> integration remains pending. See [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md)
-> and [`docs/FE-04-R1-HANDOFF.md`](docs/FE-04-R1-HANDOFF.md).
+> **Milestone status:** Frontend FE-06 — heuristic learning and simulated
+> research generation — complete on `frontend-dev` (not pushed or merged;
+> awaiting independent review). Formal Observation and Connection workspaces can
+> generate deterministic simulated research through the adapter-neutral
+> `GenerationRepository` boundary (IndexedDB schema v5 checkpoints), investigate
+> Stage 1 with personal research, explicitly reveal Stage 2 per revision,
+> regenerate immutable revisions, navigate historical revisions with membership
+> snapshots and preserve personal research. No external AI provider is called;
+> every simulated dossier is labelled and unsupported topics fail accurately
+> without invented research. FE-03D/FE-04/FE-05 visual identity, motion,
+> accessibility and browser gates are preserved. **50 test files (49 passed,
+> 1 gated PostgreSQL suite skipped) / 290 tests (289 passed, 1 skipped)** and all
+> browser gates pass, including **16 new FE-06 groups** and **14 screenshots**
+> under `docs/screenshots/fe-06/`. The running frontend remains on the IndexedDB
+> demo adapter; live backend adapter integration remains pending. See
+> [`docs/FE-06-HANDOFF.md`](docs/FE-06-HANDOFF.md) and
+> [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md).
 
 ## Requirements
 
@@ -50,6 +49,9 @@ npm run dev        # http://localhost:3000 → Intro (first visit) or /home
 | `npm run verify:regression` | Final FE-03 regression: three themes × navigation, motion, entity management, console/hydration audit |
 | `npm run verify:fe04` | FE-04 Observation/Self-Observation workspaces, personal research editor, math, Stage 2 protection, themes + screenshots |
 | `npm run verify:fe04-r1` | FE-04-R1 integrity regressions: nested editing, stale drafts, structured self edit, sources, attachments, autosave, unsupported isolation, keyboard, recovery |
+| `npm run verify:fe04-r2` | FE-04-R2 recovery regressions: autosave identity, interrupted creation, racing saves, attachment finalization, stale drafts |
+| `npm run verify:fe05` | FE-05 Connection/Self-String workspaces, autosave identity, membership history, spoiler protection, themes + screenshots |
+| `npm run verify:fe06` | FE-06 simulated generation lifecycle, all ten integrity scenarios, reveal protection, revision history, sources, themes, mobile, keyboard, reduced motion + screenshots |
 | `npm run db:*` | Local Supabase/PostgreSQL (BE-01): start/stop/reset/test/types/verify/concurrency |
 
 CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, tests and the
@@ -78,6 +80,17 @@ primary navigation destination, the returning-visitor 307, `/intro` replay, and
 an Observation create → edit → archive round-trip, asserting the motion layer
 (choreography, orbital sphere, route transition, parallax, scroll reveal) and
 failing on any browser console error, page error or hydration message.
+`npm run verify:fe06` covers the complete FE-06 heuristic learning journey on
+the production build: Observation and multi-member Connection simulated
+generation, lifecycle progress, Create & generate, Stage 1 investigation and
+copyable questions, explicit revision-scoped reveal and cancel safety, personal
+research preservation, regeneration, revision-pinned historical navigation,
+source visibility, duplicate prevention, membership-change race,
+validation/publication rollback + retry, cancellation, unsupported-fixture demo
+state, reload persistence, actor/workspace isolation, locked Stage 2 canary
+audits (including the real TanStack Query cache), all three themes, mobile
+390px, keyboard/focus, reduced motion and console/hydration checks. It writes
+screenshots to `docs/screenshots/fe-06/`.
 
 ## Structure
 
@@ -115,6 +128,9 @@ src/
     knowledge/                   # FE-03B create/edit/archive UI, forms, queries
     shell/                       # sidebar, toolbar, inspector, shell provider
     playground/                  # canvas, entities, adapter, queries, layout helpers
+    observations/                # FE-04/FE-05/FE-06 Observation/Connection workspaces, sections, reveal
+    research/                    # personal research editor, documents, drafts, queries
+    generation/                  # FE-06 generation model, queries and generation panel
     theme/                       # theme registry, provider, accessible selector
   lib/utils.ts                   # cn()
   server/                        # server-only: config, DB types, row->DTO mappers
@@ -122,12 +138,18 @@ scripts/verify-fe03b.mjs         # FE-03B Playwright browser acceptance
 scripts/verify-fe03c.mjs         # FE-03C theme/glass/motion/perf browser checks
 scripts/verify-fe03d.mjs         # FE-03D entry/Home/canvas/motion/mobile checks
 scripts/verify-fe04.mjs          # FE-04 workspace/editor/math/reveal/theme/mobile checks
+scripts/verify-fe04-r1.mjs       # FE-04-R1 integrity regressions
+scripts/verify-fe04-r2.mjs       # FE-04-R2 recovery regressions
+scripts/verify-fe05.mjs          # FE-05 Connection/Self-String workspaces + integrity scenarios
+scripts/verify-fe06.mjs          # FE-06 simulated generation + heuristic learning integrity scenarios
 scripts/db/                      # local database runners (psql, types, verification)
 supabase/                        # local migrations, seed and pgTAP suites (BE-01)
 docs/screenshots/fe-03c/         # FE-03C Playground, drawer and inspector themes
 docs/screenshots/fe-03d/         # Intro, Home, Playground, Arrange, mobile captures
 docs/screenshots/fe-04/         # FE-04 workspaces in Obsidian/Pearl/Sand + mobile captures
 docs/screenshots/fe-04-r1/      # FE-04-R1 research integrity captures
+docs/screenshots/fe-05/         # FE-05 Connection/Self-String captures
+docs/screenshots/fe-06/         # FE-06 generation, investigation, reveal, revision history + mobile captures
 docs/                            # dossier, master plan, guides, log, ADRs
 AGENTS.md                        # repository instructions for coding agents
 ```

@@ -1,11 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, Sparkles } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, LoaderCircle, Sparkles } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import {
   isSymposiumError,
   toUserMessage,
@@ -51,11 +54,11 @@ const KINDS: readonly KnowledgeEntityKind[] = [
 
 const KIND_COPY: Record<KnowledgeEntityKind, string> = {
   observation:
-    "A formal, manual draft. It appears on the canvas immediately after saving.",
+    "A formal observation. Save it as a manual draft, or create it and start simulated research from deterministic local fixtures. Generation never blocks the Playground.",
   "self-observation":
     "A private quick capture. Raw thoughts stay separate from the safe graph preview; no AI is involved.",
   connection:
-    "A formal relationship between two or more observations. Membership order is preserved.",
+    "A formal relationship between two or more observations. Membership order is preserved; you can save a draft or start simulated relationship research immediately.",
   "self-string":
     "A personal thread between exactly two nodes. Saving is immediate and never calls a provider.",
 };
@@ -112,7 +115,15 @@ export function CreateEntityPanel({
   );
   const [errors, setErrors] = React.useState<FormFieldErrors>({});
   const [message, setMessage] = React.useState<string | null>(null);
+  const [generating, setGenerating] = React.useState(false);
   const attempt = React.useRef<{ signature: string; key: string } | null>(null);
+  const generationAttempt = React.useRef<{
+    signature: string;
+    entityId: string;
+    key: string;
+  } | null>(null);
+  const router = useRouter();
+  const runtime = useApplicationRuntime();
 
   const graph = usePlaygroundGraph("canvas");
   const candidates: readonly GraphNodeDTO[] = graph.data?.snapshot.nodes ?? [];
@@ -123,7 +134,8 @@ export function CreateEntityPanel({
   const values = forms[kind];
   const pending =
     mutations.createObservation.isPending ||
-    mutations.createConnection.isPending;
+    mutations.createConnection.isPending ||
+    generating;
 
   const dirty = KINDS.some(
     (item, index) => formSignature(forms[item]) !== initialSignatures[index],
@@ -150,8 +162,36 @@ export function CreateEntityPanel({
     return attempt.current.key;
   }
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
+  async function requestGenerationForCreated(
+    signature: string,
+    entityRef: { type: "observation" | "connection"; id: string },
+    version: number,
+  ): Promise<void> {
+    if (
+      generationAttempt.current?.signature !== signature ||
+      generationAttempt.current.entityId !== entityRef.id
+    ) {
+      generationAttempt.current = {
+        signature,
+        entityId: entityRef.id,
+        key: crypto.randomUUID(),
+      };
+    }
+    await runtime.knowledge.requestGeneration(
+      {
+        operation: entityRef.type === "observation" ? "observation" : "connection",
+        target: entityRef,
+        expectedEntityVersion: version,
+      },
+      { idempotencyKey: generationAttempt.current.key },
+    );
+  }
+
+  async function submitInternal(
+    event: React.FormEvent | null,
+    generate: boolean,
+  ): Promise<void> {
+    event?.preventDefault();
     setErrors({});
     setMessage(null);
 
@@ -168,10 +208,11 @@ export function CreateEntityPanel({
       }
 
       const observationKind: ObservationKind = result.input.kind;
+      const signature = JSON.stringify(result.input);
       try {
         const created = await mutations.createObservation.mutateAsync({
           input: result.input,
-          idempotencyKey: idempotencyKey(JSON.stringify(result.input)),
+          idempotencyKey: idempotencyKey(signature),
         });
         setSelection({
           type: "node",
@@ -179,6 +220,21 @@ export function CreateEntityPanel({
           entityKind: observationKind,
         });
         requestFocus(created.id);
+        if (generate && kind === "observation") {
+          setGenerating(true);
+          try {
+            await requestGenerationForCreated(
+              signature,
+              { type: "observation", id: created.id },
+              created.version,
+            );
+          } finally {
+            setGenerating(false);
+          }
+          onClose();
+          router.push(`/observations/${created.id}`);
+          return;
+        }
         onClose();
       } catch (error) {
         const failure = failureDetails(error);
@@ -200,22 +256,42 @@ export function CreateEntityPanel({
     }
 
     const relationshipKind: RelationshipKind = result.input.kind;
+    const signature = JSON.stringify(result.input);
     try {
       const created = await mutations.createConnection.mutateAsync({
         input: result.input,
-        idempotencyKey: idempotencyKey(JSON.stringify(result.input)),
+        idempotencyKey: idempotencyKey(signature),
       });
       setSelection({
         type: "edge",
         relationshipId: created.id,
         relationshipKind,
       });
+      if (generate && kind === "connection") {
+        setGenerating(true);
+        try {
+          await requestGenerationForCreated(
+            signature,
+            { type: "connection", id: created.id },
+            created.version,
+          );
+        } finally {
+          setGenerating(false);
+        }
+        onClose();
+        router.push(`/connections/${created.id}`);
+        return;
+      }
       onClose();
     } catch (error) {
       const failure = failureDetails(error);
       setErrors(failure.fieldErrors);
       setMessage(failure.message);
     }
+  }
+
+  function submit(event: React.FormEvent) {
+    void submitInternal(event, false);
   }
 
   const isRelationship = kind === "connection" || kind === "self-string";
@@ -257,19 +333,12 @@ export function CreateEntityPanel({
           {KIND_COPY[kind]}
         </p>
 
-        {kind === "observation" ? (
+        {kind === "observation" || kind === "connection" ? (
           <div className="mt-3 flex items-center justify-between gap-2">
             <span className="label-mono text-subtle-foreground">
-              Manual draft
+              Manual draft or simulated generation
             </span>
-            <Button type="button" variant="secondary" size="sm" disabled>
-              <Sparkles
-                className="size-4"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              Generate · FE-06
-            </Button>
+            <Badge tone="neutral">Simulated · local fixtures</Badge>
           </div>
         ) : null}
 
@@ -445,7 +514,7 @@ export function CreateEntityPanel({
           </>
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-hairline px-5 py-4">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-hairline px-5 py-4">
         <Button
           type="button"
           variant="ghost"
@@ -455,8 +524,31 @@ export function CreateEntityPanel({
         >
           Cancel
         </Button>
+        {kind === "observation" || kind === "connection" ? (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={pending}
+            onClick={() => void submitInternal(null, true)}
+          >
+            {generating ? (
+              <LoaderCircle
+                className="size-4 animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+            ) : (
+              <Sparkles
+                className="size-4"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            )}
+            {generating ? "Starting generation…" : "Create & generate"}
+          </Button>
+        ) : null}
         <Button type="submit" size="sm" disabled={pending}>
-          {pending ? "Saving…" : `Create ${kindLabel(kind)}`}
+          {pending && !generating ? "Saving…" : `Create ${kindLabel(kind)}`}
         </Button>
       </div>
     </form>

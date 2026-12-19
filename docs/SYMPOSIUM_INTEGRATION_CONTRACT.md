@@ -255,6 +255,88 @@ CreateObservation `{kind,title?,safeSummary?,dimension?,tags?,rawContext?}` disc
 
 Job input discriminated `operation: 'observation'|'connection'|'enrich_self'|'analyze_string'|'suggest_links'|'refresh'`; topic or memberIds or target with expected version/revision, language/options, provider mode (`byok` or `sponsored`), consent receipt for private context; backend derives exact private selection, never accepts arbitrary ownership. Fake mode uses synthetic topics/no network; stage lifecycle and retry/cancel, quota error and conflict simulate real shape. Create returns 202 and safe JobDTO; polling stops terminal, cancellable and backoff. Generation jobs do not overwrite user raw content or silently create links. Suggestions accept once, reject no graph mutation. Credentials response metadata only `{provider,configured,maskedSuffix,updatedAt}`; mock uses canned fake status, never captures real secrets. Profile settings typed preferences including appearance, locale, default provider mode, notifications flags (delivery deferred); user can't change admin role or quota. Export default safe, honors reveals; account delete reauth and explicit irreversible confirmation, mock only demo reset.
 
+## C09 — FE-06 simulated generation addendum (2026-12-19)
+
+Owner-authorized additive contracts for FE-06; C03/C04/C05 field names and
+envelopes are unchanged. The running frontend still uses the IndexedDB demo
+adapter and does not activate HTTP generation or any external provider.
+
+### Generation boundary (adapter-neutral)
+
+- `GenerationRepository` port:
+  `createJob(input, MutationOptions)`, `getJob(jobId)`, `listJobs(filter?)`,
+  `cancelJob(jobId)`, `retryJob(jobId)`.
+- `CreateGenerationJobInput`: `{operation, target: EntityRef,
+  expectedEntityVersion?}`. Operations reuse C05's union
+  (`observation | connection | enrich_self | analyze_string | suggest_links |
+  refresh`). FE-06 implements `observation`, `connection` and `refresh` only;
+  remaining operations are rejected with a typed `unsupported` error until a
+  future provider exists. `refresh` requires an existing research revision.
+- Job states reuse C03 `JobState` exactly (`queued`, `retrieving`,
+  `generating`, `validating`, `publishing`, `retry_wait`, `succeeded`,
+  `failed`, `cancelled`). Happy path: `queued → retrieving → generating →
+  validating → publishing → succeeded`; failures may transition to `retry_wait`
+  (explicit retry) or `failed`; cancellation is allowed before terminal and
+  must never publish.
+- `GenerationJobDTO` mirrors C03 (`id`, `state`, `operation`, `target`,
+  `result`, `safeErrorCode`, `retryable`, `updatedAt`) and adds safe additive
+  fields: `createdAt`, `revisionId`, `attempt`, `maxAttempts`. Job responses and
+  progress never contain Stage 1/Stage 2 content, locked sources, source
+  metadata, citation payloads or stack traces. `safeErrorCode` values are
+  bounded tokens (`fixture_unavailable`, `invalid_content`, `stale_entity`,
+  `membership_changed`, `entity_archived`, `publication_failed`,
+  `simulated_transient`, `cancelled`, `retry_exhausted`).
+- Generation idempotency reuses the C08 ledger and scope key
+  (`workspaceId + userId + operation + idempotencyKey`) with additive
+  operations `generate:observation`, `generate:connection`,
+  `generate:refresh`. Repeated keys replay the original job; the same key with
+  a different canonical request is a conflict; at most one nonterminal job may
+  exist per actor/target.
+- Simulated demo adapter (`MockGenerationRepository`) persists checkpoints in
+  IndexedDB schema v5 store `generationJobs` and advances only when polled or
+  stepped; phase timing is persisted metadata, never a decorative timer.
+  Publication validates both stages with the approved Zod content schemas,
+  rechecks target version/status and (for Connections) canonical ordered
+  membership and member input versions inside the publication transaction, then
+  atomically writes revision, revision-local sources/links, active pointer,
+  entity status/version and job success. Any failure rolls back all publication
+  writes; no partial revision or dangling pointer is possible. Regeneration
+  always creates a new immutable revision; new revisions start locked with
+  independent reveal records.
+- Demo-only fault/barrier controls and read-only query-cache inspection are
+  mounted only by the IndexedDB demo composition root (`__SYMPOSIUM_DEMO__`) and
+  must not exist in API/production composition. Raw local storage is not a
+  security boundary.
+
+### Learning and revision additive fields
+
+- `LearningRepository.getRevisionLearning(entityRef, revisionId)` is an
+  authorized, revision-pinned projection with that revision's own reveal state
+  (already present on BE-04's `PostgresLearningRepository`; now promoted to the
+  shared port and `KnowledgeServiceApi`). Callers must not overwrite the active
+  learning cache with a historical revision's projection.
+- `RevisionSummary` keeps its C04 fields and gains optional safe `provenance`
+  (bounded string map) and `memberSnapshot` (`{memberIds, inputVersions?}` or
+  null) so historical Connection membership and simulated/research provenance
+  are displayable. Existing BE-04 responses omitting these fields remain valid.
+
+### Future AI integration requirements
+
+- Implement the same `GenerationRepository` port through an authorized HTTP /
+  durable-worker adapter; return the same safe JobDTO shape and never include
+  Stage 2 or locked source metadata in job/progress responses.
+- Replace fixture resolution with the real retrieval/generation pipeline while
+  retaining: strict structured-content validation, provider output treated as
+  untrusted, source-ID authorization, spoiler separation, bounded retry,
+  cancellation checkpoints, quota/rate errors, immutable revision publication,
+  freshness/membership checks and revision-scoped reveals.
+- Store genuine provenance (provider/model/prompt version) rather than the
+  `simulated-demo` marker; the UI already labels simulated provenance and can
+  display real provenance through the same optional summary field.
+- Add HTTP contract tests for duplicate idempotency, stale publication,
+  cancellation, archival and actor/workspace/revision spoiler canaries before
+  enabling the real adapter. Do not ship demo fixtures/globals in production.
+
 ## C06 — Integration acceptance matrix
 
 | ID | Same contract test for local and real adapter | Additional real backend test |
@@ -274,6 +356,8 @@ Job input discriminated `operation: 'observation'|'connection'|'enrich_self'|'an
 | T13 | suggestions accept once and reject no mutation | fingerprint/idempotency, stale inputs |
 | T14 | safe credential metadata; export/deletion confirmation | encrypted keys, redacted logs, reauth, real storage cleanup |
 | T15 | keyboard and responsive UI, graph perf test | actual staging smoke, real database EXPLAIN and capacity measurements |
+| T16 | FE-06 simulated generation lifecycle, validation rollback, duplicate prevention, cancellation, retry, stale membership rejection, archival | durable job lease/redelivery, provider failure/quota, no partial publication |
+| T17 | FE-06 revision-pinned historical learning/reveal/sources/membership navigation and simulated provenance labelling | BE-04 parity + real provider provenance + cross-workspace/revision canaries |
 
 Implement shared test runner taking port factory and fixtures, with adapter-specific setup/cleanup. Mock tests do not establish security; SQL/pgTAP, HTTP integration and browser network assertions are mandatory later. A locked canary string must not exist in any response, source title, search snippet or client artifact before reveal. Mock Stage2 fixture may be bundled in demo build; this is only simulated withholding, never security. Do not ship it in real builds.
 

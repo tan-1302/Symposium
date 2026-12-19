@@ -19,17 +19,9 @@ const musicRef: EntityRef = {
   type: "observation",
   id: demoIds.observations.music,
 };
-const lightRef: EntityRef = {
-  type: "observation",
-  id: demoIds.observations.light,
-};
 const waveRef: EntityRef = {
   type: "observation",
   id: demoIds.observations.wavePhenomena,
-};
-const fourierRef: EntityRef = {
-  type: "observation",
-  id: demoIds.observations.fourier,
 };
 const signalRef: EntityRef = {
   type: "observation",

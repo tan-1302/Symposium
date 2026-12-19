@@ -18,6 +18,7 @@ import {
   type Stage2,
 } from "@/domain/research";
 import { sourceDtoSchema } from "@/domain/research";
+import { isSimulatedProvenance } from "@/domain/generation";
 
 export type SimulatedFixtureSource = Pick<
   SourceDTO,
@@ -1775,14 +1776,4 @@ export function validateSimulatedFixture(
   }
 }
 
-const SIMULATED_PROVENANCE_MARKERS = ["simulated-demo", "synthetic-demo"];
-
-export function isSimulatedProvenance(
-  provenance: Readonly<Record<string, string>> | null | undefined,
-): boolean {
-  if (!provenance) return false;
-  const source = provenance.source ?? "";
-  return SIMULATED_PROVENANCE_MARKERS.some((marker) =>
-    source.toLowerCase().includes(marker),
-  );
-}
+export { isSimulatedProvenance };

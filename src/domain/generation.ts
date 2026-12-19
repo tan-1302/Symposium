@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import {
-  LIMITS,
   entityRefSchema,
   idempotencyKeySchema,
   isoDateSchema,
@@ -196,3 +195,16 @@ export interface RequestGenerationOptions {
 }
 
 export const generationJobIdempotencyKeySchema = idempotencyKeySchema;
+
+const simulatedProvenanceMarkers = ["simulated-demo", "synthetic-demo"];
+
+/** Safe UI helper: identifies deterministic demonstration/simulated research. */
+export function isSimulatedProvenance(
+  provenance: Readonly<Record<string, string>> | null | undefined,
+): boolean {
+  if (!provenance) return false;
+  const source = provenance.source ?? "";
+  return simulatedProvenanceMarkers.some((marker) =>
+    source.toLowerCase().includes(marker),
+  );
+}
