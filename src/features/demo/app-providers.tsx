@@ -26,11 +26,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   // Expose query client for test instrumentation (demo mode only)
   React.useEffect(() => {
     if (process.env.NODE_ENV !== "production") {
-      (window as any).__SYMPOSIUM_QUERY_CLIENT__ = queryClient;
+      (window as unknown as Record<string, unknown>).__SYMPOSIUM_QUERY_CLIENT__ = queryClient;
     }
     return () => {
       if (process.env.NODE_ENV !== "production") {
-        delete (window as any).__SYMPOSIUM_QUERY_CLIENT__;
+        delete (window as unknown as Record<string, unknown>).__SYMPOSIUM_QUERY_CLIENT__;
       }
     };
   }, [queryClient]);
