@@ -14,6 +14,7 @@ import type {
   UUID,
 } from "@/domain/contracts";
 import type { RichDoc } from "@/domain/content";
+import type { AttachmentMimeType, AttachmentState } from "@/domain/attachments";
 import type {
   Connection,
   GraphViewKey,
@@ -23,8 +24,8 @@ import type {
 import type { ResearchEntry, Stage1, Stage2 } from "@/domain/research";
 
 export const DEFAULT_DEMO_DB_NAME = "symposium-demo";
-/** v3 adds persistent idempotency records; layout user/view index arrived in v2. */
-export const DEMO_DB_VERSION = 3;
+/** v4 adds local attachment records; v3 added persistent idempotency records. */
+export const DEMO_DB_VERSION = 4;
 export const DEMO_FIXTURE_VERSION = 1;
 
 export type ObservationRecord = Observation & {
@@ -127,6 +128,22 @@ export interface SourceLinkRecord {
   readonly revisionId: UUID | null;
   readonly citationKey: string | null;
   readonly visibility: "pre_reveal" | "post_reveal";
+}
+
+export interface AttachmentRecord {
+  readonly id: UUID;
+  readonly workspaceId: UUID;
+  readonly createdBy: UUID;
+  readonly entityType: EntityRef["type"];
+  readonly entityId: UUID;
+  readonly entityRef: EntityRef;
+  readonly filename: string;
+  readonly mime: AttachmentMimeType;
+  readonly bytes: number;
+  readonly state: AttachmentState;
+  readonly createdAt: ISODate;
+  readonly updatedAt: ISODate;
+  readonly data?: ArrayBuffer;
 }
 
 export interface ResearchEntryRecord extends ResearchEntry {
@@ -236,6 +253,14 @@ export interface DemoDB extends DBSchema {
     indexes: {
       "by-workspace": string;
       "by-created": string;
+    };
+  };
+  attachments: {
+    key: string;
+    value: AttachmentRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-entity": [string, string, string];
     };
   };
 }
@@ -368,5 +393,17 @@ export function migrateDemoDatabase(
     });
     idempotency.createIndex("by-workspace", "workspaceId");
     idempotency.createIndex("by-created", "createdAt");
+  }
+
+  // v4: local-only attachment lifecycle (metadata + binary content). Existing
+  // entity, research, source and idempotency data is untouched.
+  if (!db.objectStoreNames.contains("attachments")) {
+    const attachments = db.createObjectStore("attachments", { keyPath: "id" });
+    attachments.createIndex("by-workspace", "workspaceId");
+    attachments.createIndex("by-entity", [
+      "workspaceId",
+      "entityType",
+      "entityId",
+    ]);
   }
 }

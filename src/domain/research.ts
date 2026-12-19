@@ -292,3 +292,64 @@ export const updateResearchEntryInputSchema = z
 export type UpdateResearchEntryInput = z.infer<
   typeof updateResearchEntryInputSchema
 >;
+
+export const researchEntryUnavailableSchema = z
+  .object({
+    id: uuidSchema,
+    entityRef: entityRefSchema,
+    type: researchEntryTypeSchema.nullable(),
+    version: versionSchema.nullable(),
+    reason: z.enum(["unsupported_document", "invalid_record"]),
+    message: z.string().min(1).max(300),
+  })
+  .strict();
+
+export type ResearchEntryUnavailable = z.infer<
+  typeof researchEntryUnavailableSchema
+>;
+
+export const researchEntryListSchema = z
+  .object({
+    entries: z.array(researchEntrySchema).max(500),
+    unavailable: z.array(researchEntryUnavailableSchema).max(500),
+  })
+  .strict();
+
+export type ResearchEntryList = z.infer<typeof researchEntryListSchema>;
+
+/**
+ * Additive creation-recovery contract: resolves a persisted creation
+ * idempotency key without rotating it. `unused` means creation never committed
+ * and the same key may still be used. `created` returns the original committed
+ * entry. `missing`/`unavailable` prove the key was consumed, so callers must
+ * never create a replacement under the same key or silently resurrect content.
+ */
+export const researchCreationResolutionSchema = z.discriminatedUnion("status", [
+  z
+    .object({
+      status: z.literal("unused"),
+    })
+    .strict(),
+  z
+    .object({
+      status: z.literal("created"),
+      entry: researchEntrySchema,
+    })
+    .strict(),
+  z
+    .object({
+      status: z.literal("missing"),
+      entryId: uuidSchema,
+    })
+    .strict(),
+  z
+    .object({
+      status: z.literal("unavailable"),
+      entryId: uuidSchema,
+    })
+    .strict(),
+]);
+
+export type ResearchCreationResolution = z.infer<
+  typeof researchCreationResolutionSchema
+>;

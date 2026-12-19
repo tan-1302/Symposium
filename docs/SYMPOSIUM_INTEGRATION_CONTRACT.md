@@ -216,6 +216,38 @@ return 409 on key/hash mismatch; apply 30-day-plus retention; use versioned
 deletes; enforce this document profile server-side; run the updated PostgreSQL
 spike before BE-01.
 
+### FE-04-R2 addendum — creation recovery and attachment lifecycle (2026-12-18)
+
+Non-breaking additive clarifications (see `docs/FE-04-R1-HANDOFF.md` §8 and
+`docs/FE-04-R2-CORRECTIVE-REPORT.md`):
+
+- **Creation recovery lookup:** clients need an authorized read-only way to
+  resolve `(workspace, actor, "create:research", key)` without rotating keys.
+  Browser service contract: `resolveResearchCreation(idempotencyKey)` →
+  `{status:"unused"} | {status:"created", entry} | {status:"missing", entryId}
+  | {status:"unavailable", entryId}`. Same-key/different-hash `create` still
+  returns `conflict` (409). Idempotency records must remain resolvable as
+  `missing` when the committed result entity is later deleted, and must never
+  delete entities. HTTP route naming is deferred to System 2 coordination; no
+  existing endpoint shape changes.
+- **Local draft v3:** `StoredResearchDraft` schema v3 persists entry UUID,
+  committed base version, creation key, draft/workspace/actor/entity/type identity
+  and pending content; v1/v2 drafts migrate client-side without deletion. This
+  is frontend-local storage detail, not a server DTO.
+- **Attachment finalize/remove serialization:** finalize must process bytes
+  before the final authoritative write, then atomically verify the intent still
+  exists in `pending` state with matching workspace/actor/entity ownership and
+  transition it to `ready`; removal must atomically delete the metadata and
+  prevent orphan binary storage. Removed/invalidated intents fail with typed
+  `not_found`/`conflict`/`validation`. Repeated finalization of `ready` returns
+  the prior result without rewriting; failure marking cannot downgrade `ready`.
+- **Unsupported/malformed research rows:** classify each row before sorting;
+  return valid entries plus safe unavailable descriptors (`invalid_record` for
+  malformed metadata, `unsupported_document` for unsupported documents) with
+  deterministic ordering (`updatedAt` desc/id asc; unavailable id asc), never
+  leak private content or rewrite/delete malformed rows. Rows without a valid
+  UUID are skipped untouched.
+
 | admin.jobs/usage/audit/health | GET /admin/jobs, /admin/usage, /admin/audit, /admin/health | safe admin projections | FE-11 |
 | admin.sponsors/settings | PATCH /admin/sponsors/:userId; GET/PATCH /admin/settings | sponsor_grants, admin_settings, audit | FE-11 |
 

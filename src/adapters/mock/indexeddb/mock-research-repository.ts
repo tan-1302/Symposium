@@ -7,6 +7,8 @@ import type {
   VersionedDeleteOptions,
 } from "@/domain/contracts";
 import {
+  UUID_PATTERN,
+  idempotencyKeySchema,
   idempotencyScopeKey,
   mutationOptionsSchema,
   parseContract,
@@ -17,9 +19,13 @@ import { parseRichDoc } from "@/domain/content";
 import {
   createResearchEntryInputSchema,
   researchEntrySchema,
+  researchEntryTypeSchema,
   updateResearchEntryInputSchema,
   type CreateResearchEntryInput,
+  type ResearchCreationResolution,
   type ResearchEntry,
+  type ResearchEntryList,
+  type ResearchEntryUnavailable,
   type UpdateResearchEntryInput,
 } from "@/domain/research";
 
@@ -39,17 +45,47 @@ export interface MockResearchRepositoryOptions {
   readonly userId: UUID;
   readonly createId?: () => UUID;
   readonly now?: () => string;
+  /** Demo-only fault injection for research-save recovery tests. */
+  readonly beforeWrite?: () => void;
 }
 
-function toDto(record: ResearchEntryRecord): ResearchEntry {
+type DtoResult =
+  | { readonly ok: true; readonly entry: ResearchEntry }
+  | { readonly ok: false; readonly reason: "unsupported_document" | "invalid_record" };
+
+type KnownResearchEntryType = "hypothesis" | "raw_thought" | "investigation";
+
+function isKnownResearchType(value: unknown): value is KnownResearchEntryType {
+  return (
+    value === "hypothesis" ||
+    value === "raw_thought" ||
+    value === "investigation"
+  );
+}
+
+function toDtoResult(record: ResearchEntryRecord): DtoResult {
+  if (!record || typeof record !== "object") {
+    return { ok: false, reason: "invalid_record" };
+  }
   try {
-    return parseContract(
+    let content: ReturnType<typeof parseRichDoc>;
+    try {
+      content = parseRichDoc(record.content);
+    } catch {
+      return {
+        ok: false,
+        reason: isKnownResearchType(record.type)
+          ? "unsupported_document"
+          : "invalid_record",
+      };
+    }
+    const entry = parseContract(
       researchEntrySchema,
       {
         id: record.id,
         entityRef: record.entityRef,
         type: record.type,
-        content: parseRichDoc(record.content),
+        content,
         version: record.version,
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
@@ -58,15 +94,78 @@ function toDto(record: ResearchEntryRecord): ResearchEntry {
       },
       "research entry",
     );
-  } catch (error) {
-    // Legacy local rows are preserved. Surface an explicit typed incompatibility
-    // instead of silently deleting or rewriting the user document.
+    return { ok: true, entry };
+  } catch {
+    // Legacy/unknown or malformed rows stay in storage untouched. Never surface
+    // their raw content or parser details through errors.
+    return { ok: false, reason: "invalid_record" };
+  }
+}
+
+function toDto(record: ResearchEntryRecord): ResearchEntry {
+  const result = toDtoResult(record);
+  if (result.ok) return result.entry;
+  throw new SymposiumError(
+    "unsupported",
+    "A stored research document uses an unsupported structure. It was preserved unchanged.",
+  );
+}
+
+function assertSupportedRecord(record: ResearchEntryRecord): void {
+  if (!toDtoResult(record).ok) {
     throw new SymposiumError(
       "unsupported",
-      "A stored personal document uses unsupported version-1 features. It was not modified.",
-      { cause: error },
+      "A stored research document uses an unsupported structure. It was preserved unchanged.",
     );
   }
+}
+
+function toUnavailable(
+  record: ResearchEntryRecord,
+  fallbackRef: EntityRef,
+): ResearchEntryUnavailable | null {
+  if (!record || typeof record !== "object") return null;
+  const result = toDtoResult(record);
+  if (result.ok) return null;
+  const candidate = record as Partial<ResearchEntryRecord> & {
+    readonly entityRef?: unknown;
+    readonly entityId?: unknown;
+  };
+  if (typeof candidate.id !== "string" || !UUID_PATTERN.test(candidate.id)) {
+    return null;
+  }
+  const entityCandidate =
+    typeof candidate.entityRef === "object" && candidate.entityRef !== null
+      ? (candidate.entityRef as { type?: unknown; id?: unknown })
+      : null;
+  const entityRefOk =
+    entityCandidate !== null &&
+    (entityCandidate.type === "observation" ||
+      entityCandidate.type === "connection") &&
+    typeof entityCandidate.id === "string" &&
+    entityCandidate.id === candidate.entityId;
+  const typeResult =
+    typeof candidate.type === "string"
+      ? researchEntryTypeSchema.safeParse(candidate.type)
+      : null;
+  return {
+    id: candidate.id,
+    entityRef: entityRefOk
+      ? { type: entityCandidate.type as EntityRef["type"], id: entityCandidate.id as string }
+      : fallbackRef,
+    type: typeResult?.success ? typeResult.data : null,
+    version:
+      typeof candidate.version === "number" &&
+      Number.isInteger(candidate.version) &&
+      candidate.version > 0
+        ? candidate.version
+        : null,
+    reason: result.reason,
+    message:
+      result.reason === "unsupported_document"
+        ? "This research entry uses a document version or structure this workspace cannot safely display. Its original stored content was left unchanged."
+        : "This stored research entry could not be validated and was left unchanged in storage.",
+  };
 }
 
 export class MockResearchRepository implements ResearchRepository {
@@ -95,9 +194,9 @@ export class MockResearchRepository implements ResearchRepository {
     }
   }
 
-  async listEntries(
+  async listEntriesWithStatus(
     entityRef: EntityRef,
-  ): Promise<ResearchEntry[]> {
+  ): Promise<ResearchEntryList> {
     const db = await this.open();
     await this.assertEntity(db, entityRef);
     const records = await db.getAllFromIndex("researchEntries", "by-entity", [
@@ -105,15 +204,35 @@ export class MockResearchRepository implements ResearchRepository {
       entityRef.type,
       entityRef.id,
     ]);
-    return records
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .map(toDto);
+    const entries: ResearchEntry[] = [];
+    const unavailable: ResearchEntryUnavailable[] = [];
+    for (const record of records) {
+      const converted = toDtoResult(record);
+      if (converted.ok) {
+        entries.push(converted.entry);
+      } else {
+        const item = toUnavailable(record, entityRef);
+        if (item) unavailable.push(item);
+      }
+    }
+    entries.sort((a, b) => {
+      const byUpdated = b.updatedAt.localeCompare(a.updatedAt);
+      return byUpdated !== 0 ? byUpdated : a.id.localeCompare(b.id);
+    });
+    unavailable.sort((a, b) => a.id.localeCompare(b.id));
+    return { entries, unavailable };
+  }
+
+  async listEntries(entityRef: EntityRef): Promise<ResearchEntry[]> {
+    const result = await this.listEntriesWithStatus(entityRef);
+    return result.entries;
   }
 
   async createEntry(
     input: CreateResearchEntryInput,
     options: MutationOptions,
   ): Promise<ResearchEntry> {
+    this.options.beforeWrite?.();
     const parsed = parseContract(
       createResearchEntryInputSchema,
       input,
@@ -223,10 +342,70 @@ export class MockResearchRepository implements ResearchRepository {
     }
   }
 
+  async resolveCreateEntry(
+    idempotencyKey: string,
+  ): Promise<ResearchCreationResolution> {
+    const parsedKey = parseContract(
+      idempotencyKeySchema,
+      idempotencyKey,
+      "idempotency key",
+    );
+    const db = await this.open();
+    const operation: IdempotencyOperation = "create:research";
+    const scopeKey = idempotencyScopeKey(
+      this.options.workspaceId,
+      this.options.userId,
+      operation,
+      parsedKey,
+    );
+    const tx = db.transaction(["idempotency", "researchEntries"], "readonly");
+    try {
+      const record = await tx.objectStore("idempotency").get(scopeKey);
+      if (!record) {
+        await tx.done;
+        return { status: "unused" };
+      }
+      if (
+        record.operation !== operation ||
+        record.workspaceId !== this.options.workspaceId ||
+        record.userId !== this.options.userId ||
+        record.key !== parsedKey
+      ) {
+        await tx.done;
+        return { status: "unused" };
+      }
+      const original = await tx
+        .objectStore("researchEntries")
+        .get(record.resultId);
+      await tx.done;
+      if (!original || original.workspaceId !== this.options.workspaceId) {
+        return { status: "missing", entryId: record.resultId };
+      }
+      const converted = toDtoResult(original);
+      if (!converted.ok) {
+        return { status: "unavailable", entryId: record.resultId };
+      }
+      return { status: "created", entry: converted.entry };
+    } catch (error) {
+      try {
+        tx.abort();
+      } catch {
+        // Already completed or aborted.
+      }
+      try {
+        await tx.done;
+      } catch {
+        // Expected AbortError.
+      }
+      throw error;
+    }
+  }
+
   async updateEntry(
     id: UUID,
     input: UpdateResearchEntryInput,
   ): Promise<ResearchEntry> {
+    this.options.beforeWrite?.();
     const patch = parseContract(
       updateResearchEntryInputSchema,
       input,
@@ -242,6 +421,7 @@ export class MockResearchRepository implements ResearchRepository {
       if (!record || record.workspaceId !== this.options.workspaceId) {
         throw new SymposiumError("not_found", "Research entry was not found.");
       }
+      assertSupportedRecord(record);
       if (record.version !== patch.expectedVersion) {
         throw new SymposiumError(
           "conflict",
@@ -275,6 +455,7 @@ export class MockResearchRepository implements ResearchRepository {
   }
 
   async deleteEntry(id: UUID, options: VersionedDeleteOptions): Promise<void> {
+    this.options.beforeWrite?.();
     const parsed = parseContract(
       versionedDeleteInputSchema,
       {
@@ -291,6 +472,7 @@ export class MockResearchRepository implements ResearchRepository {
       if (!record || record.workspaceId !== this.options.workspaceId) {
         throw new SymposiumError("not_found", "Research entry was not found.");
       }
+      assertSupportedRecord(record);
       if (record.version !== parsed.expectedVersion) {
         throw new SymposiumError(
           "conflict",

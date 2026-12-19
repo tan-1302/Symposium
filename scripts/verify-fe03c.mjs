@@ -42,6 +42,9 @@ async function waitForGraph(page) {
 async function gotoPlayground(page) {
   await page.goto(`${baseUrl}/playground`, { waitUntil: "networkidle" });
   await waitForGraph(page);
+  // The initial fitView animates for 300ms; let the overview zoom settle
+  // before assertions measure the compact-label zoom threshold.
+  await page.waitForTimeout(420);
 }
 
 async function setThemeViaUi(page, label) {

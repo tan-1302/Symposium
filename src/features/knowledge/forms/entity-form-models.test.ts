@@ -359,4 +359,92 @@ describe("FE-03B entity form models", () => {
     expect(draftValues.rawContext).toEqual(structured);
     expect(latestValues.rawContext).toEqual(structured);
   });
+  it("enables structured raw editing while preserving untouched nested paragraphs", () => {
+    const structured = parseRichDoc({
+      schemaVersion: 1,
+      doc: {
+        type: "doc",
+        content: [
+          {
+            type: "blockquote",
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "Quote one" }] },
+              { type: "paragraph", content: [{ type: "text", text: "Quote two" }] },
+            ],
+          },
+          {
+            type: "table",
+            content: [
+              {
+                type: "tableRow",
+                content: [
+                  {
+                    type: "tableCell",
+                    content: [
+                      { type: "paragraph", content: [{ type: "text", text: "Cell one" }] },
+                      { type: "paragraph", content: [{ type: "text", text: "Cell two" }] },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const entity: Observation = { ...self, rawContext: structured };
+    const values = valuesFromObservation(entity);
+    expect(values.rawStructured).toBe(true);
+    expect(values.rawEditable).toBe(false);
+
+    const editedQuote = values.rawBlocks[0]!;
+    const editedBlocks = [
+      {
+        ...editedQuote,
+        content: [
+          editedQuote.content![0]!,
+          {
+            type: "paragraph" as const,
+            content: [{ type: "text" as const, text: "Quote two edited" }],
+          },
+        ],
+      },
+      values.rawBlocks[1]!,
+    ];
+
+    const result = validateObservationUpdate(entity, entity.version, {
+      ...values,
+      rawBlocks: editedBlocks,
+      rawStructuredDirty: true,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const serialized = JSON.stringify(result.input.rawContext);
+    expect(serialized).toContain("Quote one");
+    expect(serialized).toContain("Quote two edited");
+    expect(serialized).toContain("Cell one");
+    expect(serialized).toContain("Cell two");
+    expect(result.input.expectedVersion).toBe(entity.version);
+  });
+
+  it("keeps raw content untouched for metadata-only structured edits", () => {
+    const structured = parseRichDoc({
+      schemaVersion: 1,
+      doc: {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "Keep exactly" }] },
+          { type: "blockMath", attrs: { latex: "\\frac{1}{2}" } },
+        ],
+      },
+    });
+    const entity: Observation = { ...self, rawContext: structured };
+    const values = valuesFromObservation(entity);
+    const result = validateObservationUpdate(entity, entity.version, {
+      ...values,
+      title: "Metadata only",
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect("rawContext" in result.input).toBe(false);
+  });
 });

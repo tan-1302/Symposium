@@ -287,7 +287,7 @@ export const TIPTAP_MARK_TYPES = [
 
 export type TipTapMarkType = (typeof TIPTAP_MARK_TYPES)[number];
 
-function isSafeDocumentUrl(value: string): boolean {
+export function isSafeDocumentLink(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) return false;
   if (/^\s*(?:javascript|data|vbscript|file):/i.test(trimmed)) return false;
@@ -303,7 +303,7 @@ function isSafeDocumentUrl(value: string): boolean {
 const safeLinkHrefSchema = z
   .string()
   .max(LIMITS.linkHref, `Links must be at most ${LIMITS.linkHref} characters`)
-  .refine(isSafeDocumentUrl, "Unsafe or unsupported link protocol");
+  .refine(isSafeDocumentLink, "Unsafe or unsupported link protocol");
 
 const markAttrsSchemas: Partial<Record<TipTapMarkType, z.ZodTypeAny>> = {
   link: z

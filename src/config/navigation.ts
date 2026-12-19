@@ -64,7 +64,13 @@ export const primaryNavigation: NavItem[] = [
 
 /** Resolve the active destination from the current pathname. */
 export function findNavItem(pathname: string): NavItem | undefined {
-  return primaryNavigation.find(
+  const match = primaryNavigation.find(
     (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
   );
+  if (match) return match;
+  // Observation and Self-Observation workspaces belong to the Playground flow.
+  if (pathname.startsWith("/observations/")) {
+    return primaryNavigation.find((item) => item.href === "/playground");
+  }
+  return undefined;
 }

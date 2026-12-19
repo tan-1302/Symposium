@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import Link from "next/link";
 import { ArrowUpRight, SquareDashed, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -131,30 +132,61 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
           >
             Workspace
           </h2>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="mt-2.5 block">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled
-                  className="w-full justify-between"
-                  aria-label="Open workspace (entity routes arrive in M02)"
-                >
-                  Open workspace
-                  <ArrowUpRight
-                    className="size-4"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                </Button>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="flex items-center gap-1.5">
-              <span>Entity workspace routes</span>
-              <span className="text-subtle-foreground">· M02</span>
-            </TooltipContent>
-          </Tooltip>
+          {details?.type === "node" ? (
+            <Button
+              asChild
+              variant="secondary"
+              size="sm"
+              className="mt-2.5 w-full justify-between"
+            >
+              <Link
+                href={`/observations/${details.node.id}`}
+                aria-label={`Open workspace for ${details.node.title}`}
+              >
+                Open workspace
+                <ArrowUpRight
+                  className="size-4"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </Link>
+            </Button>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="mt-2.5 block">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled
+                    className="w-full justify-between"
+                    aria-label={
+                      details?.type === "edge"
+                        ? "Open workspace (relationship workspaces arrive in FE-05)"
+                        : "Open workspace (select an observation first)"
+                    }
+                  >
+                    Open workspace
+                    <ArrowUpRight
+                      className="size-4"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="flex items-center gap-1.5">
+                <span>
+                  {details?.type === "edge"
+                    ? "Relationship workspaces arrive in"
+                    : "Select an observation to open its workspace"}
+                </span>
+                {details?.type === "edge" ? (
+                  <span className="text-subtle-foreground">· FE-05</span>
+                ) : null}
+              </TooltipContent>
+            </Tooltip>
+          )}
         </section>
       </div>
 
