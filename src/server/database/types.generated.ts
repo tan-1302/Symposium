@@ -680,7 +680,7 @@ isOneToOne: false
 { Args: { "p_expected_version": number,"p_note_id": string }; Returns: Json
                            },
 "complete_attachment_cleanup":
-{ Args: { "p_cleanup_id": string,"p_error"?: string,"p_succeeded": boolean }; Returns: Json
+{ Args: { "p_actor_id": string,"p_cleanup_id": string,"p_error"?: string,"p_succeeded": boolean }; Returns: Json
                            },
 "create_attachment_intent":
 { Args: { "p_input": Json,"p_parent": Json,"p_workspace_id": string }; Returns: Json
@@ -701,7 +701,7 @@ isOneToOne: false
 { Args: { "p_attachment_id": string }; Returns: Json
                            },
 "finalize_attachment":
-{ Args: { "p_actual_bytes": number,"p_attachment_id": string,"p_checksum"?: string,"p_mime_ok": boolean }; Returns: Json
+{ Args: { "p_actor_id": string,"p_actual_bytes": number,"p_attachment_id": string,"p_checksum"?: string,"p_mime_ok": boolean }; Returns: Json
                            },
 "get_attachment_content":
 { Args: { "p_attachment_id": string }; Returns: Json

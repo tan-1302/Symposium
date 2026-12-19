@@ -25,6 +25,7 @@ const OBS_A_SELF = "10000000-0000-4000-8000-000000000011";
 const CONN_A = "20000000-0000-4000-8000-000000000001";
 const SELF_STRING_A = "30000000-0000-4000-8000-000000000001";
 const AVERY = { email: "avery@symposium.local", password: "symposium-local-seed-only" };
+const AVERY_ID = "11111111-1111-4111-8111-111111111111";
 const ROWAN = { email: "rowan@symposium.local", password: "symposium-local-seed-only" };
 const BUCKET = "attachments";
 const PNG_BYTES = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(60)]);
@@ -235,6 +236,29 @@ async function uploadTicket(ticket) {
   assert.equal(res.error, null, JSON.stringify(res.error));
 }
 
+/** Direct PostgREST RPC call with a real authenticated user JWT (no Next server). */
+async function directWorkspaceRpc(name, body) {
+  const tokenRes = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+    method: "POST",
+    headers: { apikey: publishableKey, "Content-Type": "application/json" },
+    body: JSON.stringify(AVERY),
+  });
+  const tokenJson = await tokenRes.json();
+  assert.ok(tokenJson.access_token, `password grant failed: ${JSON.stringify(tokenJson)}`);
+  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/${name}`, {
+    method: "POST",
+    headers: {
+      apikey: publishableKey,
+      Authorization: `Bearer ${tokenJson.access_token}`,
+      "Content-Type": "application/json",
+      "Accept-Profile": "workspace_api",
+      "Content-Profile": "workspace_api",
+    },
+    body: JSON.stringify(body),
+  });
+  return { status: response.status, text: await response.text() };
+}
+
 async function attachmentFlow(jarA, jarB) {
   const ticket = await createTicket(jarA, "pixel.png");
   assert.ok(ticket.path.startsWith("workspace/"));
@@ -246,6 +270,24 @@ async function attachmentFlow(jarA, jarB) {
   pass("upload intent issues a signed upload ticket for an opaque private path");
 
   const attachedId = ticket.attachment.id;
+
+  // BE-05-R1 trust boundary: an authenticated browser caller cannot finalize
+  // through PostgREST with fabricated verification values, and the attachment
+  // stays pending (never ready) without server-side byte validation.
+  const bypass = await directWorkspaceRpc("finalize_attachment", {
+    p_attachment_id: attachedId,
+    p_actor_id: AVERY_ID,
+    p_actual_bytes: PNG_BYTES.length,
+    p_mime_ok: true,
+    p_checksum: null,
+  });
+  assert.ok(bypass.status >= 400, `direct authenticated finalization returned ${bypass.status}: ${bypass.text}`);
+  assert.equal(
+    await queryValue(`select upload_state from private.attachments where id = '${attachedId}';`),
+    "pending",
+  );
+  pass("direct authenticated finalization over PostgREST is refused and leaves the intent pending");
+
   const fin = await apiRequest(`/api/v1/attachments/${attachedId}/finalize`, { method: "POST", jar: jarA });
   assert.equal(fin.status, 200, fin.text);
   assert.equal(fin.json.data.state, "ready");
@@ -288,6 +330,31 @@ async function attachmentFlow(jarA, jarB) {
   const raceState = await queryValue(`select coalesce((select upload_state from private.attachments where id = '${race.attachment.id}'), 'deleted');`);
   assert.notEqual(raceState, "ready");
   pass("removal before the authoritative transition blocks finalization (FE-04-R2 race)");
+
+  // BE-05-R1 cleanup trust boundary: an authenticated caller cannot complete
+  // cleanup (and delete metadata) while the Storage object still exists.
+  const raceCleanupId = await queryValue(
+    `select id from private.attachment_cleanup where attachment_id = '${race.attachment.id}';`,
+  );
+  const bypassCleanup = await directWorkspaceRpc("complete_attachment_cleanup", {
+    p_cleanup_id: raceCleanupId,
+    p_actor_id: AVERY_ID,
+    p_succeeded: true,
+    p_error: null,
+  });
+  assert.ok(
+    bypassCleanup.status >= 400,
+    `direct authenticated cleanup completion returned ${bypassCleanup.status}: ${bypassCleanup.text}`,
+  );
+  assert.equal(
+    await queryValue(`select state from private.attachment_cleanup where id = '${raceCleanupId}';`),
+    "pending",
+  );
+  assert.equal(
+    await queryValue(`select count(*) from private.attachments where id = '${race.attachment.id}';`),
+    "1",
+  );
+  pass("direct authenticated cleanup completion over PostgREST is refused");
 
   const cleanup = await apiRequest("/api/v1/attachments/cleanup?limit=50", { method: "POST", jar: jarA });
   assert.equal(cleanup.status, 200, cleanup.text);

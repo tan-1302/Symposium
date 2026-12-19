@@ -11,11 +11,11 @@ Run from the repository root, with Docker Desktop running:
 ```powershell
 npm run db:start        # npx supabase@3.6.0 start   (PostgreSQL 17.12)
 npm run db:reset        # migrations + deterministic seed from an empty DB
-npm run db:test         # pgTAP suites in supabase/tests (16 files, 533 assertions)
+npm run db:test         # pgTAP suites in supabase/tests (17 files, 575 assertions)
 npm run db:types        # regenerate src/server/database/types.generated.ts
 npm run db:types:check  # fail if committed generated types drift from a clean schema
-npm run db:verify       # C03 mapping / DTO key / Stage 2 / FE-03B compatibility checks
-npm run db:concurrency  # two independent psql sessions racing (11 scenarios)
+npm run db:verify       # C03 mapping / DTO key / Stage 2 / FE-03B-BE-05 compatibility checks
+npm run db:concurrency  # two independent psql sessions racing (15 scenarios)
 npm run db:stop         # keep the volumes; no destructive flags
 ```
 

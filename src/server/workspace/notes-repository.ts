@@ -25,6 +25,13 @@ import { abortIfNeeded, callWorkspaceRpc } from "./rpc";
 export interface WorkspaceRepositoryOptions {
   readonly supabase: SupabaseClient;
   readonly workspaceId: UUID;
+  /**
+   * Verified server-side actor id derived from the authenticated session
+   * (`AuthorizedRequestContext.userId`). Never read from client input. Used
+   * only for service-role RPCs whose verification results must not be
+   * forgeable by an authenticated browser caller (BE-05-R1).
+   */
+  readonly userId: UUID;
 }
 
 export function compactQuery(query: object): Record<string, unknown> {

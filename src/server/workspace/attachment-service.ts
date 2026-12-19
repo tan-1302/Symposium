@@ -2,6 +2,14 @@
  * BE-05 attachment service: PostgreSQL metadata RPCs (`workspace_api`) plus
  * private Supabase Storage operations with the server-only secret key.
  *
+ * Trust boundary (BE-05-R1): `workspace_api.finalize_attachment` and
+ * `workspace_api.complete_attachment_cleanup` are executable only by
+ * `service_role`. The Next server performs user-scoped preflight authorization
+ * with the user JWT (`prepare_attachment_finalize` / `list_attachment_cleanup`),
+ * downloads and inspects the object with the server Storage credential, and
+ * then invokes the authoritative transition through the service-role client
+ * with the *verified session actor* (never a client-supplied id or boolean).
+ *
  * Finalization order is deliberate: preflight metadata read, then external
  * binary inspection (download + size/signature validation), then the single
  * authoritative conditional database transition. Removal during the external
@@ -25,7 +33,7 @@ import {
   type AttachmentUploadIntentRequest,
   type AttachmentUploadTicket,
 } from "@/domain/workspace-attachments";
-import { getServerConfiguration } from "@/server/config";
+import { assertServerOnly, getServerConfiguration } from "@/server/config";
 
 import type { WorkspaceRepositoryOptions } from "./notes-repository";
 import { abortIfNeeded, callWorkspaceRpc } from "./rpc";
@@ -71,7 +79,8 @@ const cleanupCompleteSchema = z
 
 const SIGNED_DOWNLOAD_TTL_SECONDS = 60;
 
-function createStorageClient(): SupabaseClient {
+function createServiceClient(): SupabaseClient {
+  assertServerOnly("createServiceClient");
   const configuration = getServerConfiguration();
   const url = configuration.database?.supabaseUrl ?? configuration.auth?.supabaseUrl ?? null;
   const key = configuration.database?.serviceRoleKey ?? null;
@@ -85,7 +94,7 @@ export class PostgresAttachmentService implements AttachmentService {
   constructor(private readonly options: WorkspaceRepositoryOptions) {}
 
   private bucket() {
-    return createStorageClient().storage.from(ATTACHMENT_BUCKET);
+    return createServiceClient().storage.from(ATTACHMENT_BUCKET);
   }
 
   async list(parent: AttachmentParent, signal?: AbortSignal): Promise<AttachmentServerDTO[]> {
@@ -147,11 +156,15 @@ export class PostgresAttachmentService implements AttachmentService {
     }
     const bytes = new Uint8Array(await data.arrayBuffer());
     const mimeOk = attachmentSignatureMatches(preflight.declaredMime, bytes);
+    // The authoritative transition is service-role only: the verification
+    // result is measured here and the actor id comes from the verified session
+    // context, never from the browser request.
     return callWorkspaceRpc(
-      this.options.supabase,
+      createServiceClient(),
       "finalize_attachment",
       {
         p_attachment_id: id,
+        p_actor_id: this.options.userId,
         p_actual_bytes: bytes.byteLength,
         p_mime_ok: mimeOk,
         p_checksum: null,
@@ -219,14 +232,23 @@ export class PostgresAttachmentService implements AttachmentService {
     const items = await this.listCleanup(limit);
     let completed = 0;
     let failed = 0;
+    const service = createServiceClient();
+    const bucket = service.storage.from(ATTACHMENT_BUCKET);
     for (const item of items) {
       try {
-        const { error } = await this.bucket().remove([item.storagePath]);
+        const { error } = await bucket.remove([item.storagePath]);
         if (error) throw error;
+        // Completion is reported only after the Storage deletion call above
+        // succeeded, through the service-role-only cleanup RPC.
         await callWorkspaceRpc(
-          this.options.supabase,
+          service,
           "complete_attachment_cleanup",
-          { p_cleanup_id: item.id, p_succeeded: true, p_error: null },
+          {
+            p_cleanup_id: item.id,
+            p_actor_id: this.options.userId,
+            p_succeeded: true,
+            p_error: null,
+          },
           cleanupCompleteSchema,
           "attachment cleanup",
         );
@@ -234,9 +256,14 @@ export class PostgresAttachmentService implements AttachmentService {
       } catch (error) {
         const message = error instanceof Error ? error.message : "cleanup failed";
         await callWorkspaceRpc(
-          this.options.supabase,
+          service,
           "complete_attachment_cleanup",
-          { p_cleanup_id: item.id, p_succeeded: false, p_error: message.slice(0, 200) },
+          {
+            p_cleanup_id: item.id,
+            p_actor_id: this.options.userId,
+            p_succeeded: false,
+            p_error: message.slice(0, 200),
+          },
           cleanupCompleteSchema,
           "attachment cleanup",
         );

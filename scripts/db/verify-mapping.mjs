@@ -669,6 +669,80 @@ async function verifyManagementPreservation() {
   );
 }
 
+/**
+ * BE-05-R1: attachment validation/cleanup trust boundary, creator-scoped reads,
+ * research-entry parent cleanup and archived-checklist rejection. The exposed
+ * workspace surface must never let an authenticated browser caller supply the
+ * binary validation result itself.
+ */
+async function verifyWorkspaceSecurityBoundary() {
+  const privileges = await queryJson(`
+    select jsonb_build_object(
+      'legacy_finalize', to_regprocedure('workspace_api.finalize_attachment(uuid,bigint,boolean,text)') is not null,
+      'legacy_cleanup', to_regprocedure('workspace_api.complete_attachment_cleanup(uuid,boolean,text)') is not null,
+      'auth_finalize', has_function_privilege('authenticated', 'workspace_api.finalize_attachment(uuid,uuid,bigint,boolean,text)', 'EXECUTE'),
+      'anon_finalize', has_function_privilege('anon', 'workspace_api.finalize_attachment(uuid,uuid,bigint,boolean,text)', 'EXECUTE'),
+      'svc_finalize', has_function_privilege('service_role', 'workspace_api.finalize_attachment(uuid,uuid,bigint,boolean,text)', 'EXECUTE'),
+      'auth_cleanup', has_function_privilege('authenticated', 'workspace_api.complete_attachment_cleanup(uuid,uuid,boolean,text)', 'EXECUTE'),
+      'anon_cleanup', has_function_privilege('anon', 'workspace_api.complete_attachment_cleanup(uuid,uuid,boolean,text)', 'EXECUTE'),
+      'svc_cleanup', has_function_privilege('service_role', 'workspace_api.complete_attachment_cleanup(uuid,uuid,boolean,text)', 'EXECUTE'),
+      'anon_schema', has_schema_privilege('anon', 'workspace_api', 'USAGE')
+    );`);
+
+  const definitions = await queryJson(`
+    select jsonb_build_object(
+      'list_owner_scoped', pg_get_functiondef('workspace_api.list_attachments(jsonb)'::regprocedure) like '%owner_id = auth.uid()%',
+      'content_owner_scoped', pg_get_functiondef('workspace_api.get_attachment_content(uuid)'::regprocedure) like '%owner_id <> auth.uid()%',
+      'finalize_actor_bound', pg_get_functiondef('workspace_api.finalize_attachment(uuid,uuid,bigint,boolean,text)'::regprocedure) like '%owner_id <> p_actor_id%',
+      'cleanup_actor_bound', pg_get_functiondef('workspace_api.complete_attachment_cleanup(uuid,uuid,boolean,text)'::regprocedure) like '%m.user_id = p_actor_id%',
+      'parent_cleanup_trigger', exists (
+        select 1 from pg_trigger t join pg_class c on c.oid = t.tgrelid
+         join pg_namespace n on n.oid = c.relnamespace
+         where n.nspname = 'public' and c.relname = 'research_entries'
+           and t.tgname = 'research_entries_attachment_cleanup' and not t.tgisinternal
+      ),
+      'parent_deleted_reason', coalesce((
+        select pg_get_constraintdef(oid) from pg_constraint
+         where conname = 'attachment_cleanup_reason_check'
+      ), '') like '%parent_deleted%',
+      'archived_checklist_guards', (
+        select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'workspace_api'
+           and p.proname in ('update_checklist_item', 'archive_checklist_item', 'reorder_checklist_items')
+           and pg_get_functiondef(p.oid) like '%checklist_archived%'
+      ) = 3
+    );`);
+
+  const checks = {
+    legacyFinalizeRemoved: privileges.legacy_finalize === false,
+    legacyCleanupRemoved: privileges.legacy_cleanup === false,
+    finalizeServiceRoleOnly:
+      privileges.auth_finalize === false &&
+      privileges.anon_finalize === false &&
+      privileges.svc_finalize === true,
+    cleanupServiceRoleOnly:
+      privileges.auth_cleanup === false &&
+      privileges.anon_cleanup === false &&
+      privileges.svc_cleanup === true,
+    anonSchemaDenied: privileges.anon_schema === false,
+    creatorScopedReads: definitions.list_owner_scoped === true && definitions.content_owner_scoped === true,
+    actorBoundWrites: definitions.finalize_actor_bound === true && definitions.cleanup_actor_bound === true,
+    parentCleanup: definitions.parent_cleanup_trigger === true && definitions.parent_deleted_reason === true,
+    archivedChecklistGuards: definitions.archived_checklist_guards === true,
+  };
+  const failed = Object.entries(checks)
+    .filter(([, ok]) => !ok)
+    .map(([name]) => name);
+
+  record(
+    "BE-05-R1: attachment validation and cleanup trust boundary is enforced",
+    failed.length === 0,
+    failed.length === 0
+      ? "service_role-only finalize/cleanup; creator-scoped reads; parent cleanup; archived checklist guards"
+      : `failed: ${failed.join(", ")}`,
+  );
+}
+
 async function main() {
   const mapping = await readFile(
     path.join(repoRoot, "src", "domain", "database-mapping.ts"),
@@ -700,6 +774,7 @@ async function main() {
   await verifyGeneratedTypes();
   await verifyManagementState();
   await verifyManagementPreservation();
+  await verifyWorkspaceSecurityBoundary();
 
   const failed = results.filter((result) => !result.ok);
   for (const result of results) {

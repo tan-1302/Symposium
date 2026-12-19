@@ -1,30 +1,32 @@
 # BE-05 — Notes, Checklists, Collections, Activity & Secure Attachment Storage
 
-**Milestone:** BE-05. **Branch:** `backend-dev` (local, awaiting independent review).
+**Milestone:** BE-05 + BE-05-R1. **Branch:** `backend-dev` (local, awaiting independent review).
 **Status:** implemented and verified against local PostgreSQL + Supabase Storage; the frontend still uses IndexedDB (BE-05 does not activate the HTTP adapter).
 
-## 1. Migrations (forward-only; 001–014 untouched)
+## 1. Migrations (forward-only; BE-01…BE-04 migrations untouched)
 
 - `20261219090000_be05_notes_and_activity.sql` — `public.notes`, `note_observations`, `note_connections`, `activity_events`; RLS (workspace-member SELECT only); grants; `private.notes_before_write` (RichDoc validation + derived `plain_text`; skipped on metadata-only updates); idempotency operations extended (`create:note`, `create:checklist`, `create:checklist-item`, `create:collection`); `workspace_api` schema + note/activity RPCs.
 - `20261219090100_be05_checklists_and_collections.sql` — `public.checklists`, `checklist_items` (`(status='done') = (completed_at is not null)`), item entity junctions, `collections`, ordered membership junctions (`ordinal`), RLS/grants, checklist/task/collection RPCs.
 - `20261219090200_be05_attachments_and_storage.sql` — `private.attachments` (typed parent observation/connection/note/research_entry, unique opaque `storage_path`, filename/mime/bytes, `upload_state` pending/ready/deleting/failed, `expires_at` +15 min, verified columns), `private.attachment_cleanup` (durable retryable queue), private Storage bucket `attachments` (5 MiB; PNG/JPEG/WebP/GIF/PDF), attachment RPCs.
+- `20261219091000_be05_r1_attachment_trust_and_lifecycle.sql` (BE-05-R1) — service_role-only `finalize_attachment` / `complete_attachment_cleanup` with an explicit verified actor bound to the intent owner + workspace membership, legacy browser-callable signatures dropped; creator-scoped `list_attachments` / `get_attachment_content`; `research_entries` delete trigger enqueues `parent_deleted` cleanup; checklist item update/archive/reorder lock the parent checklist and reject archived checklists.
 - `supabase/config.jsonc`: `workspace_api` exposed; `storage.buckets.attachments` configured; `private`/`api` remain unexposed.
 
 ## 2. `workspace_api` RPC surface (SECURITY DEFINER, `search_path = ''`)
 
 - **Notes:** `list_notes` (q/tag/status/entity filter, limit≤100/offset, `{items,total}`, summaries without content), `get_note`, `create_note` (Idempotency-Key + request hash + entities), `update_note` (expectedVersion; optional fields; metadata-only edits never rewrite content), `archive_note` (archived status, idempotent at current version).
-- **Checklists/tasks:** `list_checklists`, `get_checklist` (ordered items), `create_checklist`, `update_checklist`, `archive_checklist`, `create_checklist_item` (appended sort order, Idempotency-Key), `update_checklist_item` (completion timestamp set/cleared; repeated completion is a no-op), `archive_checklist_item`, `reorder_checklist_items` (locks checklist, validates exact active item set, atomic renumber + version bump; invalid reorder leaves ordering unchanged).
+- **Checklists/tasks:** `list_checklists`, `get_checklist` (ordered items), `create_checklist`, `update_checklist`, `archive_checklist`, `create_checklist_item` (appended sort order, Idempotency-Key), `update_checklist_item` (completion timestamp set/cleared; repeated completion is a no-op), `archive_checklist_item`, `reorder_checklist_items` (locks checklist, validates exact active item set, atomic renumber + version bump; invalid reorder leaves ordering unchanged). BE-05-R1: item update/archive/reorder also lock the parent checklist and reject archived checklists.
 - **Collections:** `list_collections` (memberCount), `get_collection` (ordered member summaries: entityRef/ordinal/kind/title/safeSummary/archived — no research documents), `create_collection`, `update_collection`, `set_collection_members` (transactional replace in array order; duplicates/cross-workspace/invalid refs rejected; canonical entities untouched), `archive_collection`.
 - **Activity:** `list_activity` (entity filter, limit≤200/offset) — server-derived actor/timestamps, workspace-filtered, metadata never carries note bodies or storage paths.
-- **Attachments:** `create_attachment_intent` (parent authorization, filename/MIME/size validation, quotas 500 active per workspace + 20 pending per actor, opaque `workspace/<ws>/<id>/<random>` path), `list_attachments`, `prepare_attachment_finalize` (owner + pending preflight), `finalize_attachment` (row lock + membership + owner + parent + state machine + expiry + byte/signature result; ready replay returns prior result; deleting/failed refused), `fail_attachment` (pending→failed only; never downgrades ready), `get_attachment_content` (ready only, authorized parent), `remove_attachment` (owner tombstone `deleting` + cleanup row; idempotent), `list_attachment_cleanup` (enqueues expired/failed intents), `complete_attachment_cleanup` (attempts accounting; success deletes metadata; idempotent).
+- **Attachments:** `create_attachment_intent` (parent authorization, filename/MIME/size validation, quotas 500 active per workspace + 20 pending per actor, opaque `workspace/<ws>/<id>/<random>` path), `list_attachments` (creator-scoped), `prepare_attachment_finalize` (owner + parent preflight, user JWT), `finalize_attachment` (**service_role only**; explicit verified actor + row lock + membership + owner + parent + state machine + expiry + measured byte/signature result; ready replay returns prior result; deleting/failed refused), `fail_attachment` (pending→failed only; never downgrades ready), `get_attachment_content` (creator-scoped, ready only, authorized parent), `remove_attachment` (owner tombstone `deleting` + cleanup row; idempotent), `list_attachment_cleanup` (enqueues expired/failed intents), `complete_attachment_cleanup` (**service_role only**, verified actor; attempts accounting; success deletes metadata; idempotent).
 
 ## 3. Finalization, consistency and Storage security
 
 - Upload: `POST /api/v1/attachments` creates the pending row + signed upload ticket (bucket `attachments`, private).
-- Finalize: server preflight → external binary download/validation (actual bytes + MIME signature via shared `attachmentSignatureMatches`) → authoritative conditional DB transition. Removal during the external window makes finalization fail and never resurrects the row (FE-04-R2 race).
-- Removal/expiry/failure enqueue durable `attachment_cleanup` rows (`deleting`); `POST /api/v1/attachments/cleanup` deletes the Storage object then completes the row (retryable, idempotent). Late uploads using a still-valid signed upload URL never finalize and are cleaned up on reconcile.
+- Finalize (BE-05-R1 trust boundary): the Next server performs user-scoped preflight (`prepare_attachment_finalize`, user JWT), downloads the object and measures actual bytes + MIME signature with the server Storage credential, then calls the service_role-only `workspace_api.finalize_attachment` with the verified session actor. An authenticated browser client cannot call finalization directly or supply verification booleans/byte counts; a direct PostgREST call is refused and leaves the intent pending. Removal during the external window makes finalization fail and never resurrects the row (FE-04-R2 race).
+- Removal/expiry/failure enqueue durable `attachment_cleanup` rows (`deleting`); `POST /api/v1/attachments/cleanup` deletes the Storage object then completes the row through the service_role-only `complete_attachment_cleanup` (verified actor, retryable, idempotent). Cleanup completion is only reported after the Storage delete call succeeded. Late uploads using a still-valid signed upload URL never finalize and are cleaned up on reconcile.
+- Deleting a `research_entries` row tombstones its attachments (`deleting`) and enqueues `reason = 'parent_deleted'` cleanup via a BEFORE DELETE trigger (BE-05-R1).
 - PostgreSQL and Storage are not atomically transactional: PostgreSQL metadata is authoritative; cleanup is durable/retryable; objects are only readable through 60-second signed URLs issued by the server after authorization.
-- Storage: private bucket; `storage.objects` RLS enabled by the platform with zero permissive policies for anon/authenticated (verified); the migration role cannot attach policies (table owner `supabase_storage_admin`) — documented. Server secret key used only for signed URL issuance and cleanup.
+- Storage: private bucket; `storage.objects` RLS enabled by the platform with zero permissive policies for anon/authenticated (verified); the migration role cannot attach policies (table owner `supabase_storage_admin`) — documented. Server secret key used only for signed URL issuance, server-side validation downloads and cleanup.
 
 ## 4. HTTP API (BE-02 auth cookies + exact-origin CSRF on mutations)
 
@@ -39,14 +41,14 @@
 
 `src/domain/notes.ts`, `src/domain/checklist.ts`, `src/domain/collections.ts`, `src/domain/workspace-attachments.ts` (additive; existing `src/domain/attachments.ts`, `research.ts`, `graph.ts`, `contracts.ts` unchanged). `src/application/ports/workspace-repositories.ts` adds `NotesRepository`, `ChecklistRepository`, `CollectionRepository`, `ActivityRepository`, `AttachmentService`.
 
-## 6. Verification (actual, local stack)
+## 6. Verification (actual, local stack — BE-05 + BE-05-R1)
 
-- `supabase db reset`: 17/17 migrations + seed.
-- `supabase test db`: **16 files / 533 assertions PASS** (suite 15 = 39; suite 16 = 36).
-- `verify-mapping.mjs`: 18/18 (16 graph + 13 research + 30 workspace RPCs; `api`/`private` absent).
-- `db:types:check`: up to date. `concurrency-probe`: 11/11. `db:contracts`: 29/29.
-- `npm run verify:be05`: **32 checks passed** (HTTP + real PostgreSQL + real local Storage): notes CRUD/LaTeX/associations/idempotency/stale conflict/search/cross-workspace/archive; checklist completion/replay/atomic reorder/invalid rollback; collections membership/canonical preservation/cross-workspace; attachments signed ticket/opaque path, server validation, ready finalization, repeated finalize, signed download content, direct Storage denial, cross-workspace denial, removal-before-transition race, cleanup object+metadata deletion, repeat cleanup, late upload with stale signed URL, simultaneous finalization (one ready), failed upload, removal after ready, activity without storage details.
-- `npm run lint`, `typecheck`, `npm test`, `npm run build`: passed. Existing `verify:be02` (51), `verify:be03` (13), `verify:be04` (19) re-run.
+- `supabase db reset`: 18/18 migrations + seed.
+- `supabase test db`: **17 files / 575 assertions PASS** (suite 15 = 39; suite 16 = 48; suite 17 = 30).
+- `verify-mapping.mjs`: 19/19 (16 graph + 13 research + 30 workspace RPCs + BE-05-R1 boundary; `api`/`private` absent).
+- `db:types:check`: up to date. `concurrency-probe`: **15/15** (BE-05-R1 adds note update, checklist reorder, finalize-vs-remove with a row-lock barrier, cleanup-vs-finalize). `db:contracts` (gated): 29/29.
+- `npm run verify:be05`: **34 checks passed** (HTTP + real PostgreSQL + real local Storage): the prior 32 checks plus direct authenticated PostgREST finalization refusal (intent stays pending) and direct authenticated cleanup-completion refusal.
+- `npm run lint`, `typecheck`, `npm test` (46 passed | 1 skipped files / 264 passed | 1 skipped tests), `npm run build`: passed. Existing `verify:be02` (51), `verify:be03` (13), `verify:be04` (19) re-run after BE-05-R1.
 
 ## 7. Information for System 1 (FE-07/08/09/12)
 
@@ -60,9 +62,21 @@
 
 - `SourceRepository.updateManualSource` / per-entity manual source listing (FE-04) still have no backend RPC.
 - No note membership in collections (not in approved D07 schema).
+- Attachment reads/listings are creator-scoped (aligned with the shared `AttachmentRepository` contract). Workspace-shared attachment reads are intentionally not offered; supporting them would be an explicit product decision.
+- Only `research_entries` deletion enqueues automatic attachment cleanup (`parent_deleted`). Observations, connections and notes are archived (record preserved), so their attachments remain readable/removable until the owner removes them — no automatic cleanup on archive.
 - Signed upload URLs may outlive the 15-minute intent; finalize refuses expired/removed intents and cleanup reconciles late objects. Previously issued 60-second download URLs remain valid until expiry (not immediately revocable).
 - Cleanup is invoked via `POST /api/v1/attachments/cleanup` (workspace member); a scheduled worker is future work.
+- Finalization and cleanup completion require the server-only Supabase secret key (service-role client); a deployment without it fails closed with a transient configuration error.
 - No revision-level Stage 2 attachment table exists; BE-05 exposes no Stage 2 content and attachment access is parent/workspace authorized only.
 - Storage policies cannot be attached by the migration role (`storage.objects` owner `supabase_storage_admin`); security relies on the private bucket + enabled RLS with no permissive policies (verified).
 - Performance not measured at production scale.
+
+## 9. BE-05-R1 corrective changes (independent review findings)
+
+- **P1 — attachment validation trust boundary.** `workspace_api.finalize_attachment` and `workspace_api.complete_attachment_cleanup` are executable only by `service_role`; the legacy browser-callable signatures are dropped. Both require an explicit verified actor bound to the intent owner (finalize) or workspace membership (cleanup) inside the authoritative transaction. The Next server performs user-scoped preflight, downloads/validates the binary with the server Storage credential and invokes the RPC through the service-role client. Direct authenticated PostgREST calls with fabricated `p_actual_bytes`/`p_mime_ok` are refused and cannot mark an attachment ready (pgTAP 16/17 + `verify:be05`).
+- **P3 — cleanup trust boundary.** `complete_attachment_cleanup` is service_role-only; the server reports completion only after the Storage delete call succeeds.
+- **P3 — research-entry parent deletion.** A BEFORE DELETE trigger tombstones attachments (`deleting`) and enqueues `reason = 'parent_deleted'` cleanup.
+- **P3 — creator-scoped attachment reads.** `list_attachments` / `get_attachment_content` require `owner_id = auth.uid()` in addition to workspace membership and parent access.
+- **P3 — checklist lifecycle.** Item update/archive/reorder lock the parent checklist first and reject archived checklists (`checklist_archived`); item creation already rejected archived checklists.
+- **P2 — concurrency evidence.** Four real two-session races were added to `scripts/db/concurrency-probe.mjs`: concurrent note update on one `expectedVersion`; concurrent checklist reorder (parent checklist lock); finalize-vs-remove interleaving using a third-session row-lock barrier; cleanup-vs-finalize on a removed intent. The HTTP checks that are sequential are no longer described as concurrent races.
 

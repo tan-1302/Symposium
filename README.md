@@ -152,19 +152,19 @@ AGENTS.md                        # repository instructions for coding agents
 The PostgreSQL and Supabase Auth foundation lives in `supabase/` and is **not**
 connected to the running frontend: the Playground still uses the IndexedDB demo
 adapter, and API mode fails closed rather than falling back. BE-01/BE-01-R1,
-BE-02/BE-02-R1, BE-03/BE-03-R1, BE-04/BE-04-R1/BE-04-R2 and BE-05 (17 forward-only
-migration groups, deterministic seed, 16 pgTAP suites / 533 assertions,
-generated types, server-side mapping and Supabase Auth SSR) are implemented;
-BE-01 … BE-04 and their review corrections are merged into `main`.
+BE-02/BE-02-R1, BE-03/BE-03-R1, BE-04/BE-04-R1/BE-04-R2 and BE-05/BE-05-R1 (18
+forward-only migration files, deterministic seed, 17 pgTAP suites / 575
+assertions, generated types, server-side mapping and Supabase Auth SSR) are
+implemented; BE-01 … BE-04 and their review corrections are merged into `main`.
 
 ```powershell
 npm run db:start        # local Supabase stack (PostgreSQL 17.12) — needs Docker
-npm run db:reset        # apply the 17 migrations + the deterministic seed
-npm run db:test         # pgTAP: 16 suites / 533 assertions
+npm run db:reset        # apply the 18 migrations + the deterministic seed
+npm run db:test         # pgTAP: 17 suites / 575 assertions
 npm run db:types        # regenerate src/server/database/types.generated.ts
 npm run db:types:check  # clean-schema type drift check (no test artifacts)
-npm run db:verify       # C03 mapping, DTO key-set, Stage 2 and FE-03B compatibility checks
-npm run db:concurrency  # eleven two-session races (provisioning, graph, research, autosave, reveal)
+npm run db:verify       # C03 mapping, DTO key-set, Stage 2 and FE-03B-BE-05 compatibility checks
+npm run db:concurrency  # fifteen two-session races (provisioning, graph, research, workspace, attachments)
 npm run verify:be02     # authenticated auth/isolation/stage-2 acceptance (needs running api-mode server)
 npm run verify:be03     # authenticated graph HTTP acceptance (needs running api-mode server)
 npm run verify:be04     # authenticated research/learning HTTP acceptance (needs running api-mode server)

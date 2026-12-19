@@ -5,16 +5,16 @@ milestone for research autosave identity recovery, attachment finalization/remov
 atomicity and malformed research metadata isolation, preserving all FE-04 and
 FE-04-R1 functionality — merged into `main` (PR #1, `f8a565a`) — and backend
 **BE-01 + BE-01-R1 + BE-02 + BE-02-R1 + BE-03 + BE-03-R1 + BE-04 + BE-04-R1 +
-BE-04-R2 complete**: BE-01 … BE-03 are merged into `main` (`8f2ef6c`) and
-BE-04/BE-04-R1/BE-04-R2 are merged into `main` through the BE-04 integration PR.
-The local PostgreSQL/Auth foundation has 14 forward-only migration groups, a
-deterministic seed, **458 pgTAP assertions**, 18 schema-precise mapping checks,
-generated types, a gated PostgreSQL shared-contract parity suite and a
-server-side auth/graph/research layer (19 application tables: 10 `public`, 9
-`private`; only the narrow `auth_api`, `graph_api` and `research_api` schemas
-are exposed to PostgREST). The running frontend remains on the IndexedDB demo
-adapter: no PostgreSQL connection, real frontend authentication, AI provider or
-hosted storage is wired up.
+BE-04-R2 merged into `main`; BE-05 and BE-05-R1 complete on `backend-dev`
+(local, awaiting independent review)**. The local PostgreSQL/Auth foundation has
+18 forward-only migrations, a deterministic seed, **575 pgTAP assertions**, 19
+schema-precise mapping checks, generated types, a gated PostgreSQL
+shared-contract parity suite and a server-side auth/graph/research/workspace
+layer (32 application tables: 21 `public`, 11 `private`; only the narrow
+`auth_api`, `graph_api`, `research_api` and `workspace_api` schemas are exposed
+to PostgREST). The running frontend remains on the IndexedDB demo adapter: no
+PostgreSQL connection, real frontend authentication, AI provider or hosted
+storage is wired up.
 
 ## Current milestone
 
@@ -22,10 +22,13 @@ Frontend: FE-04, FE-04-R1 and FE-04-R2 — **complete, verified and merged into
 `main`** (PR #1, `f8a565a`); FE-03A/03B/03C/03D preserved. Backend: BE-01/BE-02/
 BE-03 and their review corrections are merged into `main` at `8f2ef6c`;
 **BE-04 (research storage, immutable revisions and secure learning services),
-BE-04-R1 and BE-04-R2** are complete, independently reviewed and merged into
-`main` through the BE-04 integration PR (14 migration groups, 458 pgTAP
-assertions, 11 two-session concurrency scenarios, 29/29 gated PostgreSQL
-shared-contract + recovery parity tests).
+BE-04-R1 and BE-04-R2** are merged into `main` through the BE-04 integration PR.
+**BE-05 (notes, checklists, collections, activity and secure attachment storage)
+and BE-05-R1 (attachment validation/cleanup trust boundary, creator-scoped reads,
+parent-deletion cleanup and BE-05 concurrency evidence)** are complete and
+verified on `backend-dev` (local; awaiting independent review): 18 migration
+files, 575 pgTAP assertions, 15 two-session concurrency scenarios, 19 mapping
+checks and 29/29 gated PostgreSQL shared-contract + recovery parity tests.
 
 **PostgreSQL compatibility status (corrected):** the FE-03A PostgreSQL
 compatibility spike **was executed under BE-01 on 2026-12-15** and recorded in
@@ -42,7 +45,23 @@ frontend continues on the IndexedDB demo). Local Supabase verification runs on
 System 2's local Docker environment only; no hosted infrastructure exists.
 
 Next slices: FE-05 (Connection and Self-String research workspaces), FE-11 auth
-interfaces and BE-05 (attachments/Storage).
+interfaces; BE-06 after BE-05-R1 review.
+
+---
+
+## 2026-12-19 — BE-05-R1: attachment validation trust boundary and lifecycle hardening
+
+- **Task:** BE-05-R1 corrective milestone addressing the independent BE-05 review (BLOCK: attachment validation trust boundary; missing BE-05 concurrency evidence; P3 lifecycle findings). **Branch:** `backend-dev` on top of `8ef84f5` (history preserved; parent `303d9ea`). **No push, merge or deploy; no frontend source or dependency changed; BE-06 not started.**
+- **Migration (forward-only; 001–017 untouched):** `20261219091000_be05_r1_attachment_trust_and_lifecycle.sql`
+  - `workspace_api.finalize_attachment` is service_role-only, takes an explicit verified `p_actor_id` bound to the intent owner and live workspace membership inside the authoritative transaction, and the legacy browser-callable `(uuid,bigint,boolean,text)` signature is dropped. `workspace_api.complete_attachment_cleanup` is service_role-only with the same actor binding; legacy `(uuid,boolean,text)` dropped.
+  - `list_attachments` / `get_attachment_content` are creator-scoped (`owner_id = auth.uid()`), matching the shared `AttachmentRepository` rule.
+  - `research_entries` delete trigger marks its attachments `deleting` and enqueues durable cleanup with `reason = 'parent_deleted'` (cleanup reason constraint extended).
+  - Checklist item update/archive/reorder lock the parent checklist first and reject archived checklists (`SY005 checklist_archived`); item creation already rejected archived checklists.
+- **Server:** `PostgresAttachmentService` performs user-scoped preflight (`prepare_attachment_finalize` / `list_attachment_cleanup`), downloads the object and measures bytes + MIME signature with the server Storage credential, then calls `finalize_attachment` / `complete_attachment_cleanup` through the service-role client with `AuthorizedRequestContext.userId` (added to `WorkspaceRepositoryOptions`). Cleanup completion is reported only after the Storage delete call succeeded. No client-supplied actor id or verification boolean is trusted.
+- **Tests:** pgTAP suite 16 updated to the new trust boundary (48 assertions); new suite 17 (30 assertions: legacy signatures removed, authenticated/anon refusal, actor binding, creator-scoped reads, research-entry parent cleanup, archived checklist rejection); `verify-mapping.mjs` adds a boundary check (19/19); `concurrency-probe.mjs` adds four real two-session BE-05 races — concurrent note update, checklist reorder, finalize-vs-remove with a row-lock barrier, cleanup-vs-finalize → 15/15; `verify-be05.mjs` adds direct authenticated PostgREST finalization/cleanup rejection checks → 34 checks.
+- **Documentation:** `docs/BE-05-WORKSPACE-SERVICES.md` §1–§9, this log, `README.md` and `supabase/README.md` updated (18 migrations, 17 pgTAP suites / 575 assertions, 19 mapping checks, 15 concurrency scenarios, 34 BE-05 checks, 32 application tables).
+- **Verification (actual):** `supabase db reset` 18/18 migrations + seed; pgTAP **17 files / 575 assertions PASS**; mapping **19/19**; `db:types:check` up to date; concurrency **15/15**; `db:contracts` (gated) **29/29**; `verify:be05` **34 checks**; regression `verify:be02` 51, `verify:be03` 13, `verify:be04` 19; `npm run lint` exit 0; `npm run typecheck` exit 0; `npm test` **46 passed | 1 skipped files / 264 passed | 1 skipped tests**; `npm run build` exit 0 (demo production build; the api-mode server is started from that build with runtime API env and verified separately, since the demo frontend pages prerender in demo mode by design).
+- **Next task:** independent re-review of BE-05-R1.
 
 ---
 

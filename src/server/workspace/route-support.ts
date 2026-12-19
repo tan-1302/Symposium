@@ -47,7 +47,7 @@ export async function createWorkspaceRouteContext(
   requirePermission(authorized, options.mutating ? "canWrite" : "canRead");
 
   const supabase = await createSupabaseServerClient();
-  const shared = { supabase, workspaceId: authorized.workspaceId };
+  const shared = { supabase, workspaceId: authorized.workspaceId, userId: authorized.userId };
   return {
     supabase,
     authorized,
