@@ -42,6 +42,7 @@ import type {
 } from "@/domain/research";
 
 import type { GraphManagementRepository } from "@/application/ports/graph-repository";
+import type { GenerationRepository } from "@/application/ports/generation-repository";
 import type { LearningRepository } from "@/application/ports/learning-repository";
 import type { ResearchRepository } from "@/application/ports/research-repository";
 import type { SourceRepository } from "@/application/ports/source-repository";
@@ -49,6 +50,12 @@ import type {
   AttachmentContent,
   AttachmentRepository,
 } from "@/application/ports/attachment-repository";
+import type {
+  CreateGenerationJobInput,
+  GenerationJobDTO,
+  GenerationJobFilter,
+  RequestGenerationOptions,
+} from "@/domain/generation";
 
 export interface KnowledgePorts {
   readonly graph: GraphManagementRepository;
@@ -56,6 +63,7 @@ export interface KnowledgePorts {
   readonly research: ResearchRepository;
   readonly sources: SourceRepository;
   readonly attachments: AttachmentRepository;
+  readonly generation: GenerationRepository;
   readonly session: AppSession;
 }
 
@@ -106,6 +114,11 @@ export interface KnowledgeServiceApi {
     signal?: AbortSignal,
   ): Promise<GraphLayout>;
   getLearning(entityRef: EntityRef, signal?: AbortSignal): Promise<Learning>;
+  getRevisionLearning(
+    entityRef: EntityRef,
+    revisionId: UUID,
+    signal?: AbortSignal,
+  ): Promise<Learning>;
   reveal(
     entityRef: EntityRef,
     revisionId: string,
@@ -175,6 +188,26 @@ export interface KnowledgeServiceApi {
     input: CreateConnectionInput,
     options?: Partial<MutationOptions>,
   ): Promise<Connection>;
+  requestGeneration(
+    input: CreateGenerationJobInput,
+    options?: RequestGenerationOptions,
+  ): Promise<GenerationJobDTO>;
+  getGenerationJob(
+    jobId: UUID,
+    signal?: AbortSignal,
+  ): Promise<GenerationJobDTO>;
+  listGenerationJobs(
+    filter?: GenerationJobFilter,
+    signal?: AbortSignal,
+  ): Promise<GenerationJobDTO[]>;
+  cancelGenerationJob(
+    jobId: UUID,
+    signal?: AbortSignal,
+  ): Promise<GenerationJobDTO>;
+  retryGenerationJob(
+    jobId: UUID,
+    signal?: AbortSignal,
+  ): Promise<GenerationJobDTO>;
 }
 
 /**
@@ -277,6 +310,14 @@ export class KnowledgeService implements KnowledgeServiceApi {
     signal?: AbortSignal,
   ): Promise<Learning> {
     return this.ports.learning.getLearning(entityRef, signal);
+  }
+
+  async getRevisionLearning(
+    entityRef: EntityRef,
+    revisionId: UUID,
+    signal?: AbortSignal,
+  ): Promise<Learning> {
+    return this.ports.learning.getRevisionLearning(entityRef, revisionId, signal);
   }
 
   async reveal(
@@ -418,5 +459,43 @@ export class KnowledgeService implements KnowledgeServiceApi {
       idempotencyKey: options.idempotencyKey ?? crypto.randomUUID(),
       signal: options.signal,
     });
+  }
+
+  async requestGeneration(
+    input: CreateGenerationJobInput,
+    options: RequestGenerationOptions = {},
+  ): Promise<GenerationJobDTO> {
+    return this.ports.generation.createJob(input, {
+      idempotencyKey: options.idempotencyKey ?? crypto.randomUUID(),
+      signal: options.signal,
+    });
+  }
+
+  async getGenerationJob(
+    jobId: UUID,
+    signal?: AbortSignal,
+  ): Promise<GenerationJobDTO> {
+    return this.ports.generation.getJob(jobId, signal);
+  }
+
+  async listGenerationJobs(
+    filter: GenerationJobFilter = {},
+    signal?: AbortSignal,
+  ): Promise<GenerationJobDTO[]> {
+    return this.ports.generation.listJobs(filter, signal);
+  }
+
+  async cancelGenerationJob(
+    jobId: UUID,
+    signal?: AbortSignal,
+  ): Promise<GenerationJobDTO> {
+    return this.ports.generation.cancelJob(jobId, signal);
+  }
+
+  async retryGenerationJob(
+    jobId: UUID,
+    signal?: AbortSignal,
+  ): Promise<GenerationJobDTO> {
+    return this.ports.generation.retryJob(jobId, signal);
   }
 }

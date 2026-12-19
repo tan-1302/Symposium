@@ -15,6 +15,12 @@ import { MockLearningRepository } from "@/adapters/mock/indexeddb/mock-learning-
 import { MockResearchRepository } from "@/adapters/mock/indexeddb/mock-research-repository";
 import { MockSourceRepository } from "@/adapters/mock/indexeddb/mock-source-repository";
 import { MockAttachmentRepository } from "@/adapters/mock/indexeddb/mock-attachment-repository";
+import { MockGenerationRepository } from "@/adapters/mock/indexeddb/mock-generation-repository";
+import {
+  GenerationSimulator,
+  type GenerationSimulatorSnapshot,
+} from "@/adapters/mock/generation-simulator";
+import type { DemoGenerationFault } from "@/application/runtime/application-runtime";
 import { demoRelationshipAliases } from "@/adapters/mock/fixtures/demo-ids";
 import { initializeDemoData } from "@/adapters/mock/indexeddb/seed";
 
@@ -37,6 +43,7 @@ export class DemoRuntime implements IdentityPort {
   private failNextGraphRead = false;
   private failNextLayoutWrite = false;
   private failNextResearchWrite = false;
+  private readonly generationSimulator = new GenerationSimulator();
 
   getSnapshot = (): DemoSession => {
     if (!this.activeSessionId) {
@@ -126,6 +133,12 @@ export class DemoRuntime implements IdentityPort {
         workspaceId: session.workspaceId,
         userId: session.userId,
       }),
+      generation: new MockGenerationRepository({
+        database: this.database,
+        workspaceId: session.workspaceId,
+        userId: session.userId,
+        simulator: this.generationSimulator,
+      }),
       session: asAppSession(session),
     });
   }
@@ -142,6 +155,30 @@ export class DemoRuntime implements IdentityPort {
     this.failNextResearchWrite = true;
   }
 
+  holdGenerationBeforePublish(): void {
+    this.generationSimulator.holdBeforePublish();
+  }
+
+  releaseHeldGeneration(): void {
+    this.generationSimulator.releaseHeldGeneration();
+  }
+
+  failNextGeneration(fault: DemoGenerationFault): void {
+    this.generationSimulator.failNext(fault);
+  }
+
+  corruptNextGenerationFixture(): void {
+    this.generationSimulator.corruptNextFixture();
+  }
+
+  clearGenerationFaults(): void {
+    this.generationSimulator.clearFaults();
+  }
+
+  getGenerationSimulatorSnapshot(): GenerationSimulatorSnapshot {
+    return this.generationSimulator.snapshot();
+  }
+
   /** Presentation alias seam; never a key and absent in a real backend. */
   getRelationshipAliases(): Readonly<Record<string, string>> {
     return demoRelationshipAliases;
@@ -154,6 +191,7 @@ export class DemoRuntime implements IdentityPort {
   async resetDemoData(): Promise<void> {
     await this.database.delete();
     this.initPromise = null;
+    this.generationSimulator.reset();
     await this.initialize();
   }
 

@@ -24,6 +24,7 @@ export function DemoDataControls() {
 
   const demoCapabilities = demo;
   const sessions = demoCapabilities.sessions;
+  const generationControls = demoCapabilities.generation;
 
   async function switchSession(sessionId: string) {
     if (
@@ -140,6 +141,49 @@ export function DemoDataControls() {
           >
             Simulate research save failure
           </Button>
+          {generationControls ? (
+            <>
+              <p className="label-mono px-1 pb-1.5 pt-3 text-subtle-foreground">
+                Simulated generation
+              </p>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={() =>
+                  generationControls.failNextGeneration("validation")
+                }
+              >
+                Fail next validation
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={() =>
+                  generationControls.failNextGeneration("publication")
+                }
+              >
+                Fail next publication
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={() => generationControls.holdBeforePublish()}
+              >
+                Hold publication barrier
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={() => generationControls.releaseHeldGeneration()}
+              >
+                Release publication barrier
+              </Button>
+            </>
+          ) : null}
         </div>
       </div>
     </details>

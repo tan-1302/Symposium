@@ -22,10 +22,17 @@ import type {
   Observation,
 } from "@/domain/graph";
 import type { ResearchEntry, Stage1, Stage2 } from "@/domain/research";
+import type {
+  GenerationJobState,
+  GenerationOperation,
+} from "@/domain/generation";
 
 export const DEFAULT_DEMO_DB_NAME = "symposium-demo";
-/** v4 adds local attachment records; v3 added persistent idempotency records. */
-export const DEMO_DB_VERSION = 4;
+/**
+ * v5 adds persistent simulated generation job checkpoints; v4 added local
+ * attachment records; v3 added persistent idempotency records.
+ */
+export const DEMO_DB_VERSION = 5;
 export const DEMO_FIXTURE_VERSION = 1;
 
 export type ObservationRecord = Observation & {
@@ -155,6 +162,31 @@ export interface ResearchEntryRecord extends ResearchEntry {
   readonly content: RichDoc;
 }
 
+export interface GenerationJobRecord {
+  readonly id: UUID;
+  readonly workspaceId: UUID;
+  readonly requestedBy: UUID;
+  readonly operation: GenerationOperation;
+  readonly target: EntityRef;
+  readonly targetVersion: number;
+  readonly memberSnapshot: {
+    readonly memberIds: readonly UUID[];
+    readonly inputVersions: Readonly<Record<string, number>>;
+  } | null;
+  readonly fixtureKey: string | null;
+  readonly state: GenerationJobState;
+  readonly attempt: number;
+  readonly maxAttempts: number;
+  readonly safeErrorCode: string | null;
+  readonly retryable: boolean;
+  readonly result: EntityRef | null;
+  readonly revisionId: UUID | null;
+  readonly createdAt: ISODate;
+  readonly updatedAt: ISODate;
+  readonly startedAt: ISODate | null;
+  readonly completedAt: ISODate | null;
+}
+
 export interface DemoFixtureMeta {
   readonly fixtureVersion: number;
   readonly seededAt: ISODate;
@@ -261,6 +293,15 @@ export interface DemoDB extends DBSchema {
     indexes: {
       "by-workspace": string;
       "by-entity": [string, string, string];
+    };
+  };
+  generationJobs: {
+    key: string;
+    value: GenerationJobRecord;
+    indexes: {
+      "by-workspace-actor": [string, string];
+      "by-target": [string, string, string];
+      "by-actor-target": [string, string, string, string];
     };
   };
 }
@@ -404,6 +445,20 @@ export function migrateDemoDatabase(
       "workspaceId",
       "entityType",
       "entityId",
+    ]);
+  }
+
+  // v5: persistent simulated generation job checkpoints. Existing entity,
+  // research, source, reveal, attachment and idempotency data is untouched.
+  if (!db.objectStoreNames.contains("generationJobs")) {
+    const jobs = db.createObjectStore("generationJobs", { keyPath: "id" });
+    jobs.createIndex("by-workspace-actor", ["workspaceId", "requestedBy"]);
+    jobs.createIndex("by-target", ["workspaceId", "target.type", "target.id"]);
+    jobs.createIndex("by-actor-target", [
+      "workspaceId",
+      "requestedBy",
+      "target.type",
+      "target.id",
     ]);
   }
 }

@@ -10,6 +10,24 @@ export interface DemoSessionOption {
   readonly workspaceName: string;
 }
 
+export type DemoGenerationFault = "validation" | "publication" | "transient";
+
+export interface DemoGenerationControlSnapshot {
+  readonly holdBeforePublish: boolean;
+  readonly nextFault: DemoGenerationFault | null;
+  readonly corruptNextFixture: boolean;
+}
+
+/** Demo-only simulated generation controls; absent in API mode. */
+export interface DemoGenerationControls {
+  holdBeforePublish(): void;
+  releaseHeldGeneration(): void;
+  failNextGeneration(fault: DemoGenerationFault): void;
+  corruptNextFixture(): void;
+  clearFaults(): void;
+  snapshot(): DemoGenerationControlSnapshot;
+}
+
 /** Demo-only capabilities exposed through the generic application context. */
 export interface DemoCapabilities {
   readonly sessions: readonly DemoSessionOption[];
@@ -18,6 +36,7 @@ export interface DemoCapabilities {
   simulateReadFailure(): void;
   simulateLayoutWriteFailure(): void;
   simulateResearchWriteFailure(): void;
+  readonly generation?: DemoGenerationControls;
 }
 
 export interface ApplicationCapabilities {

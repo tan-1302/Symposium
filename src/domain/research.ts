@@ -210,6 +210,17 @@ export function getRevealState(learning: Learning): RevealState {
    Revision metadata and workspace detail DTOs
    ------------------------------------------------------------------------- */
 
+export const revisionMemberSnapshotSchema = z
+  .object({
+    memberIds: z.array(uuidSchema).min(2).max(LIMITS.members),
+    inputVersions: z.record(z.string(), versionSchema).optional(),
+  })
+  .strict();
+
+export type RevisionMemberSnapshot = z.infer<
+  typeof revisionMemberSnapshotSchema
+>;
+
 export const revisionSummarySchema = z
   .object({
     id: uuidSchema,
@@ -218,6 +229,12 @@ export const revisionSummarySchema = z
     createdAt: isoDateSchema,
     stage1Available: z.boolean(),
     stage2State: z.enum(["none", "locked", "revealed"]),
+    // FE-06 additive, safe revision metadata. Existing BE-04 responses omit
+    // these optional fields; the mock provider populates them when available.
+    provenance: z
+      .record(z.string().max(64), z.string().max(300))
+      .optional(),
+    memberSnapshot: revisionMemberSnapshotSchema.nullable().optional(),
   })
   .strict();
 

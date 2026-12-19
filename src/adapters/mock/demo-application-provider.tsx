@@ -1,12 +1,14 @@
 "use client";
 
 import * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { asAppSession } from "@/adapters/mock/demo-sessions";
 import { demoRuntime } from "@/adapters/mock/demo-runtime";
 import { ApplicationProvider } from "@/application/runtime/application-provider";
 import type {
   ApplicationRuntime,
+  DemoGenerationFault,
   DemoSessionOption,
 } from "@/application/runtime/application-runtime";
 import { assertDemoWiringAllowed } from "@/config/runtime";
@@ -21,6 +23,7 @@ export function DemoApplicationProvider({
   children: React.ReactNode;
 }) {
   assertDemoWiringAllowed();
+  const queryClient = useQueryClient();
 
   const session = React.useSyncExternalStore(
     demoRuntime.subscribe,
@@ -57,10 +60,59 @@ export function DemoApplicationProvider({
             demoRuntime.failNextLayoutWriteOnce(),
           simulateResearchWriteFailure: () =>
             demoRuntime.failNextResearchWriteOnce(),
+          generation: {
+            holdBeforePublish: () =>
+              demoRuntime.holdGenerationBeforePublish(),
+            releaseHeldGeneration: () =>
+              demoRuntime.releaseHeldGeneration(),
+            failNextGeneration: (fault: DemoGenerationFault) =>
+              demoRuntime.failNextGeneration(fault),
+            corruptNextFixture: () =>
+              demoRuntime.corruptNextGenerationFixture(),
+            clearFaults: () => demoRuntime.clearGenerationFaults(),
+            snapshot: () => demoRuntime.getGenerationSimulatorSnapshot(),
+          },
         },
       },
     };
   }, [session]);
+
+  /**
+   * Demo-only, read-only test instrumentation. It is mounted solely by the
+   * IndexedDB demo composition root (never by API production wiring) and only
+   * exposes projections that are already authorized for the active demo
+   * session. Browser verification uses it to inspect the real TanStack Query
+   * cache and to control deterministic simulation barriers/faults.
+   */
+  React.useEffect(() => {
+    const target = window as unknown as Record<string, unknown>;
+    target.__SYMPOSIUM_DEMO__ = {
+      generation: {
+        holdBeforePublish: () => demoRuntime.holdGenerationBeforePublish(),
+        release: () => demoRuntime.releaseHeldGeneration(),
+        failNext: (fault: DemoGenerationFault) =>
+          demoRuntime.failNextGeneration(fault),
+        corruptNextFixture: () =>
+          demoRuntime.corruptNextGenerationFixture(),
+        clearFaults: () => demoRuntime.clearGenerationFaults(),
+        status: () => demoRuntime.getGenerationSimulatorSnapshot(),
+      },
+      queryCache: () =>
+        queryClient.getQueryCache().getAll().map((query) => ({
+          queryKey: query.queryKey,
+          status: query.state.status,
+          fetchStatus: query.state.fetchStatus,
+          data: query.state.data ?? null,
+          error:
+            query.state.error instanceof Error
+              ? query.state.error.message
+              : null,
+        })),
+    };
+    return () => {
+      delete target.__SYMPOSIUM_DEMO__;
+    };
+  }, [queryClient]);
 
   return (
     <ApplicationProvider runtime={runtime}>{children}</ApplicationProvider>
