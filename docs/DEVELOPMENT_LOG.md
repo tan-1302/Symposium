@@ -3,38 +3,104 @@
 Status: Frontend **Phase 04-R2 complete** on `frontend-dev` — focused corrective
 milestone for research autosave identity recovery, attachment finalization/removal
 atomicity and malformed research metadata isolation, preserving all FE-04 and
-FE-04-R1 functionality — and backend **BE-01 + BE-01-R1 + BE-02 + BE-02-R1 +
-BE-03 + BE-03-R1 merged into `main`** (`8f2ef6c`) and synchronized into
-`frontend-dev`. The local PostgreSQL/Auth foundation has 10 forward-only
-migration groups, a deterministic seed, **345 pgTAP assertions**, 18
-schema-precise mapping checks, generated types and a server-side auth/graph
-layer. The running frontend remains on the IndexedDB demo adapter: no PostgreSQL
-connection, real frontend authentication, AI provider or hosted storage is wired
-up. BE-04/BE-05 remain System 2 work and have not been started or touched; no
-PostgreSQL activation is performed in the frontend.
+FE-04-R1 functionality — merged into `main` (PR #1, `f8a565a`) — and backend
+**BE-01 + BE-01-R1 + BE-02 + BE-02-R1 + BE-03 + BE-03-R1 + BE-04 + BE-04-R1 +
+BE-04-R2 complete**: BE-01 … BE-03 are merged into `main` (`8f2ef6c`) and
+BE-04/BE-04-R1/BE-04-R2 are merged into `main` through the BE-04 integration PR.
+The local PostgreSQL/Auth foundation has 14 forward-only migration groups, a
+deterministic seed, **458 pgTAP assertions**, 18 schema-precise mapping checks,
+generated types, a gated PostgreSQL shared-contract parity suite and a
+server-side auth/graph/research layer (19 application tables: 10 `public`, 9
+`private`; only the narrow `auth_api`, `graph_api` and `research_api` schemas
+are exposed to PostgREST). The running frontend remains on the IndexedDB demo
+adapter: no PostgreSQL connection, real frontend authentication, AI provider or
+hosted storage is wired up.
 
 ## Current milestone
 
-Frontend: FE-04-R2 — **complete, verified locally and committed on
-`frontend-dev`; awaiting final verification and integration into `main`.**
-FE-03A/03B/03C/03D, FE-04 baseline and FE-04-R1 are preserved. Backend:
-BE-01/BE-02/BE-03 and their review corrections are merged into `main` at
-`8f2ef6c` and synchronized into `frontend-dev`; **System 2 BE-04/BE-05 have not
-started and are not present in this tree.**
+Frontend: FE-04, FE-04-R1 and FE-04-R2 — **complete, verified and merged into
+`main`** (PR #1, `f8a565a`); FE-03A/03B/03C/03D preserved. Backend: BE-01/BE-02/
+BE-03 and their review corrections are merged into `main` at `8f2ef6c`;
+**BE-04 (research storage, immutable revisions and secure learning services),
+BE-04-R1 and BE-04-R2** are complete, independently reviewed and merged into
+`main` through the BE-04 integration PR (14 migration groups, 458 pgTAP
+assertions, 11 two-session concurrency scenarios, 29/29 gated PostgreSQL
+shared-contract + recovery parity tests).
 
 **PostgreSQL compatibility status (corrected):** the FE-03A PostgreSQL
 compatibility spike **was executed under BE-01 on 2026-12-15** and recorded in
 `docs/BE-01-POSTGRES-COMPATIBILITY.md` (8 forward-only migrations, 287 pgTAP
 assertions, 18 mapping checks, 5 concurrency scenarios, exact LaTeX/JSONB and
 RLS evidence). BE-03/BE-03-R1 extended the local database to 10 migration
-groups, 345 pgTAP assertions and 7 concurrency scenarios (see
-`docs/BE-03-GRAPH-PERSISTENCE.md`). Older FE-03-era log entries that described
-the spike as blocked or unexecuted are retained for history with
-superseded-status notes. Current FE-04-R2 verification is against the mock
-IndexedDB adapter and browser; live backend adapter integration for
-graph/research/sources/attachments remains pending BE-04 and the future HTTP
-adapter. Local Supabase verification remains blocked because no local Docker /
-Supabase environment or credentials exist; it was not bypassed.
+groups, 345 pgTAP assertions and 7 concurrency scenarios; BE-04/BE-04-R1/
+BE-04-R2 extend it to 14 migration groups, 458 pgTAP assertions and 11
+concurrency scenarios (see `docs/BE-04-RESEARCH.md`). Older FE-03-era log
+entries that described the spike as blocked or unexecuted are retained for
+history with superseded-status notes. Live backend adapter integration for
+graph/research/sources/attachments remains pending the future HTTP adapter (the
+frontend continues on the IndexedDB demo). Local Supabase verification runs on
+System 2's local Docker environment only; no hosted infrastructure exists.
+
+Next slices: FE-05 (Connection and Self-String research workspaces), FE-11 auth
+interfaces and BE-05 (attachments/Storage).
+
+---
+
+## 2026-12-18 — BE-04 final verification and GitHub integration
+
+- **Task:** final acceptance of BE-04 (research storage, immutable revisions,
+  secure learning services) and safe GitHub integration of `backend-dev`
+  (`0831d26` BE-04, `af6571a` BE-04-R1, `37f282a` BE-04-R2) with `origin/main`
+  `f8a565a` (PR #1 merging FE-04/FE-04-R1/FE-04-R2).
+- **Independent review:** BE-04 BLOCK → BE-04-R1 re-review PASS → BE-04-R2
+  re-review **PASS** (`37f282a`, zero P0–P2 findings; only non-blocking P3
+  notes).
+- **Synchronization:** backup `backup/be-04-pre-integration`; merged
+  `origin/main` into `backend-dev` on top of `37f282a`. Only
+  `docs/DEVELOPMENT_LOG.md` conflicted (status/current-milestone headers — both
+  sides preserved; every FE-04/FE-04-R1/FE-04-R2 and BE-04/BE-04-R1/BE-04-R2
+  entry retained). `README.md` and `package.json` auto-merged. No frontend
+  source changed by System 2.
+- **Shared-contract compatibility (FE-04 additions):**
+  - `ResearchRepository.listEntriesWithStatus` / `resolveCreateEntry` were
+    missing from `PostgresResearchRepository` after the sync (typecheck failure
+    TS2420) — resolved by implementing both, not by weakening the contract.
+    `listEntriesWithStatus` classifies raw list rows into valid entries and
+    content-free `unavailable` descriptors (`unsupported_document` /
+    `invalid_record`, fixed messages identical to the IndexedDB adapter);
+    `listEntries` returns its valid entries.
+  - **New forward-only migration 014**
+    `20261218090000_be04_research_creation_resolution.sql` (001–013 untouched):
+    `api.resolve_research_creation` + `research_api.resolve_research_creation`
+    wrapper (13th `research_api` wrapper; `authenticated`/`service_role` only).
+    Read-only, actor- and workspace-scoped (`auth.uid()` +
+    `private.require_workspace_member`), returns `unused` | `created(entryId,
+    entry)` | `missing(entryId)`; never mutates `private.idempotency_records`.
+  - `SourceRepository.updateManualSource` and per-entity manual-source listing
+    still have no backend RPC (documented follow-up for FE-11);
+    `AttachmentRepository` / `src/domain/attachments.ts` are the BE-05 contract.
+    Connection/Self-String ownership, historical membership snapshots,
+    immutable revisions, revision-scoped reveal authorization, optimistic
+    concurrency, idempotent creation recovery and unsupported-record
+    classification remain covered by shared contracts + pgTAP.
+- **Tests added:** pgTAP suite 14 (24 assertions), 7 unit tests in
+  `src/server/research/postgres-research-repository.test.ts`, and 3 gated
+  PostgreSQL parity tests (29 total).
+- **Verification on synchronized tree (actual results):** `db reset` 14/14;
+  pgTAP **14 files / 458 assertions PASS**; mapping 18/18 (16 graph + 13
+  research wrappers); concurrency 11/11; `db:types:check` up to date;
+  `db:contracts` **29/29**; `db:perf` recorded; `verify:be04` 19, `verify:be03`
+  13, `verify:be02` 51; `npm run lint` exit 0; `npm run typecheck` exit 0;
+  `npm test` **47 files / 293 tests passed**; `npm run build` exit 0; browser
+  suites on the production build in demo mode: `verify:regression` 18,
+  `verify:fe04` 20, `verify:fe04-r1` 18, `verify:fe04-r2` 8 groups — all passed
+  (IndexedDB demo remains functional; no HTTP adapter activation).
+- **GitHub integration:** committed on `backend-dev`, pushed, PR opened into
+  `main`, CI verified, merged; `backend-dev` synchronized with the final `main`.
+  (Remote hashes and CI run recorded in the completion report.)
+- **Deferred / next:** BE-05 attachments/Storage (using the approved
+  `AttachmentRepository` contract), manual source editing + per-entity manual
+  source listing RPCs, FE-11 HTTP adapter, FE-05 (System 1).
 
 ---
 
@@ -404,6 +470,127 @@ Supabase environment or credentials exist; it was not bypassed.
   `docs/DEVELOPMENT_LOG.md`.
 
 ---
+
+## 2026-12-18 — BE-04-R2: source visibility hardening and documentation
+
+- **Task:** BE-04-R2 (P3 follow-ups after the independent BE-04-R1 PASS).
+  **Branch:** `backend-dev` on top of `af6571a` (history preserved). **No push,
+  merge or deploy; no frontend file changed; BE-05 not started.**
+- **Migration:** new forward-only
+  `20261217130000_be04_r2_source_visibility_hardening.sql` (001–012 untouched):
+  `private.visible_sources` re-created with (1) a workspace-membership predicate
+  delegated to `private.is_workspace_member` and evaluated once per caller
+  membership (helper-per-row measured 61.9 ms vs 8.5 ms for 4,000 sources),
+  (2) workspace-scoped `NOT EXISTS` `post_reveal` predicates correlated on
+  `(workspace_id, source_id)` replacing the workspace-wide `NOT IN` subqueries
+  (8.5 ms vs 11.4 ms on the 4,000+4,000 source fixture), (3) unchanged reveal
+  rules and ACLs (view revoked from `public`/`anon`/`authenticated`,
+  `service_role` keeps SELECT).
+- **Indexes:** none added. The proposed partial indexes
+  `(workspace_id, source_id) WHERE visibility = 'post_reveal'` were measured in
+  the same rolled-back 4,000-source fixture: the planner does not use them for
+  this plan shape (the hash anti joins need `observation_id`/`connection_id`
+  for the entity join) and timings were unchanged (7.9–8.1 ms vs 8.1–8.8 ms).
+- **Semantics documented (unchanged):** `docs/BE-04-RESEARCH.md` §9 records the
+  revision-less `post_reveal` rule (`list_sources` gates on the entity active
+  revision while `get_learning`/`get_learning_revision` gate on the viewed
+  revision — intentional and fail-closed for the listing), the multi-link union,
+  manual-unlink visibility and the workspace-vs-revision visibility boundary.
+- **Docs:** `GET /api/v1/sources` now documents the 503 (`transient`) fail-closed
+  response for demo/unconfigured deployments; README and supabase README counts
+  updated (13 migrations, 13 suites / 434 assertions); `scripts/db/perf-probe.mjs`
+  `ANALYZE`s its fixture tables before measuring.
+- **Tests added:** pgTAP suite `13_be04_r2_source_visibility_test.sql` (23
+  assertions) covering view ACLs, workspace-membership isolation, fail-closed
+  gating, multi-link union, per-user reveals and the documented revision-less
+  rule. Negative control: the BE-04-R1 view fails the membership assertions.
+- **Verification:** `supabase db reset` 13/13; pgTAP **13 files / 434 assertions
+  PASS**; mapping 18/18; concurrency 11/11; `db:contracts` 26/26; `verify:be04`
+  19, `verify:be03` 13, `verify:be02` 51; `db:types:check` up to date; `db:perf`
+  recorded (`docs/BE-04-RESEARCH.md` §10); lint/typecheck exit 0; `npm test` 35
+  files / 200 tests (+1 skipped parity placeholder); `npm run build` exit 0.
+- **Next task:** independent re-review, then push + merge of BE-04/R1/R2.
+
+---
+
+## 2026-12-17 — BE-04-R1: source visibility, contract parity and performance corrections
+
+- **Task:** BE-04-R1 corrective milestone after the independent BE-04 review
+  (BLOCK). **Branch:** `backend-dev` on top of `0831d26` (history preserved). **No
+  push, merge or deploy; no frontend file changed; BE-05 not started.**
+- **Migration:** new forward-only
+  `20261217120000_be04_r1_source_visibility.sql` (001–011 untouched).
+- **P1-1 fixed:** `private.visible_sources` view enforces the learning-projection
+  rule for sources (a source is hidden while any `post_reveal` link is not
+  revealed for `auth.uid()` on that exact revision, or the entity active revision
+  for revision-less links); `api.list_sources` reads only the view. View revoked
+  from `public`/`anon`/`authenticated`. Before reveal the seeded
+  `POST_REVEAL_SOURCE_CANARY` source is absent; it appears for the user only after
+  their own reveal, never for another member or another revision.
+- **P2-1 fixed:** added the gated PostgreSQL contract harness
+  `src/tests/integration/postgres-contracts.test.ts` (`npm run db:contracts`,
+  `SYMPOSIUM_DB_CONTRACTS=1`) running `runRepositoryContractTests` and
+  `runKnowledgeManagementContractTests` against the real adapters → **26/26
+  pass**; no shared contract weakened.
+- **P3 fixes:** inline DTO projections for `list_sources`/`list_research_entries`;
+  `visible_sources` set-based predicate (list_sources 412 ms → ~23 ms, buffers
+  290k → ~1.4k); entity-leading indexes on both source link tables; duplicate
+  link → `SY005 already_linked` / `duplicate_source_link`; malformed path ids →
+  400 `invalid_request`; `p_created_by` must be a workspace member; archived
+  entities reject manual links; generated-types banner lists `research_api`;
+  three new concurrency scenarios (11/11); deliverable route schemas documented in
+  `docs/BE-04-RESEARCH.md` §6; performance fixtures + `EXPLAIN (ANALYZE)` in
+  `scripts/db/perf-probe.mjs` (`npm run db:perf`).
+- **Tests added:** pgTAP suite 12 (20 assertions) and pre-/post-reveal source
+  assertions in `scripts/research/verify-be04.mjs` (19 checks).
+- **Deferred:** attachments (BE-05), AI generation/Exa, source metadata editing,
+  production-scale performance, FE-04 `KnowledgeServiceApi.listRevisions`
+  coordination with System 1.
+- **Next task:** independent re-review of BE-04-R1.
+
+---
+
+
+
+## 2026-12-17 — BE-04: research persistence, immutable revisions and secure learning services
+
+- **Task:** BE-04. **Branch:** `backend-dev` from the approved `main` baseline
+  `8f2ef6c` (BE-03 merged, CI green). **No push, merge or deploy; no frontend
+  source changed; BE-05 not started.** FE-04/FE-04-R1 were not present on the
+  remote; documented coordination notes only.
+- **Migration:** new forward-only
+  `20261217110000_be04_research_and_learning.sql` (001–010 untouched):
+  structural Stage 1/Stage 2 validators, `private.publish_research_revision`
+  (service_role only — never exposed), `api.list_research_revisions`,
+  `api.get_learning_revision` (+ `private.revision_learning_dto`),
+  `api.list_research_entries`, manual source RPCs (`create_source`,
+  `list_sources`, `link_source`, `unlink_source`) and the narrow
+  PostgREST-exposed `research_api` schema (12 thin security-definer wrappers).
+- **Server:** `src/server/research/{rpc,postgres-research-repository,postgres-learning-repository,route-support}.ts`
+  implementing `ResearchRepository`, `LearningRepository` (+ revision-pinned
+  projection) and `PostgresSourceService`; additive `src/domain/research-sources.ts`;
+  9 HTTP route files under `src/app/api/v1/{learning,research,sources}/**`;
+  `research_api` added to `supabase/config.jsonc`.
+- **Stage 2 protection:** locked projections, revision history and historical
+  revision reads never contain Stage 2 content or post-reveal sources (canaries
+  `STAGE2_CANARY_DO_NOT_LEAK`, `POST_REVEAL_SOURCE_CANARY`,
+  `STAGE2_CANARY_BE04_SOLUTION` asserted absent); reveal is per user, per entity
+  and per exact revision, idempotent and never inherited.
+- **Actual results:** `db reset` **11/11 migrations + seed**; pgTAP **11 files /
+  391 assertions PASS** (suite 11 adds 46); mapping **18/18** (5 schemas, 16
+  graph + 12 research wrappers, `api`/`private` absent, publication helpers not
+  exposed); concurrency **8/8** (new concurrent-publication scenario); `npm run
+  db:types` regenerated + `db:types:check` up to date; `verify:be04` **16 HTTP
+  checks**; `verify:be03` 13 and `verify:be02` 51 regression checks;
+  `lint`/`typecheck` exit 0; `npm test` 35 files / 200 tests; `build` exit 0.
+- **Deferred:** shared TypeScript contract suites still run against IndexedDB only
+  (PostgreSQL parity suite pending the researched-history fixture harness);
+  performance unmeasured; attachments (BE-05); AI generation/Exa (later);
+  source metadata editing.
+- **Next task:** independent review of BE-04, then BE-05.
+
+---
+
 
 ## 2026-12-17 — BE-03 final verification and integration into `main`
 
