@@ -1069,8 +1069,14 @@ try {
     console.log("DEBUG: New connection members:", JSON.stringify(newMembers.map(m => ({ key: m.key, observationId: m.observationId, ordinal: m.ordinal }))));
 
     // Seed a revision with locked Stage 2 containing canary
+    const revisionId = crypto.randomUUID();
+    const revisionId0 = crypto.randomUUID();
+    const sourceId1 = crypto.randomUUID();
+    const sourceId2 = crypto.randomUUID();
+    const sourceLinkId1 = crypto.randomUUID();
+    const sourceLinkId2 = crypto.randomUUID();
     const seededRevision = {
-      id: `${testConnectionId}-rev1`,
+      id: revisionId,
       workspaceId: IDS.workspaceA,
       entityType: "connection",
       entityId: testConnectionId,
@@ -1080,16 +1086,20 @@ try {
       memberSnapshot: { memberIds: testConn?.memberIds ?? [IDS.light, IDS.music], inputVersions: {} },
       stage2State: "locked",
       sources: [
-        { id: `${testConnectionId}-src1`, title: POST_SOURCE_CANARY_TITLE, url: "https://example.com/post-reveal-source", authors: ["Test Author"], publisher: "Test Publisher", publishedAt: "2026-01-01T00:00:00.000Z", retrievedAt: "2026-12-18T09:00:00.000Z", sourceType: "web", permittedSnippet: "Post-reveal source metadata canary: " + POST_SOURCE_CANARY_META, visibility: "post_reveal", citationKey: "POST1" },
-        { id: `${testConnectionId}-src2`, title: "Pre-reveal Source", url: "https://example.com/pre-reveal-source", authors: ["Test Author"], publisher: "Test Publisher", publishedAt: "2026-01-01T00:00:00.000Z", retrievedAt: "2026-12-18T09:00:00.000Z", sourceType: "web", permittedSnippet: "Pre-reveal source", visibility: "pre_reveal", citationKey: "PRE1" },
+        { id: sourceId1, workspaceId: IDS.workspaceA, createdBy: IDS.userA, title: POST_SOURCE_CANARY_TITLE, url: "https://example.com/post-reveal-source", authors: ["Test Author"], publisher: "Test Publisher", publishedAt: "2026-01-01T00:00:00.000Z", retrievedAt: "2026-12-18T09:00:00.000Z", sourceType: "web", snippet: "Post-reveal source metadata canary: " + POST_SOURCE_CANARY_META },
+        { id: sourceId2, workspaceId: IDS.workspaceA, createdBy: IDS.userA, title: "Pre-reveal Source", url: "https://example.com/pre-reveal-source", authors: ["Test Author"], publisher: "Test Publisher", publishedAt: "2026-01-01T00:00:00.000Z", retrievedAt: "2026-12-18T09:00:00.000Z", sourceType: "web", snippet: "Pre-reveal source" },
       ],
       sourceLinks: [
-        { id: `${testConnectionId}-sl1`, workspaceId: IDS.workspaceA, entityType: "connection", entityId: testConnectionId, sourceId: `${testConnectionId}-src1`, revisionId: `${testConnectionId}-rev1`, visibility: "post_reveal" },
-        { id: `${testConnectionId}-sl2`, workspaceId: IDS.workspaceA, entityType: "connection", entityId: testConnectionId, sourceId: `${testConnectionId}-src2`, revisionId: `${testConnectionId}-rev1`, visibility: "pre_reveal" },
+        { key: sourceLinkId1, workspaceId: IDS.workspaceA, entityType: "connection", entityId: testConnectionId, sourceId: sourceId1, revisionId: revisionId, visibility: "post_reveal", citationKey: "POST1" },
+        { key: sourceLinkId2, workspaceId: IDS.workspaceA, entityType: "connection", entityId: testConnectionId, sourceId: sourceId2, revisionId: revisionId, visibility: "pre_reveal", citationKey: "PRE1" },
       ],
       createdAt: "2026-12-18T09:00:00.000Z",
     };
     await putStore(page, "revisions", seededRevision);
+    await putStore(page, "sources", seededRevision.sources[0]);
+    await putStore(page, "sources", seededRevision.sources[1]);
+    await putStore(page, "sourceLinks", seededRevision.sourceLinks[0]);
+    await putStore(page, "sourceLinks", seededRevision.sourceLinks[1]);
 
     // Update the connection to point to this revision
     await page.evaluate(async ({ connectionId, revisionId }) => {
@@ -1117,6 +1127,7 @@ try {
         ...record,
         activeRevisionId: revisionId,
         status: "ready",
+        version: record.version + 1,
         updatedAt: new Date().toISOString(),
       };
       
@@ -1128,11 +1139,11 @@ try {
       
       await tx.done;
       db.close();
-    }, { connectionId: testConnectionId, revisionId: `${testConnectionId}-rev1` });
+    }, { connectionId: testConnectionId, revisionId: revisionId });
 
     // Seed an unrevealed historical revision with canary
     const historicalRevision = {
-      id: `${testConnectionId}-rev0`,
+      id: revisionId0,
       workspaceId: IDS.workspaceA,
       entityType: "connection",
       entityId: testConnectionId,
