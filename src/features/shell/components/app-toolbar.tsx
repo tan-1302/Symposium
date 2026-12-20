@@ -22,8 +22,10 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { findNavItem } from "@/config/navigation";
+import { graphViews } from "@/config/views";
 import { useKnowledgeEditorStore } from "@/features/knowledge/state/knowledge-editor-store";
 import { useGraphSelectionStore } from "@/features/playground/state/graph-selection-store";
+import { useGraphViewStore } from "@/features/playground/state/graph-view-store";
 import { CommandSearch } from "@/features/shell/components/command-search";
 import { ToolbarAction } from "@/features/shell/components/toolbar-action";
 import { ViewSwitcher } from "@/features/shell/components/view-switcher";
@@ -37,9 +39,15 @@ export function AppToolbar() {
     toggleInspector,
     setMobileNavOpen,
     setMobileInspectorOpen,
+    view,
+    setView,
   } = useShell();
   const openCreate = useKnowledgeEditorStore((state) => state.openCreate);
   const selection = useGraphSelectionStore((state) => state.selection);
+  const setFilterSheetOpen = useGraphViewStore(
+    (state) => state.setFilterSheetOpen,
+  );
+  const requestArrange = useGraphViewStore((state) => state.requestArrange);
   const isPlayground = pathname === "/playground";
   const isHome = pathname === "/home";
   const canCreate = isPlayground || isHome;
@@ -87,6 +95,26 @@ export function AppToolbar() {
         {isPlayground ? (
           <>
             <ViewSwitcher />
+            <label className="lg:hidden">
+              <span className="sr-only">Graph view</span>
+              <select
+                aria-label="Graph view"
+                value={view}
+                data-testid="mobile-view-switcher"
+                onChange={(event) =>
+                  setView(
+                    event.target.value as (typeof graphViews)[number]["value"],
+                  )
+                }
+                className="glass-track h-10 max-w-[112px] rounded-full px-3 font-mono text-[11px] font-semibold tracking-[0.05em] text-foreground uppercase outline-none focus-ring"
+              >
+                {graphViews.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
             <Separator
               orientation="vertical"
               className="mx-1 hidden h-6 lg:block"
@@ -94,15 +122,13 @@ export function AppToolbar() {
             <ToolbarAction
               label="Filter"
               icon={SlidersHorizontal}
-              disabled
-              hint="M02"
+              onClick={() => setFilterSheetOpen(true)}
               className="hidden xl:inline-flex"
             />
             <ToolbarAction
-              label="Layout"
+              label="Arrange layout"
               icon={LayoutGrid}
-              disabled
-              hint="M02"
+              onClick={requestArrange}
               className="hidden xl:inline-flex"
             />
           </>

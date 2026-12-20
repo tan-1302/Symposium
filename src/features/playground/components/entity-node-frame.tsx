@@ -55,6 +55,7 @@ function NodeHandles() {
 }
 
 interface EntityNodeFrameProps {
+  entityId: string;
   /** Mono label naming the entity family. */
   kindLabel: string;
   entityOrigin: "manual" | "ai_generated" | "self_observation";
@@ -63,6 +64,9 @@ interface EntityNodeFrameProps {
   relationshipCount: number;
   selected: boolean;
   variant: "observation" | "self-observation";
+  drawState?: "source" | "target" | null;
+  primaryClusterLabel?: string | null;
+  clusterCount?: number;
   /** Extra content rendered between the title and the metadata footer. */
   children?: React.ReactNode;
 }
@@ -73,6 +77,7 @@ interface EntityNodeFrameProps {
  * observations are rounded with a dashed border. No colour is used.
  */
 export function EntityNodeFrame({
+  entityId,
   kindLabel,
   entityOrigin,
   title,
@@ -80,6 +85,9 @@ export function EntityNodeFrame({
   relationshipCount,
   selected,
   variant,
+  drawState = null,
+  primaryClusterLabel = null,
+  clusterCount = 0,
   children,
 }: EntityNodeFrameProps) {
   const isSelf = variant === "self-observation";
@@ -87,8 +95,10 @@ export function EntityNodeFrame({
   return (
     <div
       data-slot="graph-entity-node"
+      data-entity-id={entityId}
       data-entity-kind={variant}
       data-selected={selected}
+      data-draw-state={drawState ?? "none"}
       className={cn(
         "group relative w-[320px] border-2 px-5 py-4 text-foreground select-none",
         "[background-color:var(--node-surface)] [box-shadow:var(--node-shadow)]",
@@ -99,6 +109,10 @@ export function EntityNodeFrame({
         !selected && "hover:[border-color:var(--node-border-hover)]",
         selected &&
           "[border-color:var(--node-border-selected)] [background-color:var(--node-surface-selected)] [box-shadow:var(--node-shadow-selected)] outline-2 outline-offset-4 [outline-color:var(--node-ring)]",
+        drawState &&
+          "outline-2 outline-offset-4 [outline-color:var(--node-border-selected)]",
+        drawState === "source" && "outline-dashed",
+        drawState === "target" && "outline-dotted",
       )}
     >
       <NodeHandles />
@@ -108,7 +122,11 @@ export function EntityNodeFrame({
           {kindLabel}
         </span>
         <span className="label-mono shrink-0 text-subtle-foreground/80">
-          {ORIGIN_SHORT_LABEL[entityOrigin]}
+          {drawState
+            ? drawState === "source"
+              ? "Source"
+              : "Target"
+            : ORIGIN_SHORT_LABEL[entityOrigin]}
         </span>
       </div>
 
@@ -117,6 +135,22 @@ export function EntityNodeFrame({
       </p>
 
       {children}
+
+      {primaryClusterLabel || clusterCount > 0 ? (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <span
+            data-slot="cluster-badge"
+            className="label-mono rounded-full border border-hairline px-2 py-0.5 text-[10px] text-muted-foreground"
+          >
+            {primaryClusterLabel ?? "Unclustered"}
+          </span>
+          {clusterCount > 1 ? (
+            <span className="label-mono text-[10px] text-subtle-foreground">
+              +{clusterCount - 1} more
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="mt-4 flex items-center justify-between gap-2 border-t border-hairline pt-2.5">
         <span className="label-mono truncate text-muted-foreground">

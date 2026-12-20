@@ -27,15 +27,17 @@ import type {
   GenerationJobState,
   GenerationOperation,
 } from "@/domain/generation";
+import type { ClusterStyle } from "@/domain/clusters";
+import type { Suggestion } from "@/domain/suggestions";
 import type { SimulatedFixtureSource } from "@/adapters/mock/fixtures/generation-fixtures";
 
 export const DEFAULT_DEMO_DB_NAME = "symposium-demo";
 /**
- * v6 adds persistent simulated quota buckets and generation cache entries;
- * v5 added generation job checkpoints; v4 added attachment records; v3 added
- * idempotency records. All upgrades are additive-only.
+ * v7 adds manual graph clusters and deterministic simulated suggestions
+ * (FE-07). v6 added quota buckets/cache entries; v5 added generation jobs;
+ * v4 attachments; v3 idempotency. All upgrades are additive-only.
  */
-export const DEMO_DB_VERSION = 6;
+export const DEMO_DB_VERSION = 7;
 export const DEMO_FIXTURE_VERSION = 1;
 
 export type ObservationRecord = Observation & {
@@ -244,6 +246,30 @@ export interface DemoFixtureMeta {
   readonly workspaceIds: readonly UUID[];
 }
 
+export interface ClusterRecord {
+  readonly id: UUID;
+  readonly workspaceId: UUID;
+  readonly createdBy: UUID;
+  readonly name: string;
+  readonly style: ClusterStyle;
+  readonly version: number;
+  readonly createdAt: ISODate;
+  readonly updatedAt: ISODate;
+}
+
+export interface ClusterMemberRecord {
+  readonly key: string;
+  readonly workspaceId: UUID;
+  readonly clusterId: UUID;
+  readonly observationId: UUID;
+  readonly isPrimary: boolean;
+}
+
+export interface SuggestionRecord extends Suggestion {
+  readonly workspaceId: UUID;
+  readonly createdBy: UUID;
+}
+
 export interface MetaRecord {
   readonly key: string;
   readonly value: DemoFixtureMeta;
@@ -369,6 +395,33 @@ export interface DemoDB extends DBSchema {
     indexes: {
       "by-scope": [string, string];
       "by-scope-fixture": [string, string, string];
+    };
+  };
+  clusters: {
+    key: string;
+    value: ClusterRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-workspace-name": [string, string];
+    };
+  };
+  clusterMembers: {
+    key: string;
+    value: ClusterMemberRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-cluster": [string, string];
+      "by-observation": [string, string];
+    };
+  };
+  suggestions: {
+    key: string;
+    value: SuggestionRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-workspace-state": [string, string];
+      "by-workspace-source": [string, string];
+      "by-fingerprint": [string, string];
     };
   };
 }
@@ -544,5 +597,32 @@ export function migrateDemoDatabase(
       "requestedBy",
       "fixtureKey",
     ]);
+  }
+
+  // v7: FE-07 manual clusters and simulated lexical suggestions. All prior
+  // stores, quota/cache records, pending generation jobs, attachment bytes,
+  // research docs, layouts and reveal records remain untouched.
+  if (!db.objectStoreNames.contains("clusters")) {
+    const clusters = db.createObjectStore("clusters", { keyPath: "id" });
+    clusters.createIndex("by-workspace", "workspaceId");
+    clusters.createIndex("by-workspace-name", ["workspaceId", "name"]);
+  }
+  if (!db.objectStoreNames.contains("clusterMembers")) {
+    const members = db.createObjectStore("clusterMembers", { keyPath: "key" });
+    members.createIndex("by-workspace", "workspaceId");
+    members.createIndex("by-cluster", ["workspaceId", "clusterId"]);
+    members.createIndex("by-observation", ["workspaceId", "observationId"]);
+  }
+  if (!db.objectStoreNames.contains("suggestions")) {
+    const suggestions = db.createObjectStore("suggestions", { keyPath: "id" });
+    suggestions.createIndex("by-workspace", "workspaceId");
+    suggestions.createIndex("by-workspace-state", ["workspaceId", "state"]);
+    suggestions.createIndex("by-workspace-source", [
+      "workspaceId",
+      "sourceObservationId",
+    ]);
+    suggestions.createIndex("by-fingerprint", ["workspaceId", "fingerprint"], {
+      unique: true,
+    });
   }
 }

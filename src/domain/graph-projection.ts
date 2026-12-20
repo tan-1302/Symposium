@@ -5,6 +5,7 @@
  * place that turns the safe snapshot into renderer-neutral nodes/edges and
  * resolves an inspector selection.
  */
+import type { ClusterAssignment } from "@/domain/clusters";
 import {
   getDimensionLabel,
   relationshipFallbackLabel,
@@ -33,6 +34,15 @@ export function getFallbackPosition(index: number): GraphPosition {
 export interface GraphProjectionOptions {
   /** Presentation-only demo aliases (e.g. CN-01); never keys. */
   readonly relationshipAliases?: Readonly<Record<string, string>>;
+  /**
+   * Stable fallback index per node (e.g. from the unfiltered snapshot) so
+   * filtering/view switching does not shuffle unsaved fallback positions.
+   */
+  readonly positionIndex?: ReadonlyMap<string, number>;
+  /** Manual cluster assignments for primary label presentation. */
+  readonly clusterAssignments?: ReadonlyMap<string, ClusterAssignment>;
+  /** View-specific deterministic fallback positions (e.g. Sphere orbits). */
+  readonly fallbackPositions?: ReadonlyMap<string, GraphPosition>;
 }
 
 /**
@@ -44,18 +54,32 @@ export function buildGraphProjection(
   options: GraphProjectionOptions = {},
 ): GraphProjection {
   const aliases = options.relationshipAliases ?? {};
+  const clusterAssignments = options.clusterAssignments;
 
-  const nodes: GraphNode[] = snapshot.nodes.map((node, index) => ({
-    id: node.id,
-    entityKind: node.kind,
-    title: node.title,
-    dimensionLabel: getDimensionLabel(node.dimension),
-    origin: node.origin,
-    summary: node.safeSummary,
-    relationshipCount: node.linkCount,
-    status: node.status,
-    position: snapshot.layout.positions[node.id] ?? getFallbackPosition(index),
-  }));
+  const nodes: GraphNode[] = snapshot.nodes.map((node, index) => {
+    const assignment = clusterAssignments?.get(node.id);
+    const stableIndex = options.positionIndex?.get(node.id) ?? index;
+    return {
+      id: node.id,
+      entityKind: node.kind,
+      title: node.title,
+      dimensionLabel: getDimensionLabel(node.dimension),
+      origin: node.origin,
+      summary: node.safeSummary,
+      relationshipCount: node.linkCount,
+      status: node.status,
+      position:
+        snapshot.layout.positions[node.id] ??
+        options.fallbackPositions?.get(node.id) ??
+        getFallbackPosition(stableIndex),
+      ...(assignment
+        ? {
+            primaryClusterLabel: assignment.primaryClusterName,
+            clusterCount: assignment.clusterIds.length,
+          }
+        : {}),
+    };
+  });
 
   const edges: GraphEdge[] = [];
 

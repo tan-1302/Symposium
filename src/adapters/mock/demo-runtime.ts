@@ -16,6 +16,8 @@ import { MockResearchRepository } from "@/adapters/mock/indexeddb/mock-research-
 import { MockSourceRepository } from "@/adapters/mock/indexeddb/mock-source-repository";
 import { MockAttachmentRepository } from "@/adapters/mock/indexeddb/mock-attachment-repository";
 import { MockGenerationRepository } from "@/adapters/mock/indexeddb/mock-generation-repository";
+import { MockClusterRepository } from "@/adapters/mock/indexeddb/mock-cluster-repository";
+import { MockSuggestionRepository } from "@/adapters/mock/indexeddb/mock-suggestion-repository";
 import {
   GenerationSimulator,
   type GenerationSimulatorSnapshot,
@@ -138,6 +140,16 @@ export class DemoRuntime implements IdentityPort {
         workspaceId: session.workspaceId,
         userId: session.userId,
         simulator: this.generationSimulator,
+      }),
+      clusters: new MockClusterRepository({
+        database: this.database,
+        workspaceId: session.workspaceId,
+        userId: session.userId,
+      }),
+      suggestions: new MockSuggestionRepository({
+        database: this.database,
+        workspaceId: session.workspaceId,
+        userId: session.userId,
       }),
       session: asAppSession(session),
     });

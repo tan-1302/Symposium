@@ -258,9 +258,12 @@ describe("IndexedDB implementation specifics", () => {
     const database = new DemoDatabase(name);
     databases.push(database);
     const upgraded = await database.open();
-    expect(upgraded.version).toBe(6);
+    expect(upgraded.version).toBe(7);
     expect(upgraded.objectStoreNames.contains("generationQuota")).toBe(true);
     expect(upgraded.objectStoreNames.contains("generationCache")).toBe(true);
+    expect(upgraded.objectStoreNames.contains("clusters")).toBe(true);
+    expect(upgraded.objectStoreNames.contains("clusterMembers")).toBe(true);
+    expect(upgraded.objectStoreNames.contains("suggestions")).toBe(true);
     for (const [store, record] of Object.entries(legacyRecords)) {
       const key = store === "idempotency"
         ? record.scopeKey
@@ -452,9 +455,12 @@ describe("IndexedDB implementation specifics", () => {
     const database = new DemoDatabase(name);
     databases.push(database);
     const upgraded = await database.open();
-    expect(upgraded.version).toBe(6);
+    expect(upgraded.version).toBe(7);
     expect(upgraded.objectStoreNames.contains("generationQuota")).toBe(true);
     expect(upgraded.objectStoreNames.contains("generationCache")).toBe(true);
+    expect(upgraded.objectStoreNames.contains("clusters")).toBe(true);
+    expect(upgraded.objectStoreNames.contains("clusterMembers")).toBe(true);
+    expect(upgraded.objectStoreNames.contains("suggestions")).toBe(true);
 
     // All populated stores survive the additive migration.
     expect((await upgraded.getAll("observations")).length).toBe(
