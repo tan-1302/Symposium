@@ -864,6 +864,7 @@ describe("FE-06-R1 simulated quotas and cache", () => {
           userId: demoIds.userB,
           entityType: "observation",
           fixtureKey: "obs:wave phenomena",
+          canonicalIdentity: repaired.canonicalIdentity ?? "",
         },
       );
       expect(cross.status).toBe("incompatible");
@@ -1407,6 +1408,245 @@ describe("FE-06-R1 simulated quotas and cache", () => {
           (record) => record.workspaceId === demoIds.workspaceB,
         ),
       ).toHaveLength(1);
+    });
+  });
+
+  it("rejects cache corruption discovered between lookup and publication, then repairs cache on fresh generation", async () => {
+    await withEnv(async (env) => {
+      const first = await createObservation(env.graph, "Light");
+      const firstJob = await env.repo.createJob(
+        { operation: "observation", target: { type: "observation", id: first.id } },
+        mutation(),
+      );
+      await env.advanceToTerminal(firstJob.id);
+      const cacheRecord = (await env.raw.getAll("generationCache"))[0]!;
+      const quotaBefore = await env.repo.getQuota();
+      const CORRUPT_AFTER_LOOKUP_CANARY = "CORRUPT_AFTER_LOOKUP_CANARY";
+
+      const second = await createObservation(env.graph, "Light");
+      const secondRef: EntityRef = { type: "observation", id: second.id };
+      env.simulator.holdBeforePublish();
+      const hitJob = await env.repo.createJob(
+        { operation: "observation", target: secondRef },
+        mutation(),
+      );
+      expect(hitJob.cacheStatus).toBe("hit");
+      await env.advanceToPublishing(hitJob.id);
+      const corrupted = JSON.parse(JSON.stringify(cacheRecord));
+      corrupted.document.stage2.schemaVersion = 99;
+      corrupted.document.stage2.coreSolution = {
+        schemaVersion: 1,
+        blocks: [
+          {
+            type: "paragraph",
+            inlines: [{ type: "text", text: CORRUPT_AFTER_LOOKUP_CANARY }],
+          },
+        ],
+      };
+      await env.raw.put("generationCache", corrupted);
+      env.simulator.releaseHeldGeneration();
+      const failed = await env.advanceToTerminal(hitJob.id);
+      expect(failed.job).toMatchObject({
+        state: "failed",
+        safeErrorCode: "cache_unavailable",
+        retryable: false,
+      });
+      expect(
+        (await env.raw.getAll("revisions")).filter(
+          (revision) => revision.entityId === second.id,
+        ),
+      ).toHaveLength(0);
+      expect((await env.graph.getObservation(second.id)).activeRevisionId).toBeNull();
+      expect(
+        (await env.raw.getAll("sourceLinks")).filter(
+          (link) => link.entityId === second.id,
+        ),
+      ).toHaveLength(0);
+      expect((await env.raw.getAll("generationCache"))[0]?.hitCount).toBe(0);
+      const quotaAfterFail = await env.repo.getQuota();
+      expect(quotaAfterFail.used).toBe(quotaBefore.used);
+      expect(quotaAfterFail.reserved).toBe(0);
+
+      // Next request sees the corrupt entry as unavailable, regenerates fresh
+      // content (consuming quota) and repairs the cache.
+      const freshJob = await env.repo.createJob(
+        { operation: "observation", target: secondRef },
+        mutation(),
+      );
+      expect(freshJob.cacheStatus).toBe("unavailable");
+      const freshDone = await env.advanceToTerminal(freshJob.id);
+      expect(freshDone.job.state).toBe("succeeded");
+      const secondRevisions = (await env.raw.getAll("revisions")).filter(
+        (revision) => revision.entityId === second.id,
+      );
+      expect(secondRevisions).toHaveLength(1);
+      expect(JSON.stringify(secondRevisions[0])).not.toContain(
+        CORRUPT_AFTER_LOOKUP_CANARY,
+      );
+      const repaired = (await env.raw.getAll("generationCache"))[0]!;
+      expect(repaired.schemaVersion).toBe(1);
+      expect(repaired.document.stage2.schemaVersion).toBe(1);
+      expect(repaired.canonicalIdentity).toBeDefined();
+      expect((await env.graph.getObservation(second.id)).activeRevisionId).toBe(
+        secondRevisions[0]!.id,
+      );
+      const links = (await env.raw.getAll("sourceLinks")).filter(
+        (link) => link.revisionId === secondRevisions[0]!.id,
+      );
+      expect(links.length).toBeGreaterThanOrEqual(2);
+      const quotaAfterRepair = await env.repo.getQuota();
+      expect(quotaAfterRepair.used).toBe(quotaBefore.used + 1);
+      expect(quotaAfterRepair.reserved).toBe(0);
+    });
+  });
+
+  it("recovers a cache-hit publication across reload using a fresh repository instance", async () => {
+    await withEnv(async (env) => {
+      const first = await createObservation(env.graph, "Game Theory");
+      const firstJob = await env.repo.createJob(
+        { operation: "observation", target: { type: "observation", id: first.id } },
+        mutation(),
+      );
+      await env.advanceToTerminal(firstJob.id);
+      const firstRevision = (await env.raw.getAll("revisions")).find(
+        (revision) => revision.entityId === first.id,
+      )!;
+      const firstSourceIds = new Set(
+        (await env.raw.getAll("sourceLinks"))
+          .filter((link) => link.revisionId === firstRevision.id)
+          .map((link) => link.sourceId),
+      );
+      const quotaBefore = await env.repo.getQuota();
+
+      const second = await createObservation(env.graph, "Game Theory");
+      const secondRef: EntityRef = { type: "observation", id: second.id };
+      env.simulator.holdBeforePublish();
+      const hitJob = await env.repo.createJob(
+        { operation: "observation", target: secondRef },
+        mutation(),
+      );
+      expect(hitJob.cacheStatus).toBe("hit");
+      await env.advanceToPublishing(hitJob.id);
+
+      // Simulated reload: new repository instance sharing persisted DB/state.
+      const reloaded = new MockGenerationRepository(env.repoOptions);
+      env.simulator.releaseHeldGeneration();
+      const done = await env.advanceToTerminal(hitJob.id, reloaded);
+      expect(done.job.state).toBe("succeeded");
+      const revisions = (await env.raw.getAll("revisions")).filter(
+        (revision) => revision.entityId === second.id,
+      );
+      expect(revisions).toHaveLength(1);
+      expect(revisions[0]?.revisionNo).toBe(1);
+      expect(
+        (await env.graph.getObservation(second.id)).activeRevisionId,
+      ).toBe(revisions[0]!.id);
+      const links = (await env.raw.getAll("sourceLinks")).filter(
+        (link) => link.revisionId === revisions[0]!.id,
+      );
+      expect(links.length).toBeGreaterThanOrEqual(2);
+      for (const link of links) {
+        expect(firstSourceIds.has(link.sourceId)).toBe(false);
+      }
+      const quotaAfter = await env.repo.getQuota();
+      expect(quotaAfter).toMatchObject({
+        used: quotaBefore.used,
+        reserved: 0,
+        allowance: quotaBefore.allowance,
+      });
+      expect((await env.raw.getAll("generationCache"))[0]?.hitCount).toBe(1);
+      expect(
+        (await env.raw.getAll("reveals")).filter(
+          (reveal) => reveal.revisionId === revisions[0]!.id,
+        ),
+      ).toHaveLength(0);
+    });
+  });
+
+  it("deduplicates active and replayed cache-hit requests for the same entity without duplicate revision or hit count", async () => {
+    await withEnv(async (env) => {
+      const first = await createObservation(env.graph, "Information Theory");
+      const firstJob = await env.repo.createJob(
+        { operation: "observation", target: { type: "observation", id: first.id } },
+        mutation(),
+      );
+      await env.advanceToTerminal(firstJob.id);
+
+      const second = await createObservation(env.graph, "Information Theory");
+      const secondRef: EntityRef = { type: "observation", id: second.id };
+      const key = `duplicate-hit-${crypto.randomUUID()}`;
+      const hitJob = await env.repo.createJob(
+        { operation: "observation", target: secondRef },
+        { idempotencyKey: key },
+      );
+      expect(hitJob.cacheStatus).toBe("hit");
+      const activeDedupe = await env.repo.createJob(
+        { operation: "observation", target: secondRef },
+        mutation(),
+      );
+      expect(activeDedupe.id).toBe(hitJob.id);
+      const replay = await env.repo.createJob(
+        { operation: "observation", target: secondRef },
+        { idempotencyKey: key },
+      );
+      expect(replay.id).toBe(hitJob.id);
+      const done = await env.advanceToTerminal(hitJob.id);
+      expect(done.job.state).toBe("succeeded");
+      const replayAfter = await env.repo.createJob(
+        { operation: "observation", target: secondRef },
+        { idempotencyKey: key },
+      );
+      expect(replayAfter.id).toBe(hitJob.id);
+      expect(replayAfter.revisionId).toBe(done.job.revisionId);
+      expect(
+        (await env.raw.getAll("revisions")).filter(
+          (revision) => revision.entityId === second.id,
+        ),
+      ).toHaveLength(1);
+      expect((await env.raw.getAll("generationCache"))[0]?.hitCount).toBe(1);
+    });
+  });
+
+  it("treats cache records missing canonical identity evidence conservatively and repairs them", async () => {
+    await withEnv(async (env) => {
+      const first = await createObservation(env.graph, "Music");
+      const firstJob = await env.repo.createJob(
+        { operation: "observation", target: { type: "observation", id: first.id } },
+        mutation(),
+      );
+      await env.advanceToTerminal(firstJob.id);
+      const cacheRecord = (await env.raw.getAll("generationCache"))[0]!;
+      const LEGACY_NO_IDENTITY_CANARY = "LEGACY_NO_IDENTITY_CANARY";
+      const legacy = JSON.parse(JSON.stringify(cacheRecord));
+      delete legacy.canonicalIdentity;
+      legacy.document.stage2.coreSolution = {
+        schemaVersion: 1,
+        blocks: [
+          {
+            type: "paragraph",
+            inlines: [{ type: "text", text: LEGACY_NO_IDENTITY_CANARY }],
+          },
+        ],
+      };
+      await env.raw.put("generationCache", legacy);
+
+      const second = await createObservation(env.graph, "Music");
+      const secondJob = await env.repo.createJob(
+        { operation: "observation", target: { type: "observation", id: second.id } },
+        mutation(),
+      );
+      expect(secondJob.cacheStatus).toBe("incompatible");
+      const done = await env.advanceToTerminal(secondJob.id);
+      expect(done.job.state).toBe("succeeded");
+      const secondRevision = (await env.raw.getAll("revisions")).find(
+        (revision) => revision.entityId === second.id,
+      )!;
+      expect(JSON.stringify(secondRevision)).not.toContain(
+        LEGACY_NO_IDENTITY_CANARY,
+      );
+      const repaired = (await env.raw.getAll("generationCache"))[0]!;
+      expect(repaired.canonicalIdentity).toBeDefined();
+      expect(repaired.document.stage2.schemaVersion).toBe(1);
     });
   });
 });

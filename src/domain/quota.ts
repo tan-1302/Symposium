@@ -54,6 +54,12 @@ export const SIMULATED_QUOTA_EXHAUSTED_FIELD_ERROR =
 export const SIMULATED_QUOTA_EXHAUSTED_MESSAGE =
   "Simulated demo generation allowance is exhausted for this period. Existing research, notes, sources and attachments remain available. Wait for the allowance to reset, reuse a cached result, or use the demo quota reset control.";
 
+export const SIMULATED_QUOTA_RESET_BLOCKED_FIELD_ERROR =
+  "simulated_quota_reset_blocked";
+
+export const SIMULATED_QUOTA_RESET_BLOCKED_MESSAGE =
+  "Simulated demo quota reset is unavailable while generation reservations are pending. Complete or cancel pending generation first.";
+
 export function simulatedQuotaStateFor(
   remaining: number,
   allowance: number,
@@ -95,6 +101,30 @@ export function isSimulatedQuotaExhaustedError(error: unknown): boolean {
     Boolean(
       error.fieldErrors?.quota?.includes(
         SIMULATED_QUOTA_EXHAUSTED_FIELD_ERROR,
+      ),
+    )
+  );
+}
+
+export function createSimulatedQuotaResetBlockedError(): SymposiumError {
+  return new SymposiumError(
+    "conflict",
+    SIMULATED_QUOTA_RESET_BLOCKED_MESSAGE,
+    {
+      fieldErrors: {
+        quota: [SIMULATED_QUOTA_RESET_BLOCKED_FIELD_ERROR],
+      },
+    },
+  );
+}
+
+export function isSimulatedQuotaResetBlockedError(error: unknown): boolean {
+  return (
+    isSymposiumError(error) &&
+    error.code === "conflict" &&
+    Boolean(
+      error.fieldErrors?.quota?.includes(
+        SIMULATED_QUOTA_RESET_BLOCKED_FIELD_ERROR,
       ),
     )
   );

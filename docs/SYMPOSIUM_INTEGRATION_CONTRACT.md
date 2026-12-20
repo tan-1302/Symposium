@@ -360,10 +360,32 @@ adapter and does not activate HTTP generation or any external provider.
   `isSimulatedQuotaExhaustedError`. Rejection creates no job, revision,
   idempotency record or cache entry. Existing research/personal data remains
   accessible.
-- **Recovery:** demo-only reset control (`reset simulated quota`) recreates the
-  current actor-period bucket with the configured demo allowance and is
-  available through the generation panel and demo controls; it is absent in
-  API composition and not a production client capability.
+- **Recovery (FE-06-R2 semantics):** demo-only reset control (`reset simulated
+  quota`) recreates the current actor-period bucket with the configured demo
+  allowance only when **no outstanding reservations** exist for that
+  actor-period bucket (verified both from the persisted bucket `reserved`
+  count and by scanning pending jobs with `quotaState: reserved` for the
+  period). If reservations exist, reset is rejected transactionally with
+  `SymposiumError("conflict", message, {fieldErrors: {quota:
+  ["simulated_quota_reset_blocked"]}})`; nothing is replaced and pending jobs
+  remain intact. Older-period reservations are separate buckets and do not
+  block/reset incorrectly after UTC rollover; resets apply to the current
+  period only. Repeated resets without reservations are idempotent;
+  simultaneous resets are serialized. Reset availability is communicated in
+  the generation panel/demo controls and restored after reservations resolve;
+  stale tabs still hit the authoritative repository rejection. Absent in API
+  composition and never a production client capability.
+- **Accounting invariants (FE-06-R2):** every persisted bucket maintains
+  nonnegative integer `used`/`reserved` with `used + reserved <= allowance`;
+  reserve/release/settle transactions validate these invariants and throw an
+  internal error rather than clamping counters to hide drift. Every
+  outstanding reservation must own a valid bucket/workspace usage entry and is
+  settled or released at most once, against its originating `quotaPeriodKey`.
+  Reset cannot reduce configured allowance below outstanding obligations
+  because it is rejected until reservations resolve; a later reset applies the
+  configured allowance to a fresh bucket only after obligations are gone.
+  Cache-hit jobs (`quotaUnits: 0`, `quotaState: "none"`) do not block reset and
+  remain free of quota on publication.
 
 ### FE-06-R1 simulated cache contract (additive, demo policy)
 
@@ -383,11 +405,23 @@ adapter and does not activate HTTP generation or any external provider.
   - Connection: ordered array of `{memberObservationId, normalizedTitle,
     memberVersion}` in canonical membership order.
   Raw client titles alone are never authoritative; entity ids are not part of
-  Observation identity (enabling reuse for a new entity with identical input)
-  but member identity/version/order is part of Connection identity. The demo
-  hash is a deterministic non-cryptographic local key; production must use a
-  cryptographic canonical hash. Cache records are keyed
+  Observation identity (enabling reuse for a new entity with identical
+  input) but member identity/version/order is part of Connection identity. The
+  demo hash is a deterministic non-cryptographic local key; production must
+  use a cryptographic canonical hash. Cache records are keyed
   `workspaceId:userId:cacheKey` (no cross-actor or cross-workspace reuse).
+- **Canonical identity verification (FE-06-R2):** cache records store a
+  `canonicalIdentity` JSON string of the full canonical identity object, and
+  job records retain `cacheIdentity` for the in-flight request. Lookup and
+  publication require exact equality of `canonicalIdentity` with the expected
+  identity in addition to the hash key match, scope, fixture key/version,
+  schema/policy version and validated payload. A hash match with differing
+  canonical inputs, or a legacy/extracted record without canonical identity
+  evidence, is rejected conservatively as `incompatible` and repaired by a
+  fresh generation. Cache record writes without identity evidence are skipped
+  for legacy pending jobs; cache-hit legacy jobs fail conservatively with
+  `cache_unavailable` rather than reusing unverified content. Store schema
+  remains v6 (field is additive/optional for legacy records).
 - **Lookup/status:** cache lookup happens after entity validation and
   idempotency/active-job checks but before quota reservation. `refresh`
   (explicit regeneration) always bypasses cache reads (`bypass`) and writes the
@@ -441,7 +475,10 @@ adapter and does not activate HTTP generation or any external provider.
   schema/retrieval versions with typed artifact links. Cache hits must still
   publish/attach authorized content with fresh entity-local sources and no
   copied reveal state; real billing/provider limits belong exclusively to the
-  server, never this demo simulation.
+  server, never this demo simulation. Production cache reuse must compare full
+  canonical inputs (not just a hash) and admin quota resets must refuse while
+  reservations are outstanding or settle them explicitly; no client-side reset
+  endpoint in production.
 
 ## C06 — Integration acceptance matrix
 

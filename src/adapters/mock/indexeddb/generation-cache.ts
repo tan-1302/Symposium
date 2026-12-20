@@ -58,46 +58,57 @@ export function expectedFixtureVersion(fixtureKey: string): string {
   return buildFixtureFromKey(fixtureKey)?.provenance.generatorVersion ?? "1";
 }
 
+function cacheIdentityObject(input: CacheIdentityInput) {
+  return input.entityType === "observation"
+    ? {
+        namespace: "symposium/simulated-generation-cache",
+        schemaVersion: SIMULATED_GENERATION_CACHE_SCHEMA_VERSION,
+        policyVersion: SIMULATED_GENERATION_POLICY_VERSION,
+        workspaceId: input.workspaceId,
+        requestedBy: input.userId,
+        entityType: "observation",
+        operation: "observation",
+        fixtureKey: input.fixtureKey,
+        fixtureVersion: input.fixtureVersion,
+        language: "default",
+        inputs: {
+          kind: "observation",
+          title: normalizeSimulationTitle(input.observationTitle ?? ""),
+        },
+      }
+    : {
+        namespace: "symposium/simulated-generation-cache",
+        schemaVersion: SIMULATED_GENERATION_CACHE_SCHEMA_VERSION,
+        policyVersion: SIMULATED_GENERATION_POLICY_VERSION,
+        workspaceId: input.workspaceId,
+        requestedBy: input.userId,
+        entityType: "connection",
+        operation: "connection",
+        fixtureKey: input.fixtureKey,
+        fixtureVersion: input.fixtureVersion,
+        language: "default",
+        inputs: {
+          kind: "connection",
+          members: (input.members ?? []).map((member) => ({
+            id: member.id,
+            title: normalizeSimulationTitle(member.title),
+            version: member.version,
+          })),
+        },
+      };
+}
+
+/**
+ * Full canonical identity retained alongside cache records so a hash match is
+ * verified against exact inputs (including normalization, ordering, versions
+ * and scope) before a cached result can be reused.
+ */
+export function buildSimulatedCacheIdentity(input: CacheIdentityInput): string {
+  return canonicalJson(cacheIdentityObject(input));
+}
+
 export function buildSimulatedCacheKey(input: CacheIdentityInput): string {
-  const identity =
-    input.entityType === "observation"
-      ? {
-          namespace: "symposium/simulated-generation-cache",
-          schemaVersion: SIMULATED_GENERATION_CACHE_SCHEMA_VERSION,
-          policyVersion: SIMULATED_GENERATION_POLICY_VERSION,
-          workspaceId: input.workspaceId,
-          requestedBy: input.userId,
-          entityType: "observation",
-          operation: "observation",
-          fixtureKey: input.fixtureKey,
-          fixtureVersion: input.fixtureVersion,
-          language: "default",
-          inputs: {
-            kind: "observation",
-            title: normalizeSimulationTitle(input.observationTitle ?? ""),
-          },
-        }
-      : {
-          namespace: "symposium/simulated-generation-cache",
-          schemaVersion: SIMULATED_GENERATION_CACHE_SCHEMA_VERSION,
-          policyVersion: SIMULATED_GENERATION_POLICY_VERSION,
-          workspaceId: input.workspaceId,
-          requestedBy: input.userId,
-          entityType: "connection",
-          operation: "connection",
-          fixtureKey: input.fixtureKey,
-          fixtureVersion: input.fixtureVersion,
-          language: "default",
-          inputs: {
-            kind: "connection",
-            members: (input.members ?? []).map((member) => ({
-              id: member.id,
-              title: normalizeSimulationTitle(member.title),
-              version: member.version,
-            })),
-          },
-        };
-  return `v${SIMULATED_GENERATION_CACHE_SCHEMA_VERSION}:${hashCacheIdentitySync(identity)}`;
+  return `v${SIMULATED_GENERATION_CACHE_SCHEMA_VERSION}:${hashCacheIdentitySync(cacheIdentityObject(input))}`;
 }
 
 export function generationCacheRecordKey(
@@ -113,6 +124,7 @@ export interface CacheRecordExpectation {
   readonly userId: UUID;
   readonly entityType: "observation" | "connection";
   readonly fixtureKey: string;
+  readonly canonicalIdentity: string;
 }
 
 export type CacheValidationResult =
@@ -140,6 +152,13 @@ export function validateGenerationCacheRecord(
     record.entityType !== expected.entityType ||
     record.fixtureKey !== expected.fixtureKey ||
     record.operation !== expected.entityType
+  ) {
+    return { status: "incompatible" };
+  }
+  // Legacy records without full canonical identity evidence are not reused.
+  if (
+    !record.canonicalIdentity ||
+    record.canonicalIdentity !== expected.canonicalIdentity
   ) {
     return { status: "incompatible" };
   }
@@ -174,6 +193,7 @@ export function buildGenerationCacheRecord(input: {
   readonly workspaceId: UUID;
   readonly userId: UUID;
   readonly cacheKey: string;
+  readonly canonicalIdentity: string;
   readonly fixture: SimulatedResearchFixture;
   readonly now: string;
   readonly existing?: GenerationCacheRecord;
@@ -188,6 +208,7 @@ export function buildGenerationCacheRecord(input: {
     workspaceId: input.workspaceId,
     requestedBy: input.userId,
     cacheKey: input.cacheKey,
+    canonicalIdentity: input.canonicalIdentity,
     entityType: fixture.entityType,
     operation: fixture.entityType,
     schemaVersion: SIMULATED_GENERATION_CACHE_SCHEMA_VERSION,

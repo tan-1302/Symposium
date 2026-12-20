@@ -1,5 +1,7 @@
 # FE-06-R1 Corrective Report — Simulated Quotas, Cache-Hit Behaviour & FE-05 Verification Corrections
 
+> **Superseded in part by FE-06-R2 (2026-12-20):** Independent review of FE-06-R1 (`2b03b5f`) reproduced a quota-reset defect (`allowance 1 / used 2` after resetting with an outstanding reservation). FE-06-R2 corrects the reset semantics (reset now rejects transactionally while reservations are outstanding), hardens cache canonical identity, verifies attachment bytes through the populated v5→v6 migration and strengthens FE-05 query-cache population verification. Historical R1 evidence below is preserved; see [`docs/FE-06-R2-CORRECTIVE-REPORT.md`](FE-06-R2-CORRECTIVE-REPORT.md) for the final authoritative behaviour and results.
+
 **Milestone:** FE-06-R1 (focused corrective milestone; no FE-07)
 **Branch:** `frontend-dev` (not pushed or merged; awaiting targeted independent re-review)
 **Reviewed baseline:** `a2089b0d1e1d64e86d0224fad25def2f777a46de9919916b7e82e517313cfd23` (checkpoint `383b52b`)

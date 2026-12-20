@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildGenerationCacheRecord,
+  buildSimulatedCacheIdentity,
   buildSimulatedCacheKey,
   expectedFixtureVersion,
   generationCacheRecordKey,
@@ -103,10 +104,12 @@ describe("FE-06-R1 deterministic generation cache identity", () => {
 
   it("ties cache records to workspace/actor scope and current policy/schema", () => {
     const cacheKey = buildSimulatedCacheKey(identity());
+    const canonicalIdentity = buildSimulatedCacheIdentity(identity());
     const record = buildGenerationCacheRecord({
       workspaceId: workspaceA,
       userId: userA,
       cacheKey,
+      canonicalIdentity,
       fixture,
       now: "2026-12-20T10:00:00.000Z",
     });
@@ -116,6 +119,7 @@ describe("FE-06-R1 deterministic generation cache identity", () => {
       userId: userA,
       entityType: "observation",
       fixtureKey: fixture.fixtureKey,
+      canonicalIdentity,
     });
     expect(valid.status).toBe("hit");
     if (valid.status !== "hit") throw new Error("expected hit");
@@ -127,6 +131,7 @@ describe("FE-06-R1 deterministic generation cache identity", () => {
         userId: userA,
         entityType: "observation",
         fixtureKey: fixture.fixtureKey,
+        canonicalIdentity,
       }).status,
     ).toBe("incompatible");
     expect(
@@ -135,6 +140,7 @@ describe("FE-06-R1 deterministic generation cache identity", () => {
         userId: demoIds.userB,
         entityType: "observation",
         fixtureKey: fixture.fixtureKey,
+        canonicalIdentity,
       }).status,
     ).toBe("incompatible");
     expect(
@@ -145,6 +151,7 @@ describe("FE-06-R1 deterministic generation cache identity", () => {
           userId: userA,
           entityType: "observation",
           fixtureKey: fixture.fixtureKey,
+          canonicalIdentity,
         },
       ).status,
     ).toBe("incompatible");
@@ -156,17 +163,57 @@ describe("FE-06-R1 deterministic generation cache identity", () => {
           userId: userA,
           entityType: "observation",
           fixtureKey: fixture.fixtureKey,
+          canonicalIdentity,
         },
       ).status,
     ).toBe("incompatible");
   });
 
+  it("rejects hash matches whose stored canonical inputs differ or are missing", () => {
+    const lightIdentity = buildSimulatedCacheKey(identity());
+    const lightCanonical = buildSimulatedCacheIdentity(identity());
+    const musicCanonical = buildSimulatedCacheIdentity(
+      identity({ observationTitle: "Music" }),
+    );
+    const record = buildGenerationCacheRecord({
+      workspaceId: workspaceA,
+      userId: userA,
+      cacheKey: lightIdentity,
+      canonicalIdentity: musicCanonical,
+      fixture,
+      now: "2026-12-20T10:00:00.000Z",
+    });
+    // Even though the record is stored under the expected cache key/hash, the
+    // full canonical input comparison must reject the mismatched identity.
+    expect(
+      validateGenerationCacheRecord(record, {
+        workspaceId: workspaceA,
+        userId: userA,
+        entityType: "observation",
+        fixtureKey: fixture.fixtureKey,
+        canonicalIdentity: lightCanonical,
+      }).status,
+    ).toBe("incompatible");
+    const legacy = { ...record, canonicalIdentity: undefined };
+    expect(
+      validateGenerationCacheRecord(legacy, {
+        workspaceId: workspaceA,
+        userId: userA,
+        entityType: "observation",
+        fixtureKey: fixture.fixtureKey,
+        canonicalIdentity: lightCanonical,
+      }).status,
+    ).toBe("incompatible");
+  });
+
   it("classifies malformed cache payloads as unavailable and tracks hit metadata", () => {
     const cacheKey = buildSimulatedCacheKey(identity());
+    const canonicalIdentity = buildSimulatedCacheIdentity(identity());
     const record = buildGenerationCacheRecord({
       workspaceId: workspaceA,
       userId: userA,
       cacheKey,
+      canonicalIdentity,
       fixture,
       now: "2026-12-20T10:00:00.000Z",
     });
@@ -178,6 +225,7 @@ describe("FE-06-R1 deterministic generation cache identity", () => {
         userId: userA,
         entityType: "observation",
         fixtureKey: fixture.fixtureKey,
+        canonicalIdentity,
       }).status,
     ).toBe("unavailable");
     const hit = markGenerationCacheHit(record, "2026-12-20T11:00:00.000Z");

@@ -186,6 +186,7 @@ export interface GenerationJobRecord {
   readonly revisionId: UUID | null;
   readonly cacheStatus?: GenerationCacheStatus | null;
   readonly cacheKey?: string | null;
+  readonly cacheIdentity?: string | null;
   readonly quotaUnits?: number;
   readonly quotaState?: "none" | "reserved" | "consumed" | "released";
   readonly quotaPeriodKey?: string | null;
@@ -222,6 +223,7 @@ export interface GenerationCacheRecord {
   readonly workspaceId: UUID;
   readonly requestedBy: UUID;
   readonly cacheKey: string;
+  readonly canonicalIdentity?: string;
   readonly entityType: EntityRef["type"];
   readonly operation: "observation" | "connection";
   readonly schemaVersion: number;

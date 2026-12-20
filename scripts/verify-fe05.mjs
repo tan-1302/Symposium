@@ -1283,7 +1283,9 @@ try {
             source: "__SYMPOSIUM_DEMO__.queryCache",
             entries: entries.map((entry) => ({
               queryKey: entry.queryKey,
-              data: JSON.stringify(entry.data ?? null),
+              status: entry.status,
+              fetchStatus: entry.fetchStatus,
+              data: entry.data === undefined || entry.data === null ? null : JSON.stringify(entry.data),
             })),
           };
         }
@@ -1295,6 +1297,8 @@ try {
           if (query.state.data !== undefined) {
             entries.push({
               queryKey: query.queryKey,
+              status: query.state.status,
+              fetchStatus: query.state.fetchStatus,
               data: JSON.stringify(query.state.data),
             });
           }
@@ -1305,20 +1309,43 @@ try {
     });
 
     assert.ok(
-      queryCacheInspection &&
-        Array.isArray(queryCacheInspection.entries) &&
-        queryCacheInspection.entries.length > 0,
-      "BLOCKED: TanStack Query cache instrumentation unavailable or empty — cache verification cannot pass without inspecting real query data",
+      queryCacheInspection && Array.isArray(queryCacheInspection.entries),
+      "BLOCKED: TanStack Query cache instrumentation unavailable — cache verification cannot pass without inspecting real query data",
+    );
+    const populatedEntries = queryCacheInspection.entries.filter(
+      (entry) =>
+        entry.status === "success" &&
+        typeof entry.data === "string" &&
+        entry.data.length > 0 &&
+        entry.data !== "null",
+    );
+    const relevantPopulatedEntries = populatedEntries.filter((entry) =>
+      JSON.stringify(entry.queryKey).includes(testConnectionId),
+    );
+    const populatedData = relevantPopulatedEntries
+      .map((entry) => entry.data)
+      .join("\n");
+    assert.ok(
+      relevantPopulatedEntries.length > 0,
+      "BLOCKED: no successfully populated, relevant query cache entry exists for the tested Connection",
+    );
+    assert.ok(
+      populatedData.includes("Connection with Locked Stage 2"),
+      "BLOCKED: expected permitted Connection entity fixture data is absent from populated query cache",
+    );
+    assert.ok(
+      populatedData.includes("Pre-reveal Source"),
+      "BLOCKED: expected permitted Stage 1 pre-reveal source fixture data is absent from populated query cache",
     );
     for (const entry of queryCacheInspection.entries) {
-      const dataStr = entry.data;
+      const dataStr = entry.data ?? "";
       assert.ok(!dataStr.includes(STAGE2_CANARY_CONNECTION), `Stage 2 canary leaked in TanStack Query cache (key: ${JSON.stringify(entry.queryKey)})`);
       assert.ok(!dataStr.includes(POST_SOURCE_CANARY_TITLE), `Post-reveal source title leaked in TanStack Query cache (key: ${JSON.stringify(entry.queryKey)})`);
       assert.ok(!dataStr.includes(POST_SOURCE_CANARY_META), `Post-reveal source metadata leaked in TanStack Query cache (key: ${JSON.stringify(entry.queryKey)})`);
       assert.ok(!dataStr.includes(HISTORICAL_REVISION_CANARY), `Historical revision canary leaked in TanStack Query cache (key: ${JSON.stringify(entry.queryKey)})`);
       assert.ok(!dataStr.includes(SELF_STRING_RATIONALE_CANARY), `Self-String rationale canary leaked in TanStack Query cache (key: ${JSON.stringify(entry.queryKey)})`);
     }
-    log(`Scenario F: TanStack Query cache inspected via ${queryCacheInspection.source} (${queryCacheInspection.entries.length} entries) - no canaries found`);
+    log(`Scenario F: TanStack Query cache inspected via ${queryCacheInspection.source} (${relevantPopulatedEntries.length} relevant populated entries with expected fixture data; ${populatedEntries.length} populated total of ${queryCacheInspection.entries.length}) - no canaries found`);
 
     await gotoSection(page, "members");
     const membersText = await ws.locator("#members").innerText();

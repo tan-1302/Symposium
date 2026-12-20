@@ -264,5 +264,10 @@ export function useResetSimulatedQuota() {
         queryKey: ["generation", "quota"],
       });
     },
+    onError: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["generation", "quota"],
+      });
+    },
   });
 }

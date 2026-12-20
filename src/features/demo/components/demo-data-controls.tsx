@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
+import { isSimulatedQuotaResetBlockedError } from "@/domain/quota";
 import { useGraphSelectionStore } from "@/features/playground/state/graph-selection-store";
 
 /**
@@ -19,6 +20,9 @@ export function DemoDataControls() {
   const queryClient = useQueryClient();
   const clearSelection = useGraphSelectionStore((state) => state.clearSelection);
   const [confirmingReset, setConfirmingReset] = React.useState(false);
+  const [generationNotice, setGenerationNotice] = React.useState<string | null>(
+    null,
+  );
 
   if (!demo) return null;
 
@@ -62,6 +66,21 @@ export function DemoDataControls() {
 
   function simulateResearchFailure() {
     demoCapabilities.simulateResearchWriteFailure();
+  }
+
+  async function resetSimulatedQuota() {
+    if (!generationControls) return;
+    try {
+      await generationControls.resetQuota();
+      setGenerationNotice(null);
+      await queryClient.invalidateQueries({ queryKey: ["generation", "quota"] });
+    } catch (error) {
+      setGenerationNotice(
+        isSimulatedQuotaResetBlockedError(error)
+          ? "Simulated quota reset unavailable: complete or cancel pending generation reservations first."
+          : "Simulated quota reset failed. Existing research was not changed.",
+      );
+    }
   }
 
   return (
@@ -186,7 +205,7 @@ export function DemoDataControls() {
                 variant="ghost"
                 size="sm"
                 className="w-full justify-start"
-                onClick={() => void generationControls.resetQuota()}
+                onClick={() => void resetSimulatedQuota()}
               >
                 Reset simulated quota
               </Button>
@@ -198,6 +217,15 @@ export function DemoDataControls() {
               >
                 Clear simulated cache
               </Button>
+              {generationNotice ? (
+                <p
+                  role="status"
+                  data-testid="demo-generation-notice"
+                  className="px-1 pt-1 text-caption leading-relaxed text-muted-foreground"
+                >
+                  {generationNotice}
+                </p>
+              ) : null}
             </>
           ) : null}
         </div>

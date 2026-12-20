@@ -3,22 +3,21 @@
 **Learning Across Dimensions.** A private, cross-dimensional learning workstation
 for observations, relationships and research.
 
-> **Milestone status:** Frontend FE-06-R1 — simulated quotas and cache-hit
-> behaviour plus FE-05 verification corrections — complete on `frontend-dev`
-> (not pushed or merged; awaiting targeted independent re-review). The accepted
-> FE-06 baseline (`a2089b0`) delivered deterministic simulated research
-> generation for formal Observations and Connections; FE-06-R1 adds persisted
-> demo quotas (5 units per actor per UTC day, synthetic and configurable),
-> quota enforcement/accounting/reset, workspace/actor-scoped validated cache
-> hits with fresh revision-local sources and locked Stage 2, cache invalidation
-> and cache/quota UI. No real AI provider, credits, billing or production cache
-> is used; every dossier remains clearly labelled simulated. Corrected FE-05
-> verification now asserts nonempty historical fixtures and inspects the real
-> TanStack Query cache. **53 test files (52 passed, 1 gated PostgreSQL suite
-> skipped) / 314 tests (313 passed, 1 skipped)** and **167 browser
-> checks/groups** pass across all gates (FE-06-R1 6/6). The running frontend
-> remains on the IndexedDB demo adapter (schema v6). See
-> [`docs/FE-06-R1-CORRECTIVE-REPORT.md`](docs/FE-06-R1-CORRECTIVE-REPORT.md),
+> **Milestone status:** Frontend FE-06-R2 — quota reset integrity and final
+> verification — complete on `frontend-dev` (not pushed or merged; awaiting
+> final focused independent review). FE-06-R2 fixes the reproduced quota-reset
+> defect by rejecting demo resets transactionally while generation reservations
+> are outstanding (invariants `used + reserved ≤ allowance` are enforced without
+> clamping), adds exact canonical-identity cache verification, proves attachment
+> bytes/research references/pending legacy jobs survive the actual populated
+> v5→v6 migration, and strengthens FE-05 populated query-cache verification.
+> All simulated quota/cache functionality remains clearly labelled demo-only
+> with no real AI provider, credits, billing or production cache. **54 test
+> files (53 passed, 1 gated PostgreSQL suite skipped) / 335 tests (334 passed,
+> 1 skipped)** and **169 browser checks/groups** pass across all gates
+> (FE-06-R2 2/2; Scenario S covered by the full automated migration test).
+> The running frontend remains on the IndexedDB demo adapter (schema v6). See
+> [`docs/FE-06-R2-CORRECTIVE-REPORT.md`](docs/FE-06-R2-CORRECTIVE-REPORT.md),
 > [`docs/FE-06-HANDOFF.md`](docs/FE-06-HANDOFF.md) and
 > [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md).
 
@@ -54,6 +53,7 @@ npm run dev        # http://localhost:3000 → Intro (first visit) or /home
 | `npm run verify:fe05` | FE-05 Connection/Self-String workspaces, autosave identity, membership history, spoiler protection, themes + screenshots |
 | `npm run verify:fe06` | FE-06 simulated generation lifecycle, all ten integrity scenarios, reveal protection, revision history, sources, themes, mobile, keyboard, reduced motion + screenshots |
 | `npm run verify:fe06-r1` | FE-06-R1 simulated quotas (K quota lifecycle, L concurrent allowance), cache miss/hit (M), invalidation (N), cached Stage 2 isolation (O), recovery accounting (P) + screenshots |
+| `npm run verify:fe06-r2` | FE-06-R2 reset with outstanding reservation (Q) and cache concurrency/recovery (R); Scenario S attachment-byte migration is covered by the automated migration test |
 | `npm run db:*` | Local Supabase/PostgreSQL (BE-01): start/stop/reset/test/types/verify/concurrency |
 
 CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, tests and the
@@ -99,6 +99,12 @@ exhausted quota, Create & generate quota-rejection draft safety, input/membershi
 cache invalidation, cached Stage 2/source canary protection across real DOM/query
 cache/job data/search/previews, and validation/publication/cancel/interrupted
 reload accounting. It writes captures to `docs/screenshots/fe-06-r1/`.
+`npm run verify:fe06-r2` adds Scenarios Q (quota reset rejected across tabs
+while a reservation is outstanding, allowance never exceeded, reset restored
+after completion, reload persistence) and R (concurrent cache-hit publications,
+cancellation, cache corruption between lookup and publication with repair, and
+reload recovery with source/revision/personal-research integrity); it writes
+`docs/screenshots/fe-06-r2/`.
 
 ## Structure
 
@@ -151,6 +157,7 @@ scripts/verify-fe04-r2.mjs       # FE-04-R2 recovery regressions
 scripts/verify-fe05.mjs          # FE-05 Connection/Self-String workspaces + integrity scenarios
 scripts/verify-fe06.mjs          # FE-06 simulated generation + heuristic learning integrity scenarios
 scripts/verify-fe06-r1.mjs       # FE-06-R1 simulated quotas + cache-hit integrity scenarios K–P
+scripts/verify-fe06-r2.mjs       # FE-06-R2 quota reset integrity + cache concurrency scenarios Q–R
 scripts/db/                      # local database runners (psql, types, verification)
 supabase/                        # local migrations, seed and pgTAP suites (BE-01)
 docs/screenshots/fe-03c/         # FE-03C Playground, drawer and inspector themes
@@ -160,6 +167,7 @@ docs/screenshots/fe-04-r1/      # FE-04-R1 research integrity captures
 docs/screenshots/fe-05/         # FE-05 Connection/Self-String captures
 docs/screenshots/fe-06/         # FE-06 generation, investigation, reveal, revision history + mobile captures
 docs/screenshots/fe-06-r1/      # FE-06-R1 quota approaching/exhausted + cache-hit captures
+docs/screenshots/fe-06-r2/      # FE-06-R2 quota reset unavailable capture
 docs/                            # dossier, master plan, guides, log, ADRs
 AGENTS.md                        # repository instructions for coding agents
 ```
@@ -300,7 +308,7 @@ mirror; the cookie is checked at the request boundary (`src/proxy.ts`) for a
 real 307 to `/home`, while the localStorage fallback covers cookie-restricted
 browsers.
 
-## Out of scope for FE-06 / FE-06-R1
+## Out of scope for FE-06 / FE-06-R1 / FE-06-R2
 
 Real AI providers (Groq/Exa), production persistence, authentication, hosted
 Supabase, real provider quotas/billing or production caching/workers, the notes

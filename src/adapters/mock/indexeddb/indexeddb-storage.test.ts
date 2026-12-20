@@ -2,15 +2,23 @@ import { afterAll, describe, expect, it } from "vitest";
 import { openDB } from "idb";
 
 import { demoIds } from "@/adapters/mock/fixtures/demo-ids";
+import { createDemoSeed } from "@/adapters/mock/fixtures/demo-seed";
 import { idempotencyScopeKey } from "@/domain/contracts";
+import { parseRichDoc } from "@/domain/content";
 import { DemoDatabase } from "@/adapters/mock/indexeddb/demo-database";
 import { initializeDemoData } from "@/adapters/mock/indexeddb/seed";
 import { MockGraphRepository } from "@/adapters/mock/indexeddb/mock-graph-repository";
 import { MockGenerationRepository } from "@/adapters/mock/indexeddb/mock-generation-repository";
+import { MockAttachmentRepository } from "@/adapters/mock/indexeddb/mock-attachment-repository";
+import { MockResearchRepository } from "@/adapters/mock/indexeddb/mock-research-repository";
+import { createIndexesV1 } from "@/adapters/mock/indexeddb/schema";
 import type {
+  AttachmentRecord,
   DemoDB,
+  GenerationJobRecord,
   LayoutPositionRecord,
   LayoutRecord,
+  ResearchEntryRecord,
 } from "@/adapters/mock/indexeddb/schema";
 import { richDocFromPlainText } from "@/domain/content";
 
@@ -280,6 +288,320 @@ describe("IndexedDB implementation specifics", () => {
     expect(
       await upgraded.get("generationJobs", "75000000-0000-4000-8000-000000000001"),
     ).toEqual(legacyRecords.generationJobs);
+    await database.close();
+    await database.delete();
+  });
+
+  it("upgrades a populated v5 database with attachment bytes, research references and a pending legacy job", async () => {
+    const name = `symposium-v5-v6-attachments-${crypto.randomUUID()}`;
+    const seed = createDemoSeed();
+    const targetId = demoIds.observations.music;
+    const targetRef = { type: "observation" as const, id: targetId };
+    const targetObservation = seed.observations.find(
+      (observation) => observation.id === targetId,
+    );
+    expect(targetObservation).toBeDefined();
+
+    const attachmentId = "74000000-0000-4000-8000-0000000000aa";
+    const researchId = "71000000-0000-4000-8000-0000000000aa";
+    const jobId = "75000000-0000-4000-8000-0000000000aa";
+    const timestamp = "2026-12-18T09:30:00.000Z";
+    const bytes = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x13, 0x37, 0xca, 0xfe,
+      0x00, 0x7f, 0xff, 0x42,
+    ]);
+    const attachmentRecord: AttachmentRecord = {
+      id: attachmentId,
+      workspaceId: demoIds.workspaceA,
+      createdBy: demoIds.userA,
+      entityType: "observation",
+      entityId: targetId,
+      entityRef: targetRef,
+      filename: "legacy-migration.png",
+      mime: "image/png",
+      bytes: bytes.byteLength,
+      state: "ready",
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      data: new Uint8Array(bytes).buffer,
+    };
+    const researchContent = {
+      schemaVersion: 1 as const,
+      doc: {
+        type: "doc" as const,
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "Research referencing legacy attachment." }],
+          },
+          {
+            type: "image",
+            attrs: { attachmentId, alt: "Legacy migration attachment" },
+          },
+        ],
+      },
+    };
+    expect(() => parseRichDoc(researchContent)).not.toThrow();
+    const researchRecord: ResearchEntryRecord = {
+      id: researchId,
+      workspaceId: demoIds.workspaceA,
+      createdBy: demoIds.userA,
+      entityType: "observation",
+      entityId: targetId,
+      entityRef: targetRef,
+      type: "investigation",
+      title: "Legacy research with attachment",
+      content: researchContent as unknown as ResearchEntryRecord["content"],
+      version: 1,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    // Legacy v5 job from FE-06: no R1 cache/quota fields.
+    const legacyJob: GenerationJobRecord = {
+      id: jobId,
+      workspaceId: demoIds.workspaceA,
+      requestedBy: demoIds.userA,
+      operation: "observation",
+      target: targetRef,
+      targetVersion: targetObservation!.version,
+      memberSnapshot: null,
+      fixtureKey: "obs:music",
+      state: "publishing",
+      attempt: 1,
+      maxAttempts: 3,
+      safeErrorCode: null,
+      retryable: false,
+      result: null,
+      revisionId: null,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      startedAt: timestamp,
+      completedAt: null,
+    };
+    expect(legacyJob.cacheStatus).toBeUndefined();
+    expect(legacyJob.quotaState).toBeUndefined();
+
+    const legacy = await openDB<DemoDB>(name, 5, {
+      upgrade(db) {
+        db.createObjectStore("meta", { keyPath: "key" });
+        db.createObjectStore("workspaces", { keyPath: "id" });
+        createIndexesV1(db);
+        const attachments = db.createObjectStore("attachments", {
+          keyPath: "id",
+        });
+        attachments.createIndex("by-workspace", "workspaceId");
+        attachments.createIndex("by-entity", [
+          "workspaceId",
+          "entityType",
+          "entityId",
+        ]);
+        const jobs = db.createObjectStore("generationJobs", { keyPath: "id" });
+        jobs.createIndex("by-workspace-actor", ["workspaceId", "requestedBy"]);
+        jobs.createIndex("by-target", [
+          "workspaceId",
+          "target.type",
+          "target.id",
+        ]);
+        jobs.createIndex("by-actor-target", [
+          "workspaceId",
+          "requestedBy",
+          "target.type",
+          "target.id",
+        ]);
+      },
+    });
+    for (const workspace of seed.workspaces) {
+      await legacy.put("workspaces", workspace);
+    }
+    await legacy.put("meta", seed.meta);
+    for (const observation of seed.observations) {
+      await legacy.put("observations", observation);
+    }
+    for (const connection of seed.connections) {
+      await legacy.put("connections", connection);
+    }
+    for (const member of seed.members) {
+      await legacy.put("connectionMembers", member);
+    }
+    for (const layout of seed.layouts) {
+      await legacy.put("layouts", layout);
+    }
+    for (const position of seed.layoutPositions) {
+      await legacy.put("layoutPositions", position);
+    }
+    for (const revision of seed.revisions) {
+      await legacy.put("revisions", revision);
+    }
+    for (const reveal of seed.reveals) {
+      await legacy.put("reveals", reveal);
+    }
+    for (const source of seed.sources) {
+      await legacy.put("sources", source);
+    }
+    for (const link of seed.sourceLinks) {
+      await legacy.put("sourceLinks", link);
+    }
+    for (const entry of seed.researchEntries) {
+      await legacy.put("researchEntries", entry);
+    }
+    await legacy.put("researchEntries", researchRecord);
+    await legacy.put("attachments", attachmentRecord);
+    await legacy.put("generationJobs", legacyJob);
+    legacy.close();
+
+    const database = new DemoDatabase(name);
+    databases.push(database);
+    const upgraded = await database.open();
+    expect(upgraded.version).toBe(6);
+    expect(upgraded.objectStoreNames.contains("generationQuota")).toBe(true);
+    expect(upgraded.objectStoreNames.contains("generationCache")).toBe(true);
+
+    // All populated stores survive the additive migration.
+    expect((await upgraded.getAll("observations")).length).toBe(
+      seed.observations.length,
+    );
+    expect((await upgraded.getAll("connections")).length).toBe(
+      seed.connections.length,
+    );
+    expect((await upgraded.getAll("connectionMembers")).length).toBe(
+      seed.members.length,
+    );
+    expect((await upgraded.getAll("layouts")).length).toBe(seed.layouts.length);
+    expect((await upgraded.getAll("layoutPositions")).length).toBe(
+      seed.layoutPositions.length,
+    );
+    expect((await upgraded.getAll("revisions")).length).toBe(
+      seed.revisions.length,
+    );
+    expect((await upgraded.getAll("reveals")).length).toBe(seed.reveals.length);
+    expect((await upgraded.getAll("sources")).length).toBe(seed.sources.length);
+    expect((await upgraded.getAll("sourceLinks")).length).toBe(
+      seed.sourceLinks.length,
+    );
+    expect((await upgraded.getAll("researchEntries")).length).toBe(
+      seed.researchEntries.length + 1,
+    );
+    expect(await upgraded.getAll("generationQuota")).toHaveLength(0);
+    expect(await upgraded.getAll("generationCache")).toHaveLength(0);
+
+    // Attachment metadata, parent association and exact binary bytes persist.
+    const rawAttachment = await upgraded.get("attachments", attachmentId);
+    expect(rawAttachment).toMatchObject({
+      id: attachmentId,
+      workspaceId: demoIds.workspaceA,
+      entityType: "observation",
+      entityId: targetId,
+      entityRef: targetRef,
+      filename: "legacy-migration.png",
+      mime: "image/png",
+      bytes: bytes.byteLength,
+      state: "ready",
+    });
+    expect(rawAttachment?.data).toBeInstanceOf(ArrayBuffer);
+    expect(new Uint8Array(rawAttachment!.data!)).toEqual(bytes);
+
+    const attachmentRepository = new MockAttachmentRepository({
+      database,
+      workspaceId: demoIds.workspaceA,
+      userId: demoIds.userA,
+    });
+    const listed = await attachmentRepository.listAttachments(targetRef);
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({
+      id: attachmentId,
+      entityRef: targetRef,
+      filename: "legacy-migration.png",
+      mime: "image/png",
+      bytes: bytes.byteLength,
+      state: "ready",
+    });
+    const read = await attachmentRepository.readAttachment(
+      attachmentId,
+      targetRef,
+    );
+    expect(read.blob.type).toBe("image/png");
+    expect(new Uint8Array(await read.blob.arrayBuffer())).toEqual(bytes);
+
+    // Personal research referencing the attachment remains readable/valid.
+    const researchRepository = new MockResearchRepository({
+      database,
+      workspaceId: demoIds.workspaceA,
+      userId: demoIds.userA,
+    });
+    const researchList = await researchRepository.listEntriesWithStatus(targetRef);
+    expect(researchList.unavailable).toHaveLength(0);
+    const entry = researchList.entries.find((item) => item.id === researchId);
+    expect(entry).toBeDefined();
+    expect(entry?.title).toBe("Legacy research with attachment");
+    expect(JSON.stringify(entry?.content)).toContain(attachmentId);
+    expect(
+      researchList.entries.some(
+        (item) => item.id === demoIds.research.lightHypothesis,
+      ),
+    ).toBe(false);
+
+    // Pending legacy job completes safely without corrupting quota/cache or
+    // losing attachments/research/revisions.
+    const generationRepository = new MockGenerationRepository({
+      database,
+      workspaceId: demoIds.workspaceA,
+      userId: demoIds.userA,
+      now: () => "2026-12-19T10:00:00.000Z",
+    });
+    expect(await upgraded.get("generationJobs", jobId)).toEqual(legacyJob);
+    const done = await generationRepository.advanceJob(jobId);
+    expect(done).toMatchObject({
+      id: jobId,
+      state: "succeeded",
+      result: targetRef,
+      cacheStatus: null,
+    });
+    expect(done.revisionId).toBeTruthy();
+    const storedJob = await upgraded.get("generationJobs", jobId);
+    expect(storedJob).toMatchObject({
+      id: jobId,
+      state: "succeeded",
+      revisionId: done.revisionId,
+      quotaState: "none",
+    });
+    expect(storedJob?.cacheStatus).toBeUndefined();
+    const revision = await upgraded.get("revisions", done.revisionId!);
+    expect(revision).toMatchObject({
+      entityType: "observation",
+      entityId: targetId,
+      revisionNo: 1,
+      memberSnapshot: null,
+    });
+    expect(revision?.provenance.source).toBe("simulated-demo");
+    expect(revision?.provenance.cacheStatus).toBeUndefined();
+    const updatedObservation = await upgraded.get("observations", targetId);
+    expect(updatedObservation).toMatchObject({
+      activeRevisionId: done.revisionId,
+      status: "ready",
+      version: targetObservation!.version + 1,
+    });
+    const generatedLinks = (
+      await upgraded.getAll("sourceLinks")
+    ).filter((link) => link.revisionId === done.revisionId);
+    expect(generatedLinks.length).toBeGreaterThanOrEqual(2);
+    expect(await upgraded.getAll("generationQuota")).toHaveLength(0);
+    expect(await upgraded.getAll("generationCache")).toHaveLength(0);
+
+    // Attachment bytes and research content remain intact after legacy publish.
+    const rawAttachmentAfter = await upgraded.get("attachments", attachmentId);
+    expect(new Uint8Array(rawAttachmentAfter!.data!)).toEqual(bytes);
+    const readAfter = await attachmentRepository.readAttachment(
+      attachmentId,
+      targetRef,
+    );
+    expect(new Uint8Array(await readAfter.blob.arrayBuffer())).toEqual(bytes);
+    const researchAfter = await researchRepository.listEntriesWithStatus(targetRef);
+    expect(JSON.stringify(researchAfter.entries)).toContain(attachmentId);
+    expect(researchAfter.unavailable).toHaveLength(0);
+    expect((await upgraded.getAll("revisions")).length).toBe(
+      seed.revisions.length + 1,
+    );
+
     await database.close();
     await database.delete();
   });

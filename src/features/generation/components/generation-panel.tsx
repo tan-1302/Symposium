@@ -189,6 +189,7 @@ export function GenerationPanel({
   const quotaExhausted = Boolean(
     (quota && !quota.canGenerate) || quotaBlocked,
   );
+  const quotaResetBlocked = Boolean(quota && quota.reserved > 0);
   const demoCanResetQuota = Boolean(
     runtime.capabilities.demo?.generation?.resetQuota,
   );
@@ -356,7 +357,12 @@ export function GenerationPanel({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    disabled={resetQuotaMutation.isPending}
+                    disabled={
+                      resetQuotaMutation.isPending || quotaResetBlocked
+                    }
+                    aria-describedby={
+                      quotaResetBlocked ? "quota-reset-unavailable" : undefined
+                    }
                     onClick={() => void handleResetQuota()}
                   >
                     {resetQuotaMutation.isPending ? (
@@ -380,6 +386,19 @@ export function GenerationPanel({
                   ? "Fresh generation and regeneration are blocked for this period. Existing research, notes, sources and attachments remain fully accessible. A reusable cached result can still be validated and published without consuming allowance. No real AI credits, provider balances or money are involved."
                   : "This is a deterministic demo allowance. No real AI credits, provider balances or money are consumed. Failed or cancelled attempts release their reservation; cache hits do not consume allowance."}
               </p>
+              {quotaResetBlocked ? (
+                <p
+                  id="quota-reset-unavailable"
+                  data-testid="quota-reset-unavailable"
+                  role="status"
+                  className="mt-1.5 max-w-[78ch] text-ui-sm leading-relaxed text-muted-foreground"
+                >
+                  Simulated quota reset is temporarily unavailable while{" "}
+                  {quota.reserved} generation reservation
+                  {quota.reserved === 1 ? " is" : "s are"} pending. Complete or
+                  cancel pending generation first.
+                </p>
+              ) : null}
             </>
           ) : null}
         </div>
