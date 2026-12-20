@@ -174,8 +174,9 @@ export function ConnectionWorkspace({ id }: { id: string }) {
     Boolean(entity) && viewingHistorical,
   );
   const learning = viewingHistorical ? revisionLearning : activeLearning;
-  const activeRevisionId =
-    entity?.activeRevisionId ?? activeLearning.data?.revisionId ?? null;
+  const activeRevisionId = entity
+    ? entity.activeRevisionId
+    : (activeLearning.data?.revisionId ?? null);
   const research = useResearchEntries(entityRef, Boolean(entity));
   const manualSources = useManualSources(entityRef, Boolean(entity));
   const attachmentsQuery = useEntityAttachments(entityRef, Boolean(entity));

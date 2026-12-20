@@ -3,21 +3,22 @@
 **Learning Across Dimensions.** A private, cross-dimensional learning workstation
 for observations, relationships and research.
 
-> **Milestone status:** Frontend FE-06 — heuristic learning and simulated
-> research generation — complete on `frontend-dev` (not pushed or merged;
-> awaiting independent review). Formal Observation and Connection workspaces can
-> generate deterministic simulated research through the adapter-neutral
-> `GenerationRepository` boundary (IndexedDB schema v5 checkpoints), investigate
-> Stage 1 with personal research, explicitly reveal Stage 2 per revision,
-> regenerate immutable revisions, navigate historical revisions with membership
-> snapshots and preserve personal research. No external AI provider is called;
-> every simulated dossier is labelled and unsupported topics fail accurately
-> without invented research. FE-03D/FE-04/FE-05 visual identity, motion,
-> accessibility and browser gates are preserved. **50 test files (49 passed,
-> 1 gated PostgreSQL suite skipped) / 290 tests (289 passed, 1 skipped)** and all
-> browser gates pass, including **16 new FE-06 groups** and **14 screenshots**
-> under `docs/screenshots/fe-06/`. The running frontend remains on the IndexedDB
-> demo adapter; live backend adapter integration remains pending. See
+> **Milestone status:** Frontend FE-06-R1 — simulated quotas and cache-hit
+> behaviour plus FE-05 verification corrections — complete on `frontend-dev`
+> (not pushed or merged; awaiting targeted independent re-review). The accepted
+> FE-06 baseline (`a2089b0`) delivered deterministic simulated research
+> generation for formal Observations and Connections; FE-06-R1 adds persisted
+> demo quotas (5 units per actor per UTC day, synthetic and configurable),
+> quota enforcement/accounting/reset, workspace/actor-scoped validated cache
+> hits with fresh revision-local sources and locked Stage 2, cache invalidation
+> and cache/quota UI. No real AI provider, credits, billing or production cache
+> is used; every dossier remains clearly labelled simulated. Corrected FE-05
+> verification now asserts nonempty historical fixtures and inspects the real
+> TanStack Query cache. **53 test files (52 passed, 1 gated PostgreSQL suite
+> skipped) / 314 tests (313 passed, 1 skipped)** and **167 browser
+> checks/groups** pass across all gates (FE-06-R1 6/6). The running frontend
+> remains on the IndexedDB demo adapter (schema v6). See
+> [`docs/FE-06-R1-CORRECTIVE-REPORT.md`](docs/FE-06-R1-CORRECTIVE-REPORT.md),
 > [`docs/FE-06-HANDOFF.md`](docs/FE-06-HANDOFF.md) and
 > [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md).
 
@@ -52,6 +53,7 @@ npm run dev        # http://localhost:3000 → Intro (first visit) or /home
 | `npm run verify:fe04-r2` | FE-04-R2 recovery regressions: autosave identity, interrupted creation, racing saves, attachment finalization, stale drafts |
 | `npm run verify:fe05` | FE-05 Connection/Self-String workspaces, autosave identity, membership history, spoiler protection, themes + screenshots |
 | `npm run verify:fe06` | FE-06 simulated generation lifecycle, all ten integrity scenarios, reveal protection, revision history, sources, themes, mobile, keyboard, reduced motion + screenshots |
+| `npm run verify:fe06-r1` | FE-06-R1 simulated quotas (K quota lifecycle, L concurrent allowance), cache miss/hit (M), invalidation (N), cached Stage 2 isolation (O), recovery accounting (P) + screenshots |
 | `npm run db:*` | Local Supabase/PostgreSQL (BE-01): start/stop/reset/test/types/verify/concurrency |
 
 CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, tests and the
@@ -90,7 +92,13 @@ validation/publication rollback + retry, cancellation, unsupported-fixture demo
 state, reload persistence, actor/workspace isolation, locked Stage 2 canary
 audits (including the real TanStack Query cache), all three themes, mobile
 390px, keyboard/focus, reduced motion and console/hydration checks. It writes
-screenshots to `docs/screenshots/fe-06/`.
+screenshots to `docs/screenshots/fe-06/`. `npm run verify:fe06-r1` adds the
+quota/cache corrective gates K–P: persisted simulated quota lifecycle and demo
+reset, two-tab final-allowance race, cache miss vs free cache hit under
+exhausted quota, Create & generate quota-rejection draft safety, input/membership
+cache invalidation, cached Stage 2/source canary protection across real DOM/query
+cache/job data/search/previews, and validation/publication/cancel/interrupted
+reload accounting. It writes captures to `docs/screenshots/fe-06-r1/`.
 
 ## Structure
 
@@ -142,6 +150,7 @@ scripts/verify-fe04-r1.mjs       # FE-04-R1 integrity regressions
 scripts/verify-fe04-r2.mjs       # FE-04-R2 recovery regressions
 scripts/verify-fe05.mjs          # FE-05 Connection/Self-String workspaces + integrity scenarios
 scripts/verify-fe06.mjs          # FE-06 simulated generation + heuristic learning integrity scenarios
+scripts/verify-fe06-r1.mjs       # FE-06-R1 simulated quotas + cache-hit integrity scenarios K–P
 scripts/db/                      # local database runners (psql, types, verification)
 supabase/                        # local migrations, seed and pgTAP suites (BE-01)
 docs/screenshots/fe-03c/         # FE-03C Playground, drawer and inspector themes
@@ -150,6 +159,7 @@ docs/screenshots/fe-04/         # FE-04 workspaces in Obsidian/Pearl/Sand + mobi
 docs/screenshots/fe-04-r1/      # FE-04-R1 research integrity captures
 docs/screenshots/fe-05/         # FE-05 Connection/Self-String captures
 docs/screenshots/fe-06/         # FE-06 generation, investigation, reveal, revision history + mobile captures
+docs/screenshots/fe-06-r1/      # FE-06-R1 quota approaching/exhausted + cache-hit captures
 docs/                            # dossier, master plan, guides, log, ADRs
 AGENTS.md                        # repository instructions for coding agents
 ```
@@ -290,16 +300,16 @@ mirror; the cookie is checked at the request boundary (`src/proxy.ts`) for a
 real 307 to `/home`, while the localStorage fallback covers cookie-restricted
 browsers.
 
-## Out of scope for this milestone
+## Out of scope for FE-06 / FE-06-R1
 
-AI providers, production persistence, authentication, hosted Supabase, entity
-workspace routes (FE-04/FE-05), notes editor, task management, clusters and
-graph intelligence (FE-07) and secondary features. IndexedDB is development-only
-demo persistence, not a security boundary or a production shadow database.
-Toolbar filters/layout and the inspector's “Open workspace” control belong to
-later phases and stay disabled and labelled with the milestone that delivers
-them. No AI generation control is enabled; the disabled Generate control in the
-observation form is a placeholder for FE-06.
+Real AI providers (Groq/Exa), production persistence, authentication, hosted
+Supabase, real provider quotas/billing or production caching/workers, the notes
+application/checklist/collections (BE-05), clusters and graph intelligence
+(FE-07) and secondary features. IndexedDB is development-only demo persistence,
+not a security boundary or a production shadow database. FE-06 adds clearly
+labelled deterministic simulated generation with simulated quota buckets and a
+local validated cache; self-enrichment, string analysis, suggestions and
+private-preview consent remain deferred under C09.
 
 ## Documentation
 

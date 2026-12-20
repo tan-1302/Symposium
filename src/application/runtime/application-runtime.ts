@@ -16,6 +16,7 @@ export interface DemoGenerationControlSnapshot {
   readonly holdBeforePublish: boolean;
   readonly nextFault: DemoGenerationFault | null;
   readonly corruptNextFixture: boolean;
+  readonly quotaAllowance: number | null;
 }
 
 /** Demo-only simulated generation controls; absent in API mode. */
@@ -26,6 +27,9 @@ export interface DemoGenerationControls {
   corruptNextFixture(): void;
   clearFaults(): void;
   snapshot(): DemoGenerationControlSnapshot;
+  setQuotaAllowance(units: number): void;
+  resetQuota(): Promise<void>;
+  clearCache(): Promise<number>;
 }
 
 /** Demo-only capabilities exposed through the generic application context. */

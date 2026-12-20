@@ -8,11 +8,12 @@ import {
 } from "@tanstack/react-query";
 
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
-import type { EntityRef } from "@/domain/contracts";
+import { SymposiumError, type EntityRef } from "@/domain/contracts";
 import type {
   CreateGenerationJobInput,
   GenerationJobDTO,
 } from "@/domain/generation";
+import type { GenerationQuotaDTO } from "@/domain/quota";
 
 import { isJobPolling } from "@/features/generation/generation-model";
 
@@ -37,6 +38,25 @@ export function generationJobKey(
   jobId: string,
 ) {
   return ["generation", "job", workspaceId, userId, jobId] as const;
+}
+
+export function generationQuotaKey(workspaceId: string, userId: string) {
+  return ["generation", "quota", workspaceId, userId] as const;
+}
+
+export function useGenerationQuota(enabled = true) {
+  const runtime = useApplicationRuntime();
+  const session = runtime.session;
+
+  return useQuery<GenerationQuotaDTO>({
+    queryKey: generationQuotaKey(session.workspaceId, session.userId),
+    enabled,
+    staleTime: 0,
+    queryFn: async ({ signal }) => {
+      await runtime.initialize();
+      return runtime.knowledge.getGenerationQuota(signal);
+    },
+  });
 }
 
 export function useEntityGenerationJobs(
@@ -109,6 +129,7 @@ export function useGenerationJob(jobId: string | null) {
     };
 
     void queryClient.invalidateQueries({ queryKey: ["generation", "jobs"] });
+    void queryClient.invalidateQueries({ queryKey: ["generation", "quota"] });
 
     if (data.state === "succeeded") {
       void Promise.all([
@@ -157,6 +178,9 @@ export function useStartGeneration(entityRef: EntityRef) {
           entityRef,
         ),
       });
+      void queryClient.invalidateQueries({
+        queryKey: generationQuotaKey(session.workspaceId, session.userId),
+      });
     },
   });
 }
@@ -183,6 +207,9 @@ export function useCancelGenerationJob(entityRef: EntityRef) {
           entityRef,
         ),
       });
+      void queryClient.invalidateQueries({
+        queryKey: generationQuotaKey(session.workspaceId, session.userId),
+      });
     },
   });
 }
@@ -208,6 +235,33 @@ export function useRetryGenerationJob(entityRef: EntityRef) {
           session.userId,
           entityRef,
         ),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: generationQuotaKey(session.workspaceId, session.userId),
+      });
+    },
+  });
+}
+
+export function useResetSimulatedQuota() {
+  const runtime = useApplicationRuntime();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (): Promise<void> => {
+      const reset = runtime.capabilities.demo?.generation?.resetQuota;
+      if (!reset) {
+        throw new SymposiumError(
+          "unsupported",
+          "Simulated quota reset is only available in the IndexedDB demo.",
+        );
+      }
+      await runtime.initialize();
+      await reset();
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["generation", "quota"],
       });
     },
   });

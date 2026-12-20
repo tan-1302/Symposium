@@ -56,6 +56,7 @@ import type {
   GenerationJobFilter,
   RequestGenerationOptions,
 } from "@/domain/generation";
+import type { GenerationQuotaDTO } from "@/domain/quota";
 
 export interface KnowledgePorts {
   readonly graph: GraphManagementRepository;
@@ -208,6 +209,7 @@ export interface KnowledgeServiceApi {
     jobId: UUID,
     signal?: AbortSignal,
   ): Promise<GenerationJobDTO>;
+  getGenerationQuota(signal?: AbortSignal): Promise<GenerationQuotaDTO>;
 }
 
 /**
@@ -497,5 +499,11 @@ export class KnowledgeService implements KnowledgeServiceApi {
     signal?: AbortSignal,
   ): Promise<GenerationJobDTO> {
     return this.ports.generation.retryJob(jobId, signal);
+  }
+
+  async getGenerationQuota(
+    signal?: AbortSignal,
+  ): Promise<GenerationQuotaDTO> {
+    return this.ports.generation.getQuota(signal);
   }
 }

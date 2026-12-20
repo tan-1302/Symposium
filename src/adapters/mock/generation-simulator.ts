@@ -12,12 +12,14 @@ export interface GenerationSimulatorSnapshot {
   readonly holdBeforePublish: boolean;
   readonly nextFault: SimulatedGenerationFault | null;
   readonly corruptNextFixture: boolean;
+  readonly quotaAllowance: number | null;
 }
 
 export class GenerationSimulator {
   private held = false;
   private nextFault: SimulatedGenerationFault | null = null;
   private corruptFixture = false;
+  private allowanceOverride: number | null = null;
 
   holdBeforePublish(): void {
     this.held = true;
@@ -35,6 +37,17 @@ export class GenerationSimulator {
     this.corruptFixture = true;
   }
 
+  setQuotaAllowance(units: number): void {
+    if (!Number.isInteger(units) || units < 0 || units > 100) {
+      throw new Error("Simulated quota allowance must be an integer from 0 to 100.");
+    }
+    this.allowanceOverride = units;
+  }
+
+  get quotaAllowance(): number | null {
+    return this.allowanceOverride;
+  }
+
   clearFaults(): void {
     this.nextFault = null;
     this.corruptFixture = false;
@@ -44,6 +57,7 @@ export class GenerationSimulator {
     this.held = false;
     this.nextFault = null;
     this.corruptFixture = false;
+    this.allowanceOverride = null;
   }
 
   get isHeldBeforePublish(): boolean {
@@ -67,6 +81,7 @@ export class GenerationSimulator {
       holdBeforePublish: this.held,
       nextFault: this.nextFault,
       corruptNextFixture: this.corruptFixture,
+      quotaAllowance: this.allowanceOverride,
     };
   }
 }

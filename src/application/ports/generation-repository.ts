@@ -4,6 +4,7 @@ import type {
   GenerationJobDTO,
   GenerationJobFilter,
 } from "@/domain/generation";
+import type { GenerationQuotaDTO } from "@/domain/quota";
 
 /**
  * Adapter-neutral generation boundary. FE-06 implements this port with a
@@ -22,4 +23,6 @@ export interface GenerationRepository {
   ): Promise<GenerationJobDTO[]>;
   cancelJob(jobId: UUID, signal?: AbortSignal): Promise<GenerationJobDTO>;
   retryJob(jobId: UUID, signal?: AbortSignal): Promise<GenerationJobDTO>;
+  /** Simulated safe allowance summary for the current actor/workspace. */
+  getQuota(signal?: AbortSignal): Promise<GenerationQuotaDTO>;
 }

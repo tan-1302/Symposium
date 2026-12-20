@@ -19,16 +19,20 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import { isSymposiumError, toUserMessage } from "@/domain/contracts";
 import type { EntityRef } from "@/domain/contracts";
+import { isSimulatedQuotaExhaustedError } from "@/domain/quota";
 import type {
   GenerationJobDTO,
   GenerationOperation,
 } from "@/domain/generation";
 
 import {
+  cacheStatusLabel,
   canCancelGenerationJob,
   canRetryGenerationJob,
+  formatQuotaResetUtc,
   generationFailureMessage,
   generationFailureTitle,
   generationPhaseSteps,
@@ -43,6 +47,8 @@ import {
   useCancelGenerationJob,
   useEntityGenerationJobs,
   useGenerationJob,
+  useGenerationQuota,
+  useResetSimulatedQuota,
   useRetryGenerationJob,
   useStartGeneration,
 } from "@/features/generation/queries/generation-queries";
@@ -94,12 +100,17 @@ export function GenerationPanel({
       ? entityKind === "observation"
       : entityKind === "connection";
 
+  const runtime = useApplicationRuntime();
   const jobsQuery = useEntityGenerationJobs(entityRef, isFormal);
+  const quotaQuery = useGenerationQuota(isFormal);
+  const quota = quotaQuery.data;
+  const resetQuotaMutation = useResetSimulatedQuota();
   const [confirmRegenerate, setConfirmRegenerate] = React.useState(false);
   const [regenerateError, setRegenerateError] = React.useState<string | null>(
     null,
   );
   const [actionError, setActionError] = React.useState<string | null>(null);
+  const [quotaBlocked, setQuotaBlocked] = React.useState(false);
   const pendingKeyRef = React.useRef<string | null>(null);
   const previousStateRef = React.useRef<{
     id: string;
@@ -172,6 +183,26 @@ export function GenerationPanel({
   const activeStepIndex = displayedJob
     ? generationStepIndex(displayedJob.state)
     : -1;
+  const cacheStatus = displayedJob?.cacheStatus ?? null;
+  const cacheStatusText = cacheStatusLabel(cacheStatus);
+  const cacheHit = cacheStatus === "hit";
+  const quotaExhausted = Boolean(
+    (quota && !quota.canGenerate) || quotaBlocked,
+  );
+  const demoCanResetQuota = Boolean(
+    runtime.capabilities.demo?.generation?.resetQuota,
+  );
+
+  async function handleResetQuota(): Promise<void> {
+    setActionError(null);
+    setRegenerateError(null);
+    try {
+      await resetQuotaMutation.mutateAsync();
+      setQuotaBlocked(false);
+    } catch (error) {
+      setActionError(toUserMessage(error));
+    }
+  }
 
   async function requestGeneration(
     requestedOperation: GenerationOperation,
@@ -179,6 +210,7 @@ export function GenerationPanel({
     if (jobActive || starting || archived) return;
     setActionError(null);
     setRegenerateError(null);
+    setQuotaBlocked(false);
     const idempotencyKey =
       pendingKeyRef.current ?? crypto.randomUUID();
     pendingKeyRef.current = idempotencyKey;
@@ -196,6 +228,9 @@ export function GenerationPanel({
     } catch (error) {
       setActionError(toUserMessage(error));
       setRegenerateError(toUserMessage(error));
+      if (isSimulatedQuotaExhaustedError(error)) {
+        setQuotaBlocked(true);
+      }
       if (
         !isSymposiumError(error) ||
         (error.code !== "transient" && error.code !== "internal")
@@ -218,10 +253,15 @@ export function GenerationPanel({
   async function retryJob(): Promise<void> {
     if (!displayedJob || !canRetry) return;
     setActionError(null);
+    setRegenerateError(null);
+    setQuotaBlocked(false);
     try {
       await retryMutation.mutateAsync(displayedJob.id);
     } catch (error) {
       setActionError(toUserMessage(error));
+      if (isSimulatedQuotaExhaustedError(error)) {
+        setQuotaBlocked(true);
+      }
     }
   }
 
@@ -263,11 +303,94 @@ export function GenerationPanel({
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2.5">
+        <div
+          data-testid="generation-quota"
+          data-quota-state={
+            quota
+              ? quota.state
+              : quotaQuery.isError
+                ? "unavailable"
+                : "loading"
+          }
+          data-quota-remaining={quota ? String(quota.remaining) : ""}
+          data-quota-allowance={quota ? String(quota.allowance) : ""}
+          data-quota-used={quota ? String(quota.used) : ""}
+          data-quota-reserved={quota ? String(quota.reserved) : ""}
+          data-quota-reset-at={quota?.resetsAt ?? ""}
+          role="status"
+          aria-live="polite"
+          className="glass-inset w-full rounded-2xl px-4 py-3.5"
+        >
+          {quotaQuery.isPending ? (
+            <p className="text-ui-sm text-muted-foreground">
+              Loading simulated demo allowance…
+            </p>
+          ) : quotaQuery.isError && !quota ? (
+            <p className="text-ui-sm text-muted-foreground">
+              Simulated demo allowance is unavailable right now. Generation
+              enforcement still runs in the demo repository.
+            </p>
+          ) : quota ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="outline">Simulated demo quota</Badge>
+                  <span className="text-ui-sm font-medium text-foreground">
+                    {quota.state === "exhausted"
+                      ? "Simulated demo allowance exhausted"
+                      : `${quota.remaining} of ${quota.allowance} remaining`}
+                  </span>
+                  {quota.state === "approaching" ? (
+                    <Badge tone="neutral">Approaching limit</Badge>
+                  ) : null}
+                  {quota.state === "exhausted" ? (
+                    <Badge tone="neutral">Exhausted</Badge>
+                  ) : null}
+                  <span className="numeric text-caption text-subtle-foreground">
+                    Used {quota.used} · Reserved {quota.reserved} · Resets{" "}
+                    {formatQuotaResetUtc(quota.resetsAt)}
+                  </span>
+                </div>
+                {demoCanResetQuota ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={resetQuotaMutation.isPending}
+                    onClick={() => void handleResetQuota()}
+                  >
+                    {resetQuotaMutation.isPending ? (
+                      <LoaderCircle
+                        className="size-4 animate-spin motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <RefreshCw
+                        className="size-4"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    )}
+                    Reset simulated quota (demo)
+                  </Button>
+                ) : null}
+              </div>
+              <p className="mt-1.5 max-w-[78ch] text-ui-sm leading-relaxed text-subtle-foreground">
+                {quota.state === "exhausted"
+                  ? "Fresh generation and regeneration are blocked for this period. Existing research, notes, sources and attachments remain fully accessible. A reusable cached result can still be validated and published without consuming allowance. No real AI credits, provider balances or money are involved."
+                  : "This is a deterministic demo allowance. No real AI credits, provider balances or money are consumed. Failed or cancelled attempts release their reservation; cache hits do not consume allowance."}
+              </p>
+            </>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2.5">
         {hasExistingRevision ? (
           <Button
             type="button"
             size="sm"
-            disabled={archived || jobActive || starting}
+            disabled={archived || jobActive || starting || quotaExhausted}
             onClick={() => {
               setRegenerateError(null);
               setConfirmRegenerate(true);
@@ -307,7 +430,33 @@ export function GenerationPanel({
             prevented.
           </span>
         ) : null}
+        {quotaExhausted && !hasExistingRevision ? (
+          <span className="text-ui-sm text-subtle-foreground">
+            Fresh generation is blocked while exhausted; requesting generation
+            will only succeed if a valid cached result is available.
+          </span>
+        ) : null}
       </div>
+
+      {quotaExhausted ? (
+        <p
+          role="status"
+          className="glass-inset mt-4 flex items-start gap-2.5 rounded-2xl px-3.5 py-3 text-ui-sm leading-relaxed text-foreground"
+        >
+          <AlertTriangle
+            className="mt-0.5 size-5 shrink-0"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+          <span>
+            Simulated demo allowance is exhausted. Existing knowledge and
+            personal research are unaffected.
+            {demoCanResetQuota
+              ? " Use Reset simulated quota (demo) to recover or wait for the period to reset."
+              : " Wait for the allowance period to reset."}
+          </span>
+        </p>
+      ) : null}
 
       {actionError ? (
         <p
@@ -329,6 +478,7 @@ export function GenerationPanel({
           data-job-id={displayedJob.id}
           data-job-state={displayedJob.state}
           data-job-attempt={String(displayedJob.attempt)}
+          data-job-cache-status={cacheStatus ?? ""}
           className="mt-5 border-t border-hairline pt-5"
         >
           <div
@@ -343,6 +493,15 @@ export function GenerationPanel({
               <Badge tone={jobStateTone(displayedJob.state)}>
                 {operationLabel(displayedJob.operation, entityRef)}
               </Badge>
+              {cacheStatusText ? (
+                <Badge
+                  tone={cacheHit ? "solid" : "outline"}
+                  data-testid="cache-status"
+                  data-cache-status={cacheStatus ?? ""}
+                >
+                  {cacheStatusText}
+                </Badge>
+              ) : null}
               <span className="numeric text-caption text-subtle-foreground">
                 Attempt {displayedJob.attempt}/{displayedJob.maxAttempts}
               </span>
@@ -373,9 +532,16 @@ export function GenerationPanel({
                 className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"
               >
                 {generationPhaseSteps.map((step, index) => {
+                  const skippedOnCacheHit =
+                    cacheHit &&
+                    (step.state === "retrieving" ||
+                      step.state === "generating");
                   const complete =
-                    displayedJob.state === "succeeded" || index < activeStepIndex;
-                  const current = index === activeStepIndex;
+                    !skippedOnCacheHit &&
+                    (displayedJob.state === "succeeded" ||
+                      index < activeStepIndex);
+                  const current =
+                    !skippedOnCacheHit && index === activeStepIndex;
                   return (
                     <li
                       key={step.state}
@@ -385,6 +551,7 @@ export function GenerationPanel({
                         current
                           ? "glass-inset text-foreground"
                           : "text-subtle-foreground",
+                        skippedOnCacheHit && "opacity-70",
                       )}
                     >
                       {complete ? (
@@ -409,7 +576,9 @@ export function GenerationPanel({
                       <span>
                         <span className="block font-medium">{step.label}</span>
                         <span className="block text-caption text-subtle-foreground">
-                          {step.description}
+                          {skippedOnCacheHit
+                            ? "Skipped — valid cached result reused."
+                            : step.description}
                         </span>
                       </span>
                     </li>
@@ -421,11 +590,9 @@ export function GenerationPanel({
 
           {isSucceeded ? (
             <p className="mt-4 max-w-[72ch] text-ui-sm leading-relaxed text-muted-foreground">
-              Simulated research was published as a new immutable revision and
-              set as the active revision. Stage 2 for this revision begins
-              locked; previously revealed revisions keep their own reveal
-              records. Personal research and historical revisions were not
-              modified.
+              {cacheHit
+                ? "Simulated research was reused from a validated workspace cache entry and published as a new immutable revision with fresh revision-local sources. Stage 2 for this revision begins locked; reveal records and personal research were not transferred or modified."
+                : "Simulated research was published as a new immutable revision and set as the active revision. Stage 2 for this revision begins locked; previously revealed revisions keep their own reveal records. Personal research and historical revisions were not modified."}
             </p>
           ) : null}
 
@@ -460,7 +627,10 @@ export function GenerationPanel({
                         type="button"
                         variant="secondary"
                         size="sm"
-                        disabled={retrying}
+                        disabled={
+                          retrying ||
+                          (quotaExhausted && !cacheHit)
+                        }
                         onClick={() => void retryJob()}
                       >
                         {retrying ? (
@@ -593,6 +763,16 @@ export function GenerationPanel({
               {regenerateError}
             </p>
           ) : null}
+          {quotaExhausted ? (
+            <p
+              role="status"
+              className="glass-inset mt-3 rounded-2xl px-3.5 py-3 text-ui-sm leading-relaxed text-muted-foreground"
+            >
+              Simulated demo allowance is exhausted, so explicit regeneration
+              cannot start. Reset the simulated quota (demo) or wait for the
+              period to reset.
+            </p>
+          ) : null}
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <Button
               type="button"
@@ -609,7 +789,7 @@ export function GenerationPanel({
             <Button
               type="button"
               size="sm"
-              disabled={starting}
+              disabled={starting || quotaExhausted}
               onClick={() => void requestGeneration("refresh")}
             >
               {starting ? (

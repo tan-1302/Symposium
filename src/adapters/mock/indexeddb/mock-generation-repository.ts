@@ -23,10 +23,20 @@ import {
   nextGenerationJobState,
   simulatedGenerationOperations,
   type CreateGenerationJobInput,
+  type GenerationCacheStatus,
   type GenerationJobDTO,
   type GenerationJobFilter,
   type GenerationJobState,
 } from "@/domain/generation";
+import {
+  createSimulatedQuotaExhaustedError,
+  DEFAULT_SIMULATED_QUOTA_ALLOWANCE,
+  generationQuotaDtoSchema,
+  MAX_SIMULATED_QUOTA_ALLOWANCE,
+  simulatedQuotaPeriodFor,
+  simulatedQuotaStateFor,
+  type GenerationQuotaDTO,
+} from "@/domain/quota";
 
 import type { GenerationRepository } from "@/application/ports/generation-repository";
 import type { DemoDatabase } from "@/adapters/mock/indexeddb/demo-database";
@@ -34,7 +44,9 @@ import type {
   ConnectionMemberRecord,
   ConnectionRecord,
   DemoDB,
+  GenerationCacheRecord,
   GenerationJobRecord,
+  GenerationQuotaRecord,
   ObservationRecord,
   RevisionRecord,
   SourceLinkRecord,
@@ -45,6 +57,14 @@ import {
   toConnectionEntity,
   toObservationEntity,
 } from "@/adapters/mock/indexeddb/mappers";
+import {
+  buildGenerationCacheRecord,
+  buildSimulatedCacheKey,
+  expectedFixtureVersion,
+  generationCacheRecordKey,
+  markGenerationCacheHit,
+  validateGenerationCacheRecord,
+} from "@/adapters/mock/indexeddb/generation-cache";
 import {
   connectionFixtureKeyForTitles,
   observationFixtureKeyForTitle,
@@ -63,6 +83,7 @@ export interface MockGenerationRepositoryOptions {
   readonly createId?: () => UUID;
   readonly phaseDelayMs?: number;
   readonly simulator?: GenerationSimulator;
+  readonly quotaAllowance?: number;
 }
 
 class PublicationAbort extends Error {
@@ -71,12 +92,19 @@ class PublicationAbort extends Error {
       | "stale_entity"
       | "membership_changed"
       | "entity_archived"
-      | "publication_failed",
+      | "publication_failed"
+      | "invalid_content"
+      | "cache_unavailable",
     readonly retryable: boolean,
   ) {
     super(code);
     this.name = "PublicationAbort";
   }
+}
+
+interface QuotaStoreLike {
+  get(key: string): Promise<GenerationQuotaRecord | undefined>;
+  put(value: GenerationQuotaRecord): Promise<unknown>;
 }
 
 function abortIfNeeded(signal?: AbortSignal): void {
@@ -101,6 +129,7 @@ function toJobDto(job: GenerationJobRecord): GenerationJobDTO {
       revisionId: job.revisionId,
       attempt: job.attempt,
       maxAttempts: job.maxAttempts,
+      cacheStatus: job.cacheStatus ?? null,
     },
     "generation job",
   );
@@ -155,6 +184,251 @@ export class MockGenerationRepository implements GenerationRepository {
   private isDue(job: GenerationJobRecord, now: string): boolean {
     if (this.phaseDelayMs <= 0) return true;
     return Date.parse(now) >= Date.parse(job.updatedAt) + this.phaseDelayMs;
+  }
+
+  private currentQuotaAllowance(): number {
+    const raw =
+      this.simulator.quotaAllowance ??
+      this.options.quotaAllowance ??
+      DEFAULT_SIMULATED_QUOTA_ALLOWANCE;
+    return Math.max(
+      0,
+      Math.min(MAX_SIMULATED_QUOTA_ALLOWANCE, Math.trunc(raw)),
+    );
+  }
+
+  private freshQuotaBucket(now: string): GenerationQuotaRecord {
+    const period = simulatedQuotaPeriodFor(now);
+    return {
+      key: `${this.options.userId}:${period.periodKey}`,
+      userId: this.options.userId,
+      periodKey: period.periodKey,
+      allowance: this.currentQuotaAllowance(),
+      used: 0,
+      reserved: 0,
+      workspaceUsage: {},
+      createdAt: now,
+      updatedAt: now,
+      resetsAt: period.resetsAt,
+    };
+  }
+
+  private quotaDtoFromRecord(
+    record: GenerationQuotaRecord,
+  ): GenerationQuotaDTO {
+    const workspace = record.workspaceUsage[this.options.workspaceId] ?? {
+      used: 0,
+      reserved: 0,
+    };
+    const remaining = Math.max(
+      0,
+      record.allowance - record.used - record.reserved,
+    );
+    return parseContract(
+      generationQuotaDtoSchema,
+      {
+        scope: "simulated-actor-period",
+        simulated: true,
+        period: "utc-day",
+        periodKey: record.periodKey,
+        allowance: record.allowance,
+        used: record.used,
+        reserved: record.reserved,
+        remaining,
+        workspaceUsed: workspace.used,
+        workspaceReserved: workspace.reserved,
+        canGenerate: remaining > 0,
+        state: simulatedQuotaStateFor(remaining, record.allowance),
+        resetsAt: record.resetsAt,
+        updatedAt: record.updatedAt,
+      },
+      "generation quota",
+    );
+  }
+
+  private async reserveQuotaInTx(
+    store: QuotaStoreLike,
+    now: string,
+  ): Promise<{ periodKey: string; units: number }> {
+    const period = simulatedQuotaPeriodFor(now);
+    const key = `${this.options.userId}:${period.periodKey}`;
+    const existing = await store.get(key);
+    const bucket =
+      existing && existing.periodKey === period.periodKey
+        ? existing
+        : this.freshQuotaBucket(now);
+    const remaining = bucket.allowance - bucket.used - bucket.reserved;
+    if (remaining <= 0) {
+      throw createSimulatedQuotaExhaustedError();
+    }
+    const workspace = bucket.workspaceUsage[this.options.workspaceId] ?? {
+      used: 0,
+      reserved: 0,
+    };
+    const updated: GenerationQuotaRecord = {
+      ...bucket,
+      reserved: bucket.reserved + 1,
+      workspaceUsage: {
+        ...bucket.workspaceUsage,
+        [this.options.workspaceId]: {
+          used: workspace.used,
+          reserved: workspace.reserved + 1,
+        },
+      },
+      updatedAt: now,
+    };
+    await store.put(updated);
+    return { periodKey: period.periodKey, units: 1 };
+  }
+
+  private async releaseQuotaReservationInTx(
+    store: QuotaStoreLike,
+    job: GenerationJobRecord,
+    now: string,
+  ): Promise<void> {
+    if (
+      job.quotaState !== "reserved" ||
+      !job.quotaUnits ||
+      job.quotaUnits <= 0
+    ) {
+      return;
+    }
+    const periodKey =
+      job.quotaPeriodKey ?? simulatedQuotaPeriodFor(job.createdAt).periodKey;
+    const key = `${job.requestedBy}:${periodKey}`;
+    const bucket = await store.get(key);
+    if (!bucket) return;
+    const workspace = bucket.workspaceUsage[job.workspaceId] ?? {
+      used: 0,
+      reserved: 0,
+    };
+    const updated: GenerationQuotaRecord = {
+      ...bucket,
+      reserved: Math.max(0, bucket.reserved - job.quotaUnits),
+      workspaceUsage: {
+        ...bucket.workspaceUsage,
+        [job.workspaceId]: {
+          used: workspace.used,
+          reserved: Math.max(0, workspace.reserved - job.quotaUnits),
+        },
+      },
+      updatedAt: now,
+    };
+    await store.put(updated);
+  }
+
+  private async settleQuotaConsumptionInTx(
+    store: QuotaStoreLike,
+    job: GenerationJobRecord,
+    now: string,
+  ): Promise<boolean> {
+    if (
+      job.quotaState !== "reserved" ||
+      !job.quotaUnits ||
+      job.quotaUnits <= 0
+    ) {
+      return false;
+    }
+    const periodKey =
+      job.quotaPeriodKey ?? simulatedQuotaPeriodFor(job.createdAt).periodKey;
+    const key = `${job.requestedBy}:${periodKey}`;
+    const existing = await store.get(key);
+    const bucket =
+      existing ??
+      {
+        ...this.freshQuotaBucket(now),
+        key,
+        periodKey,
+        resetsAt: simulatedQuotaPeriodFor(job.createdAt).resetsAt,
+      };
+    const workspace = bucket.workspaceUsage[job.workspaceId] ?? {
+      used: 0,
+      reserved: 0,
+    };
+    const updated: GenerationQuotaRecord = {
+      ...bucket,
+      reserved: Math.max(0, bucket.reserved - job.quotaUnits),
+      used: bucket.used + job.quotaUnits,
+      workspaceUsage: {
+        ...bucket.workspaceUsage,
+        [job.workspaceId]: {
+          used: workspace.used + job.quotaUnits,
+          reserved: Math.max(0, workspace.reserved - job.quotaUnits),
+        },
+      },
+      updatedAt: now,
+    };
+    await store.put(updated);
+    return true;
+  }
+
+  async getQuota(signal?: AbortSignal): Promise<GenerationQuotaDTO> {
+    abortIfNeeded(signal);
+    const db = await this.open();
+    const now = this.now();
+    const period = simulatedQuotaPeriodFor(now);
+    const existing = await db.get(
+      "generationQuota",
+      `${this.options.userId}:${period.periodKey}`,
+    );
+    if (existing && existing.periodKey === period.periodKey) {
+      return this.quotaDtoFromRecord(existing);
+    }
+    return this.quotaDtoFromRecord(this.freshQuotaBucket(now));
+  }
+
+  /** Demo-only recovery control; never exposed as a production client API. */
+  async resetQuota(): Promise<GenerationQuotaDTO> {
+    const db = await this.open();
+    const tx = db.transaction("generationQuota", "readwrite");
+    try {
+      const now = this.now();
+      const bucket = this.freshQuotaBucket(now);
+      await tx.objectStore("generationQuota").put(bucket);
+      await tx.done;
+      return this.quotaDtoFromRecord(bucket);
+    } catch (error) {
+      try {
+        tx.abort();
+      } catch {
+        // Already completed or aborted.
+      }
+      try {
+        await tx.done;
+      } catch {
+        // Expected AbortError.
+      }
+      throw error;
+    }
+  }
+
+  /** Demo-only cache maintenance; clears only this workspace/actor scope. */
+  async clearCache(): Promise<number> {
+    const db = await this.open();
+    const tx = db.transaction("generationCache", "readwrite");
+    try {
+      const store = tx.objectStore("generationCache");
+      const records = await store
+        .index("by-scope")
+        .getAll([this.options.workspaceId, this.options.userId]);
+      for (const record of records) {
+        await store.delete(record.key);
+      }
+      await tx.done;
+      return records.length;
+    } catch (error) {
+      try {
+        tx.abort();
+      } catch {
+        // Already completed or aborted.
+      }
+      try {
+        await tx.done;
+      } catch {
+        // Expected AbortError.
+      }
+      throw error;
+    }
   }
 
   async createJob(
@@ -224,6 +498,8 @@ export class MockGenerationRepository implements GenerationRepository {
         "connections",
         "connectionMembers",
         "revisions",
+        "generationQuota",
+        "generationCache",
       ],
       "readwrite",
     );
@@ -254,6 +530,10 @@ export class MockGenerationRepository implements GenerationRepository {
       let targetVersion: number;
       let fixtureKey: string | null;
       let memberSnapshot: GenerationJobRecord["memberSnapshot"] = null;
+      let observationCacheTitle: string | undefined;
+      let connectionCacheMembers:
+        | Array<{ id: UUID; title: string; version: number }>
+        | undefined;
 
       if (parsed.target.type === "observation") {
         const observation = await tx
@@ -288,6 +568,7 @@ export class MockGenerationRepository implements GenerationRepository {
         }
         targetVersion = observation.version;
         fixtureKey = observationFixtureKeyForTitle(observation.title);
+        observationCacheTitle = observation.title;
       } else {
         const connection = await tx
           .objectStore("connections")
@@ -355,6 +636,11 @@ export class MockGenerationRepository implements GenerationRepository {
           titles.push(member.title);
         }
         memberSnapshot = { memberIds, inputVersions };
+        connectionCacheMembers = memberIds.map((memberId, index) => ({
+          id: memberId,
+          title: titles[index] ?? "",
+          version: inputVersions[memberId] ?? 0,
+        }));
         fixtureKey = connectionFixtureKeyForTitles(titles);
       }
 
@@ -405,6 +691,74 @@ export class MockGenerationRepository implements GenerationRepository {
         return toJobDto(active);
       }
 
+      // Cache lookup precedes quota reservation. A valid workspace/actor cache
+      // hit reuses validated simulated research without consuming quota or
+      // repeating retrieval/generation phases. Explicit regeneration bypasses
+      // cache reads and always performs fresh generation.
+      let cacheKey: string | null = null;
+      if (fixtureKey) {
+        const fixtureVersion = expectedFixtureVersion(fixtureKey);
+        cacheKey = buildSimulatedCacheKey(
+          parsed.target.type === "observation"
+            ? {
+                workspaceId: this.options.workspaceId,
+                userId: this.options.userId,
+                entityType: "observation",
+                fixtureKey,
+                fixtureVersion,
+                observationTitle: observationCacheTitle,
+              }
+            : {
+                workspaceId: this.options.workspaceId,
+                userId: this.options.userId,
+                entityType: "connection",
+                fixtureKey,
+                fixtureVersion,
+                members: connectionCacheMembers,
+              },
+        );
+      }
+      let cacheStatus: GenerationCacheStatus = "miss";
+      if (parsed.operation === "refresh") {
+        cacheStatus = "bypass";
+      } else if (cacheKey && fixtureKey) {
+        const cacheStore = tx.objectStore("generationCache");
+        const cacheRecord = await cacheStore.get(
+          generationCacheRecordKey(
+            this.options.workspaceId,
+            this.options.userId,
+            cacheKey,
+          ),
+        );
+        if (cacheRecord) {
+          const validation = validateGenerationCacheRecord(cacheRecord, {
+            workspaceId: this.options.workspaceId,
+            userId: this.options.userId,
+            entityType: parsed.target.type,
+            fixtureKey,
+          });
+          cacheStatus = validation.status;
+        } else {
+          const priorDifferentKey = targetJobs.find(
+            (job) => job.cacheKey && job.cacheKey !== cacheKey,
+          );
+          cacheStatus = priorDifferentKey ? "invalidated" : "miss";
+        }
+      }
+
+      let quotaUnits = 0;
+      let quotaState: GenerationJobRecord["quotaState"] = "none";
+      let quotaPeriodKey: string | null = null;
+      if (cacheStatus !== "hit") {
+        const reservation = await this.reserveQuotaInTx(
+          tx.objectStore("generationQuota"),
+          now,
+        );
+        quotaUnits = reservation.units;
+        quotaState = "reserved";
+        quotaPeriodKey = reservation.periodKey;
+      }
+
       const job: GenerationJobRecord = {
         id: this.createId(),
         workspaceId: this.options.workspaceId,
@@ -421,6 +775,11 @@ export class MockGenerationRepository implements GenerationRepository {
         retryable: false,
         result: null,
         revisionId: null,
+        cacheStatus,
+        cacheKey,
+        quotaUnits,
+        quotaState,
+        quotaPeriodKey,
         createdAt: now,
         updatedAt: now,
         startedAt: null,
@@ -503,7 +862,10 @@ export class MockGenerationRepository implements GenerationRepository {
   async cancelJob(jobId: UUID, signal?: AbortSignal): Promise<GenerationJobDTO> {
     abortIfNeeded(signal);
     const db = await this.open();
-    const tx = db.transaction("generationJobs", "readwrite");
+    const tx = db.transaction(
+      ["generationJobs", "generationQuota"],
+      "readwrite",
+    );
     try {
       const store = tx.objectStore("generationJobs");
       const job = await store.get(jobId);
@@ -521,11 +883,18 @@ export class MockGenerationRepository implements GenerationRepository {
         );
       }
       const now = this.now();
+      await this.releaseQuotaReservationInTx(
+        tx.objectStore("generationQuota"),
+        job,
+        now,
+      );
       const updated: GenerationJobRecord = {
         ...job,
         state: "cancelled",
         safeErrorCode: "cancelled",
         retryable: false,
+        quotaState:
+          job.quotaState === "reserved" ? "released" : job.quotaState,
         updatedAt: now,
         completedAt: now,
       };
@@ -550,9 +919,13 @@ export class MockGenerationRepository implements GenerationRepository {
   async retryJob(jobId: UUID, signal?: AbortSignal): Promise<GenerationJobDTO> {
     abortIfNeeded(signal);
     const db = await this.open();
-    const tx = db.transaction("generationJobs", "readwrite");
+    const tx = db.transaction(
+      ["generationJobs", "generationQuota"],
+      "readwrite",
+    );
     try {
       const store = tx.objectStore("generationJobs");
+      const quotaStore = tx.objectStore("generationQuota");
       const job = await store.get(jobId);
       if (!this.owns(job)) {
         throw new SymposiumError("not_found", "Generation job was not found.");
@@ -573,11 +946,14 @@ export class MockGenerationRepository implements GenerationRepository {
       }
       const now = this.now();
       if (job.attempt >= job.maxAttempts) {
+        await this.releaseQuotaReservationInTx(quotaStore, job, now);
         const exhausted: GenerationJobRecord = {
           ...job,
           state: "failed",
           safeErrorCode: "retry_exhausted",
           retryable: false,
+          quotaState:
+            job.quotaState === "reserved" ? "released" : job.quotaState,
           updatedAt: now,
           completedAt: now,
         };
@@ -585,12 +961,30 @@ export class MockGenerationRepository implements GenerationRepository {
         await tx.done;
         return toJobDto(exhausted);
       }
+      // A failed attempt releases its reservation; retry re-checks and
+      // re-reserves quota atomically unless this is a free cache-hit job.
+      if (job.quotaState === "reserved") {
+        await this.releaseQuotaReservationInTx(quotaStore, job, now);
+      }
+      let quotaUnits = job.quotaUnits ?? 0;
+      let quotaState: GenerationJobRecord["quotaState"] =
+        job.quotaState === "reserved" ? "released" : job.quotaState;
+      let quotaPeriodKey = job.quotaPeriodKey ?? null;
+      if (job.cacheStatus !== "hit") {
+        const reservation = await this.reserveQuotaInTx(quotaStore, now);
+        quotaUnits = reservation.units;
+        quotaState = "reserved";
+        quotaPeriodKey = reservation.periodKey;
+      }
       const updated: GenerationJobRecord = {
         ...job,
         state: "queued",
         attempt: job.attempt + 1,
         safeErrorCode: null,
         retryable: false,
+        quotaUnits,
+        quotaState,
+        quotaPeriodKey,
         updatedAt: now,
         completedAt: null,
       };
@@ -670,7 +1064,10 @@ export class MockGenerationRepository implements GenerationRepository {
     now: string,
   ): Promise<GenerationJobDTO> {
     const db = await this.open();
-    const tx = db.transaction("generationJobs", "readwrite");
+    const tx = db.transaction(
+      ["generationJobs", "generationQuota"],
+      "readwrite",
+    );
     try {
       const store = tx.objectStore("generationJobs");
       const job = await store.get(jobId);
@@ -681,11 +1078,18 @@ export class MockGenerationRepository implements GenerationRepository {
         await tx.done;
         return toJobDto(job);
       }
+      await this.releaseQuotaReservationInTx(
+        tx.objectStore("generationQuota"),
+        job,
+        now,
+      );
       const updated: GenerationJobRecord = {
         ...job,
         state: terminalState,
         safeErrorCode: code,
         retryable,
+        quotaState:
+          job.quotaState === "reserved" ? "released" : job.quotaState,
         updatedAt: now,
         completedAt: terminalState === "failed" ? now : null,
       };
@@ -740,24 +1144,9 @@ export class MockGenerationRepository implements GenerationRepository {
   private async publishJob(
     jobId: UUID,
     job: GenerationJobRecord,
-    fixture: SimulatedResearchFixture,
+    fixture: SimulatedResearchFixture | null,
     now: string,
   ): Promise<GenerationJobDTO> {
-    const sourceIdMap = new Map<string, UUID>(
-      fixture.sources.map((source) => [source.id, this.createId()]),
-    );
-    const { stage1, stage2 } = remapFixtureSources(fixture, sourceIdMap);
-    const remappedFixture: SimulatedResearchFixture = {
-      ...fixture,
-      stage1,
-      stage2,
-      sources: fixture.sources.map((source) => ({
-        ...source,
-        id: sourceIdMap.get(source.id)!,
-      })),
-    };
-    validateSimulatedFixture(remappedFixture);
-
     const db = await this.open();
     const tx = db.transaction(
       [
@@ -768,6 +1157,8 @@ export class MockGenerationRepository implements GenerationRepository {
         "revisions",
         "sources",
         "sourceLinks",
+        "generationQuota",
+        "generationCache",
       ],
       "readwrite",
     );
@@ -780,6 +1171,8 @@ export class MockGenerationRepository implements GenerationRepository {
       const revisionsStore = tx.objectStore("revisions");
       const sourcesStore = tx.objectStore("sources");
       const linksStore = tx.objectStore("sourceLinks");
+      const quotaStore = tx.objectStore("generationQuota");
+      const cacheStore = tx.objectStore("generationCache");
 
       const current = await jobsStore.get(jobId);
       if (!this.owns(current)) {
@@ -788,6 +1181,56 @@ export class MockGenerationRepository implements GenerationRepository {
       if (current.state !== "publishing") {
         await tx.done;
         return toJobDto(current);
+      }
+
+      const cacheStatus: GenerationCacheStatus = current.cacheStatus ?? "miss";
+      let templateFixture: SimulatedResearchFixture | null = fixture;
+      let cacheRecord: GenerationCacheRecord | undefined;
+      if (cacheStatus === "hit") {
+        if (!current.cacheKey) {
+          throw new PublicationAbort("cache_unavailable", false);
+        }
+        const cacheKeyId = generationCacheRecordKey(
+          this.options.workspaceId,
+          this.options.userId,
+          current.cacheKey,
+        );
+        cacheRecord = await cacheStore.get(cacheKeyId);
+        const validation = validateGenerationCacheRecord(cacheRecord, {
+          workspaceId: this.options.workspaceId,
+          userId: this.options.userId,
+          entityType: job.target.type,
+          fixtureKey: job.fixtureKey ?? "",
+        });
+        if (validation.status !== "hit") {
+          throw new PublicationAbort("cache_unavailable", false);
+        }
+        templateFixture = validation.fixture;
+      }
+      if (!templateFixture) {
+        throw new PublicationAbort("cache_unavailable", false);
+      }
+
+      const sourceIdMap = new Map<string, UUID>(
+        templateFixture.sources.map((source) => [source.id, this.createId()]),
+      );
+      let stage1: SimulatedResearchFixture["stage1"];
+      let stage2: SimulatedResearchFixture["stage2"];
+      try {
+        const remapped = remapFixtureSources(templateFixture, sourceIdMap);
+        stage1 = remapped.stage1;
+        stage2 = remapped.stage2;
+        validateSimulatedFixture({
+          ...templateFixture,
+          stage1,
+          stage2,
+          sources: templateFixture.sources.map((source) => ({
+            ...source,
+            id: sourceIdMap.get(source.id)!,
+          })),
+        });
+      } catch {
+        throw new PublicationAbort("invalid_content", true);
       }
 
       let entity: ObservationRecord | ConnectionRecord | undefined;
@@ -864,16 +1307,17 @@ export class MockGenerationRepository implements GenerationRepository {
           : null,
         schemaVersion: 1,
         provenance: {
-          ...fixture.provenance,
-          fixtureKey: fixture.fixtureKey,
+          ...templateFixture.provenance,
+          fixtureKey: templateFixture.fixtureKey,
           simulated: "true",
+          ...(current.cacheStatus ? { cacheStatus: current.cacheStatus } : {}),
         },
         createdBy: this.options.userId,
         createdAt: now,
       };
       await revisionsStore.put(revision);
 
-      for (const source of fixture.sources) {
+      for (const source of templateFixture.sources) {
         const mappedId = sourceIdMap.get(source.id);
         if (!mappedId) {
           throw new SymposiumError(
@@ -908,9 +1352,44 @@ export class MockGenerationRepository implements GenerationRepository {
         await linksStore.put(link);
       }
 
-      // Inject failure after staging writes so the transaction rollback path is
-      // exercised end to end: no revision, source, link, entity pointer or job
-      // success state may survive.
+      if (current.cacheKey) {
+        const cacheKeyId = generationCacheRecordKey(
+          this.options.workspaceId,
+          this.options.userId,
+          current.cacheKey,
+        );
+        if (cacheStatus === "hit") {
+          if (!cacheRecord) {
+            throw new PublicationAbort("cache_unavailable", false);
+          }
+          await cacheStore.put(markGenerationCacheHit(cacheRecord, now));
+        } else {
+          const existing = await cacheStore.get(cacheKeyId);
+          const nextCacheRecord = buildGenerationCacheRecord({
+            workspaceId: this.options.workspaceId,
+            userId: this.options.userId,
+            cacheKey: current.cacheKey,
+            fixture: templateFixture,
+            now,
+            existing:
+              existing && existing.fixtureKey === templateFixture.fixtureKey
+                ? existing
+                : undefined,
+          });
+          await cacheStore.put(nextCacheRecord);
+        }
+      }
+
+      let nextQuotaState: GenerationJobRecord["quotaState"] =
+        current.quotaState ?? "none";
+      if (nextQuotaState === "reserved") {
+        await this.settleQuotaConsumptionInTx(quotaStore, current, now);
+        nextQuotaState = "consumed";
+      }
+
+      // Inject failure after staging writes (revision, sources, links, cache,
+      // quota settlement) so the transaction rollback path is exercised end to
+      // end: no partial artifact or accounting state may survive.
       if (this.simulator.consumeFault("publication")) {
         throw new PublicationAbort("publication_failed", true);
       }
@@ -937,6 +1416,7 @@ export class MockGenerationRepository implements GenerationRepository {
         revisionId,
         safeErrorCode: null,
         retryable: false,
+        quotaState: nextQuotaState,
         startedAt: current.startedAt ?? now,
         completedAt: now,
         updatedAt: now,
@@ -986,7 +1466,14 @@ export class MockGenerationRepository implements GenerationRepository {
     }
 
     switch (job.state) {
-      case "queued":
+      case "queued": {
+        if (job.cacheStatus === "hit") {
+          // Cache hits skip retrieval/generation simulation and proceed
+          // directly to validation/publication.
+          return this.transitionSimple(jobId, "queued", "validating", now);
+        }
+        return this.transitionSimple(jobId, "queued", "retrieving", now);
+      }
       case "retrieving": {
         const next = nextGenerationJobState(job.state);
         if (!next) return toJobDto(job);
@@ -1017,6 +1504,29 @@ export class MockGenerationRepository implements GenerationRepository {
         if (this.simulator.consumeFault("validation")) {
           return this.failJob(jobId, "failed", "invalid_content", true, now);
         }
+        if (job.cacheStatus === "hit") {
+          if (!job.cacheKey || !job.fixtureKey) {
+            return this.failJob(jobId, "failed", "cache_unavailable", false, now);
+          }
+          const cacheRecord = await db.get(
+            "generationCache",
+            generationCacheRecordKey(
+              this.options.workspaceId,
+              this.options.userId,
+              job.cacheKey,
+            ),
+          );
+          const validation = validateGenerationCacheRecord(cacheRecord, {
+            workspaceId: this.options.workspaceId,
+            userId: this.options.userId,
+            entityType: job.target.type,
+            fixtureKey: job.fixtureKey,
+          });
+          if (validation.status !== "hit") {
+            return this.failJob(jobId, "failed", "cache_unavailable", false, now);
+          }
+          return this.transitionSimple(jobId, "validating", "publishing", now);
+        }
         try {
           this.loadValidatedFixture(job.fixtureKey);
         } catch (error) {
@@ -1036,6 +1546,9 @@ export class MockGenerationRepository implements GenerationRepository {
         return this.transitionSimple(jobId, "validating", "publishing", now);
       }
       case "publishing": {
+        if (job.cacheStatus === "hit") {
+          return this.publishJob(jobId, job, null, now);
+        }
         let fixture: SimulatedResearchFixture;
         try {
           fixture = this.loadValidatedFixture(job.fixtureKey);

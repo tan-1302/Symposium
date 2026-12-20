@@ -182,6 +182,22 @@ export function DemoDataControls() {
               >
                 Release publication barrier
               </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={() => void generationControls.resetQuota()}
+              >
+                Reset simulated quota
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={() => void generationControls.clearCache()}
+              >
+                Clear simulated cache
+              </Button>
             </>
           ) : null}
         </div>

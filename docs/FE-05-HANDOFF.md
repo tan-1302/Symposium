@@ -119,6 +119,8 @@
 
 ## 5. Data Integrity Verification
 
+> **FE-06-R1 verification correction (2026-12-19):** Two localized weaknesses identified in independent review were corrected in `scripts/verify-fe05.mjs`. Scenario D now establishes **nonempty** historical Connection fixtures through supported generation/reveal/regeneration before membership mutation (verified: 2 revisions, 2 ordered membership snapshots, 4 revision-specific source links, 1 reveal record, 1 personal research entry) and asserts exact snapshot preservation after `activeRevisionId` invalidation. Scenario F now inspects the real TanStack Query cache via the approved demo instrumentation (`__SYMPOSIUM_DEMO__.queryCache()`, 12 entries in the verified run) and asserts private/locked canaries are absent; unavailable or empty instrumentation fails/blocks verification instead of logging a false pass. Final corrected run: **21/21 groups PASS** on the FE-06-R1 production build.
+
 | Scenario | Verification | Result |
 |----------|-------------|--------|
 | A | Canonical UUID identity | ✅ PASS |

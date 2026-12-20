@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
+import { isSimulatedQuotaExhaustedError } from "@/domain/quota";
 import {
   isSymposiumError,
   toUserMessage,
@@ -228,6 +229,18 @@ export function CreateEntityPanel({
               { type: "observation", id: created.id },
               created.version,
             );
+          } catch (error) {
+            // Entity creation and generation are separate idempotent
+            // mutations. A simulated quota rejection leaves the newly created
+            // entity as a safe draft and opens its workspace instead of
+            // duplicating the entity or discarding it.
+            if (isSimulatedQuotaExhaustedError(error)) {
+              setGenerating(false);
+              onClose();
+              router.push(`/observations/${created.id}`);
+              return;
+            }
+            throw error;
           } finally {
             setGenerating(false);
           }
@@ -275,6 +288,14 @@ export function CreateEntityPanel({
             { type: "connection", id: created.id },
             created.version,
           );
+        } catch (error) {
+          if (isSimulatedQuotaExhaustedError(error)) {
+            setGenerating(false);
+            onClose();
+            router.push(`/connections/${created.id}`);
+            return;
+          }
+          throw error;
         } finally {
           setGenerating(false);
         }

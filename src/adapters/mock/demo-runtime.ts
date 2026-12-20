@@ -179,6 +179,28 @@ export class DemoRuntime implements IdentityPort {
     return this.generationSimulator.snapshot();
   }
 
+  setGenerationQuotaAllowance(units: number): void {
+    this.generationSimulator.setQuotaAllowance(units);
+  }
+
+  private generationRepositoryForCurrentSession(): MockGenerationRepository {
+    const session = this.getSnapshot();
+    return new MockGenerationRepository({
+      database: this.database,
+      workspaceId: session.workspaceId,
+      userId: session.userId,
+      simulator: this.generationSimulator,
+    });
+  }
+
+  async resetGenerationQuota(): Promise<void> {
+    await this.generationRepositoryForCurrentSession().resetQuota();
+  }
+
+  async clearGenerationCache(): Promise<number> {
+    return this.generationRepositoryForCurrentSession().clearCache();
+  }
+
   /** Presentation alias seam; never a key and absent in a real backend. */
   getRelationshipAliases(): Readonly<Record<string, string>> {
     return demoRelationshipAliases;

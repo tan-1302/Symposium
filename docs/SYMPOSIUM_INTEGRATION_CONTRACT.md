@@ -320,6 +320,103 @@ adapter and does not activate HTTP generation or any external provider.
   null) so historical Connection membership and simulated/research provenance
   are displayable. Existing BE-04 responses omitting these fields remain valid.
 
+### FE-06-R1 simulated quota contract (additive, demo policy)
+
+- `GenerationQuotaDTO` (strict, safe metadata only):
+  `{scope: "simulated-actor-period", simulated: true, period: "utc-day",
+  periodKey: "YYYY-MM-DD", allowance, used, reserved, remaining,
+  workspaceUsed, workspaceReserved, canGenerate, state:
+  "available" | "approaching" | "exhausted", resetsAt, updatedAt}`.
+  `GenerationRepository.getQuota()` / `KnowledgeServiceApi.getGenerationQuota()`
+  expose it. It contains no Stage 2 content, source metadata or real billing
+  values.
+- **Scope and period (demo decision):** bucket key is
+  `userId + UTC-day periodKey`; reservations record workspace attribution via
+  a per-workspace usage map. Switching demo actors gets an independent bucket;
+  the same actor switching workspaces cannot bypass the actor-period allowance.
+  Period resets at next UTC midnight; old period buckets remain only to settle
+  or release existing reservations. `resetsAt` is returned for UI copy.
+- **Synthetic allowance:** default `5` units per actor per UTC day (configurable
+  demo/test value; not production policy or pricing). Demo control
+  `__SYMPOSIUM_DEMO__.quota.setAllowance(n)` configures new/reset buckets; the
+  persisted bucket allowance is authoritative across reloads. `approaching`
+  applies when some allowance is used/reserved and remaining is at or below
+  `max(1, ceil(allowance * 0.2))`; full allowance is `available`; zero is
+  `exhausted`.
+- **Accounting semantics (demo policy, future-replaceable):** for cache
+  miss/bypass/invalidated/incompatible/unavailable jobs, `createJob` atomically
+  reserves 1 unit with job creation (`quotaState: "reserved"`). On successful
+  publication the reservation settles to `consumed` in the same revision
+  transaction. Any failure transition, cancellation or retry-exhaustion
+  releases the reservation (`quotaState: "released"`); retry performs a fresh
+  atomic quota recheck/reserve before re-queueing. Cache hits reserve/consume
+  `0` units (`quotaUnits: 0`, `quotaState: "none"`) and are permitted even when
+  the allowance is exhausted, matching the master-plan flow (cache-hit branch
+  occurs before quota reservation). Duplicate idempotency replay and active-job
+  dedupe never reserve or consume again.
+- **Typed rejection:** quota exhaustion returns HTTP-429-compatible
+  `SymposiumError("rate_limited", message, {fieldErrors: {quota:
+  ["simulated_quota_exhausted"]}})`; UI distinguishes it with
+  `isSimulatedQuotaExhaustedError`. Rejection creates no job, revision,
+  idempotency record or cache entry. Existing research/personal data remains
+  accessible.
+- **Recovery:** demo-only reset control (`reset simulated quota`) recreates the
+  current actor-period bucket with the configured demo allowance and is
+  available through the generation panel and demo controls; it is absent in
+  API composition and not a production client capability.
+
+### FE-06-R1 simulated cache contract (additive, demo policy)
+
+- `GenerationJobDTO` gains optional `cacheStatus: "miss" | "hit" | "bypass" |
+  "invalidated" | "incompatible" | "unavailable" | null`; job records also
+  persist internal `cacheKey`, `quotaUnits`, `quotaState`, `quotaPeriodKey`.
+  Job DTOs/progress responses never contain cached documents or Stage 2.
+  `GenerationCacheRecord` stores validated template content
+  (Stage 1 + Stage 2 + fixture source definitions + provenance) and safe
+  metadata (`schemaVersion`, `policyVersion`, `fixtureVersion`, `fixtureKey`,
+  `hitCount`, `lastHitAt`); it is never returned directly by a public query.
+- **Cache identity:** canonical hash over cache schema version (`1`), policy
+  version (`fe06-r1.1`), workspace id, requesting actor id (audience scope),
+  entity type/operation, `fixtureKey`, expected fixture version, language
+  default, and relevant normalized inputs:
+  - Observation: conservative NFKC/trim/case-fold/whitespace-collapsed title.
+  - Connection: ordered array of `{memberObservationId, normalizedTitle,
+    memberVersion}` in canonical membership order.
+  Raw client titles alone are never authoritative; entity ids are not part of
+  Observation identity (enabling reuse for a new entity with identical input)
+  but member identity/version/order is part of Connection identity. The demo
+  hash is a deterministic non-cryptographic local key; production must use a
+  cryptographic canonical hash. Cache records are keyed
+  `workspaceId:userId:cacheKey` (no cross-actor or cross-workspace reuse).
+- **Lookup/status:** cache lookup happens after entity validation and
+  idempotency/active-job checks but before quota reservation. `refresh`
+  (explicit regeneration) always bypasses cache reads (`bypass`) and writes the
+  fresh validated result at publication. Valid compatible entry → `hit`;
+  missing entry with a prior job for the same target using a different key →
+  `invalidated`; metadata/schema/policy/fixture mismatch → `incompatible`;
+  malformed/unvalidatable cached payload → `unavailable`. Incompatible/
+  unavailable entries are treated as misses, fresh fixture output is generated
+  and the cache entry is repaired atomically at publication.
+- **Hit behaviour:** cache hits skip `retrieving`/`generating` phases
+  (`queued → validating → publishing → succeeded`), still validate cached
+  content against the approved Zod/source/spoiler rules inside the publication
+  transaction, then publish a **new immutable revision** for the target entity
+  with fresh revision-local source UUIDs and independent locked Stage 2/reveal
+  state. Cached content is never copied into another actor's or entity's
+  research, reveal records or personal research. Cache hits are free of
+  simulated quota per the master-plan cache-hit/quota-miss branch; explicit
+  regeneration (`refresh`) and cache-miss paths consume quota. Concurrent hit
+  publications are serialized transactionally and increment `hitCount` once per
+  successful publication; failed/cancelled/stale/archived hit jobs roll back
+  cache metadata and publish nothing.
+- **Invalidation:** changing relevant Observation input (title), Connection
+  membership/order or member version changes cache identity; old entries remain
+  preserved for historical inputs but cannot be selected as current. A policy/
+  schema bump or corrupt entry is reported as incompatible/unavailable rather
+  than reused. Cache entries contain both stages locally; all spoiler
+  protections remain those of the learning projection, job DTO, search and
+  previews (raw demo storage is not a production security boundary).
+
 ### Future AI integration requirements
 
 - Implement the same `GenerationRepository` port through an authorized HTTP /
@@ -334,8 +431,17 @@ adapter and does not activate HTTP generation or any external provider.
   `simulated-demo` marker; the UI already labels simulated provenance and can
   display real provenance through the same optional summary field.
 - Add HTTP contract tests for duplicate idempotency, stale publication,
-  cancellation, archival and actor/workspace/revision spoiler canaries before
-  enabling the real adapter. Do not ship demo fixtures/globals in production.
+  cancellation, archival, actor/workspace/revision spoiler canaries, quota
+  races and cache reuse/invalidation before enabling the real adapter. Do not
+  ship demo fixtures/globals in production.
+- Implement production quotas and caching per DB D08/D09: server-side quota
+  buckets/grants with atomic reservation/settlement/release (user and global
+  budget locks, expiry recovery) and a workspace-scoped durable generation
+  cache keyed by cryptographic canonical input hash + provider/model/prompt/
+  schema/retrieval versions with typed artifact links. Cache hits must still
+  publish/attach authorized content with fresh entity-local sources and no
+  copied reveal state; real billing/provider limits belong exclusively to the
+  server, never this demo simulation.
 
 ## C06 — Integration acceptance matrix
 

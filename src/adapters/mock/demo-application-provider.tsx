@@ -71,6 +71,10 @@ export function DemoApplicationProvider({
               demoRuntime.corruptNextGenerationFixture(),
             clearFaults: () => demoRuntime.clearGenerationFaults(),
             snapshot: () => demoRuntime.getGenerationSimulatorSnapshot(),
+            setQuotaAllowance: (units: number) =>
+              demoRuntime.setGenerationQuotaAllowance(units),
+            resetQuota: () => demoRuntime.resetGenerationQuota(),
+            clearCache: () => demoRuntime.clearGenerationCache(),
           },
         },
       },
@@ -95,7 +99,13 @@ export function DemoApplicationProvider({
         corruptNextFixture: () =>
           demoRuntime.corruptNextGenerationFixture(),
         clearFaults: () => demoRuntime.clearGenerationFaults(),
+        clearCache: () => demoRuntime.clearGenerationCache(),
         status: () => demoRuntime.getGenerationSimulatorSnapshot(),
+      },
+      quota: {
+        setAllowance: (units: number) =>
+          demoRuntime.setGenerationQuotaAllowance(units),
+        reset: () => demoRuntime.resetGenerationQuota(),
       },
       queryCache: () =>
         queryClient.getQueryCache().getAll().map((query) => ({

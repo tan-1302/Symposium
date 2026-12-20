@@ -2,6 +2,7 @@ import type { EntityRef } from "@/domain/contracts";
 import {
   isGenerationJobActive,
   isGenerationJobAdvancing,
+  type GenerationCacheStatus,
   type GenerationFailureCode,
   type GenerationJobDTO,
   type GenerationJobState,
@@ -70,6 +71,11 @@ const failureDetails: Record<
     title: "Generated content failed validation",
     message:
       "Nothing was published. The simulated fixture did not pass the approved structured content checks.",
+  },
+  cache_unavailable: {
+    title: "Cached result is unavailable",
+    message:
+      "The cached simulated result could not be validated or is no longer compatible. Nothing was published; start a new generation from the current state.",
   },
   stale_entity: {
     title: "The entity changed during generation",
@@ -200,6 +206,33 @@ export function isJobActive(job: GenerationJobDTO | null): boolean {
   return Boolean(job && isGenerationJobActive(job.state));
 }
 
+export function cacheStatusLabel(
+  status: GenerationCacheStatus | null | undefined,
+): string | null {
+  switch (status) {
+    case "hit":
+      return "Cache hit · reused validated result";
+    case "miss":
+      return "Cache miss";
+    case "bypass":
+      return "Cache bypassed · regeneration";
+    case "invalidated":
+      return "Cache invalidated · inputs changed";
+    case "incompatible":
+      return "Cached result incompatible · fresh generation";
+    case "unavailable":
+      return "Cached result unavailable · fresh generation";
+    default:
+      return null;
+  }
+}
+
+export function formatQuotaResetUtc(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return "next UTC day";
+  return `${parsed.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
 export function safeProvenanceLabel(
   provenance: Readonly<Record<string, string>> | null | undefined,
 ): string | null {
@@ -211,5 +244,8 @@ export function safeProvenanceLabel(
     parts.push(provenance.promptVersion);
   }
   if (provenance.fixtureKey) parts.push(provenance.fixtureKey);
+  if (provenance.cacheStatus) {
+    parts.push(`cache:${provenance.cacheStatus}`);
+  }
   return parts.length > 0 ? parts.join(" · ") : null;
 }

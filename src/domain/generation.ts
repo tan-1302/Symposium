@@ -40,6 +40,7 @@ export type SimulatedGenerationOperation =
 export const generationFailureCodes = [
   "fixture_unavailable",
   "invalid_content",
+  "cache_unavailable",
   "stale_entity",
   "membership_changed",
   "entity_archived",
@@ -48,6 +49,27 @@ export const generationFailureCodes = [
   "cancelled",
   "retry_exhausted",
 ] as const;
+
+export const generationCacheStatuses = [
+  "miss",
+  "hit",
+  "bypass",
+  "invalidated",
+  "incompatible",
+  "unavailable",
+] as const;
+
+export const generationCacheStatusSchema = z.enum(generationCacheStatuses);
+export type GenerationCacheStatus = z.infer<
+  typeof generationCacheStatusSchema
+>;
+
+/**
+ * FE-06-R1 deterministic simulated policy/cache version. Bump when simulated
+ * fixture content or cache rules change; older entries become incompatible.
+ */
+export const SIMULATED_GENERATION_CACHE_SCHEMA_VERSION = 1;
+export const SIMULATED_GENERATION_POLICY_VERSION = "fe06-r1.1";
 
 export const generationFailureCodeSchema = z.enum(generationFailureCodes);
 export type GenerationFailureCode = z.infer<typeof generationFailureCodeSchema>;
@@ -152,6 +174,8 @@ export const generationJobDtoSchema = z
     revisionId: uuidSchema.nullable(),
     attempt: z.number().int().min(1).max(10),
     maxAttempts: z.number().int().min(1).max(10),
+    // FE-06-R1 additive safe cache metadata (no cached payload or Stage 2).
+    cacheStatus: generationCacheStatusSchema.nullable().optional(),
   })
   .strict();
 
@@ -182,6 +206,11 @@ export interface GenerationJobRecordShape {
   readonly retryable: boolean;
   readonly result: z.infer<typeof entityRefSchema> | null;
   readonly revisionId: string | null;
+  readonly cacheStatus?: GenerationCacheStatus | null;
+  readonly cacheKey?: string | null;
+  readonly quotaUnits?: number;
+  readonly quotaState?: "none" | "reserved" | "consumed" | "released";
+  readonly quotaPeriodKey?: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly startedAt: string | null;

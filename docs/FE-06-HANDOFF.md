@@ -1,5 +1,7 @@
 # FE-06 Handoff — Heuristic Learning & Simulated Research Generation
 
+> **FE-06-R1 update (2026-12-19):** Independent review blocked acceptance because quota simulation and cache-hit behaviour required by `SYMPOSIUM_FRONTEND_GUIDE.md` lines 78–80 were missing. FE-06-R1 completes both inside the existing generation boundary, adds IndexedDB v6 quota/cache stores, quota/cache UI, tests and Scenarios K–P, and corrects two localized FE-05 verification weaknesses. The original FE-06 baseline below is preserved as historical evidence; the current authoritative correction record is [`docs/FE-06-R1-CORRECTIVE-REPORT.md`](FE-06-R1-CORRECTIVE-REPORT.md). Final FE-06-R1 counts: **52 passed test files + 1 skipped (53 total); 313 passed tests + 1 skipped (314 total); 167 browser checks/groups** including FE-06-R1 6/6.
+
 **Branch:** `frontend-dev` (not pushed or merged; awaiting independent review)
 **Milestone:** FE-06 complete
 **Baseline after synchronization:** `origin/frontend-dev` fast-forwarded to `34da77f` (includes FE-05 PR #4 merge ancestry); `origin/main` at `d450e41`; trees of `origin/frontend-dev` and `origin/main` were identical after synchronization.
@@ -47,8 +49,8 @@ The approved layering is preserved: **UI → application services → repository
 
 - The simulation produces the same lifecycle shape as a future provider without any external calls: UI shows a **“Simulated demo · no external provider”** label, fixtures are deterministic local data, and provenance is marked `source: "simulated-demo"`.
 - The future real implementation can replace `MockGenerationRepository` by implementing `GenerationRepository`; UI components and `KnowledgeService` do not need to change.
-- There is no Groq/Exa integration, no network generation, no production queue/worker, no quota system and no provider caching.
-- **Approved-guide scope decisions:** the FE-06 guide lists optional simulated `enrich_self`/`analyze_string`/`suggest_links`, quota simulation, cache-hit and an opt-in private-preview consent flow. This milestone deliberately keeps generation scoped to formal Observations, Connections and regeneration (`observation`, `connection`, `refresh`), because the assignment’s milestone boundaries exclude provider quota management, production AI caching and self-entity AI; reserved operations are rejected with typed `unsupported` errors and self entities remain fully usable with no provider/consent requirement. Source verification/uncertainty is already displayed through the existing Stage 2 claims, limitations and synthetic-source labelling, with no fabricated confidence percentages. These decisions are recorded here and in C09.
+- There is no Groq/Exa integration, no network generation, no production queue/worker, no real provider quota/billing system and no production provider caching. **FE-06-R1 adds deterministic simulated quota buckets/hit accounting and a validated workspace/actor-scoped simulated cache** inside the demo adapter; these are explicitly demo behaviour and replaceable by future server systems (see C09 and the corrective report).
+- **Approved-guide scope decisions (corrected by FE-06-R1):** The FE-06 guide requires quota simulation and cache-hit behaviour (lines 78–80), and FE-06-R1 implements them. Optional simulated `enrich_self`/`analyze_string`/`suggest_links` and an opt-in private-preview consent flow remain legitimately deferred under C09 and the milestone boundaries: generation stays scoped to formal Observations, Connections and regeneration (`observation`, `connection`, `refresh`); reserved operations are rejected with typed `unsupported` errors and self entities remain fully usable with no provider/consent requirement. Source verification/uncertainty is displayed through the existing Stage 2 claims, limitations and synthetic-source labelling, with no fabricated confidence percentages.
 
 ---
 
@@ -266,7 +268,7 @@ No breaking changes to C03/C04/C05/C08, envelopes, RLS, migrations or backend se
 
 ## 15. Remaining limitations and deferred work
 
-- Generation is deterministic simulation only (curated fixtures for the listed topics/relationships; unsupported entities intentionally fail with `fixture_unavailable`). No Groq, Exa, real worker, quota management, provider caching, semantic/vector search or production AI.
+- Generation is deterministic simulation only (curated fixtures for the listed topics/relationships; unsupported entities intentionally fail with `fixture_unavailable`). No Groq, Exa, real worker, real provider quota/billing, production provider caching, semantic/vector search or production AI. FE-06-R1 simulated quotas/cache are demo-only, documented in the corrective report and C09.
 - Optional AI-style stages for Self-Observations/Self-Strings are not generated in FE-06; self entities remain fully usable and intentionally avoid implicit provider use.
 - Mock job progression relies on UI polling of persisted checkpoints (no independent browser background worker); generation pauses if no client polls and resumes on next workspace visit/reload. This is appropriate for the demo adapter and is replaceable by a real queue.
 - `__SYMPOSIUM_DEMO__` fault controls and query-cache inspection are demo-composition-only test instrumentation; raw IndexedDB is not a production security boundary.

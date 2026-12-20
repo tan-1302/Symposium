@@ -98,6 +98,11 @@ function normalizeTitle(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+/** Conservative normalization shared by fixtures and cache identity. */
+export function normalizeSimulationTitle(value: string): string {
+  return normalizeTitle(value.normalize("NFKC"));
+}
+
 function sourceUuid(group: number, slot: number): UUID {
   const tail = `${slot}`.padStart(12, "0");
   return `${group}-0000-4000-8000-${tail}`;

@@ -662,6 +662,68 @@ try {
     await page.locator('[data-testid="manual-source-form"]').waitFor({ state: "detached", timeout: 10000 });
     await page.waitForTimeout(500);
 
+    // Establish nonempty historical Connection research fixture through the
+    // supported FE-06 generation/reveal/regeneration workflows so the
+    // membership-preservation assertions below cannot pass vacuously.
+    await gotoSection(page, "stage-1");
+    await activeWorkspace(page)
+      .locator('[data-testid="generation-panel"]')
+      .getByRole("button", { name: "Generate research" })
+      .click();
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="generation-status"]')
+          ?.getAttribute("data-job-state") === "succeeded",
+      undefined,
+      { timeout: 30_000 },
+    );
+    await page.waitForTimeout(800);
+
+    await gotoSection(page, "stage-2");
+    await activeWorkspace(page)
+      .locator("#stage-2")
+      .getByRole("button", { name: "Reveal Stage 2" })
+      .click();
+    const historyRevealDialog = page.getByRole("dialog");
+    await historyRevealDialog.waitFor();
+    await historyRevealDialog
+      .getByRole("button", { name: "Reveal Stage 2" })
+      .click();
+    await historyRevealDialog.waitFor({ state: "detached", timeout: 15_000 });
+    await page.waitForTimeout(500);
+
+    await gotoSection(page, "stage-1");
+    const firstGenerationJobId = await page
+      .locator('[data-testid="generation-status"]')
+      .getAttribute("data-job-id");
+    assert.ok(firstGenerationJobId, "First generation job should be observable");
+    await activeWorkspace(page)
+      .locator('[data-testid="generation-panel"]')
+      .getByRole("button", { name: "Regenerate research" })
+      .click();
+    const historyRegenDialog = page.getByRole("dialog");
+    await historyRegenDialog.waitFor();
+    await historyRegenDialog
+      .getByRole("button", { name: "Create new revision" })
+      .click();
+    await historyRegenDialog.waitFor({ state: "detached", timeout: 15_000 });
+    await page.waitForFunction(
+      (previousJobId) => {
+        const status = document.querySelector(
+          '[data-testid="generation-status"]',
+        );
+        return Boolean(
+          status &&
+            status.getAttribute("data-job-id") !== previousJobId &&
+            status.getAttribute("data-job-state") === "succeeded",
+        );
+      },
+      firstGenerationJobId,
+      { timeout: 30_000 },
+    );
+    await page.waitForTimeout(800);
+
     const connBefore = await readStore(page, "connections");
     const lightMusicBefore = connBefore.find(c => c.id === IDS.lightMusic);
     const originalMembers = lightMusicBefore?.memberIds ?? [];
@@ -671,25 +733,61 @@ try {
 
     const revisionsBefore = await readStore(page, "revisions");
     const connectionRevisionsBefore = revisionsBefore.filter(r => r.entityId === IDS.lightMusic && r.entityType === "connection");
-    
-    const memberSnapshotsBefore = connectionRevisionsBefore.map(r => ({
-      revisionId: r.id,
-      revisionNo: r.revisionNo,
-      memberSnapshot: r.memberSnapshot,
-      stage2State: r.stage2State,
-    }));
-
+    const memberSnapshotsBefore = connectionRevisionsBefore.map(r => r.memberSnapshot).filter(Boolean);
     const sourceLinksBefore = await readStore(page, "sourceLinks");
     const connectionSourceLinksBefore = sourceLinksBefore.filter(l => l.entityId === IDS.lightMusic && l.entityType === "connection");
-
+    const revisionSpecificLinksBefore = connectionSourceLinksBefore.filter(
+      (link) =>
+        typeof link.revisionId === "string" &&
+        connectionRevisionsBefore.some((revision) => revision.id === link.revisionId),
+    );
     const revealsBefore = await readStore(page, "reveals");
     const connectionRevealsBefore = revealsBefore.filter(r => r.entityId === IDS.lightMusic && r.entityType === "connection");
-
     const researchBefore = await readStore(page, "researchEntries");
     const connectionResearchBefore = researchBefore.filter(r => r.entityRef?.type === "connection" && r.entityRef?.id === IDS.lightMusic);
 
-    log(`Scenario D: Original members: ${originalMembers.join(", ")}, version: ${originalVersion}, activeRevision: ${originalActiveRevision}, status: ${originalStatus}`);
-    log(`Scenario D: Historical revisions: ${connectionRevisionsBefore.length}, member snapshots: ${memberSnapshotsBefore.length}, source links: ${connectionSourceLinksBefore.length}, reveals: ${connectionRevealsBefore.length}, personal research: ${connectionResearchBefore.length}`);
+    assert.ok(originalMembers.length >= 2, "Connection must have canonical members before mutation");
+    assert.ok(originalActiveRevision, "Connection must have an active published revision before mutation");
+    assert.equal(originalStatus, "ready");
+    assert.ok(
+      connectionRevisionsBefore.length >= 2,
+      "Historical Connection revisions must be nonempty before membership change",
+    );
+    assert.ok(
+      memberSnapshotsBefore.length >= 2 &&
+        memberSnapshotsBefore.every(
+          (snapshot) => (snapshot.memberIds?.length ?? 0) >= originalMembers.length,
+        ),
+      "Historical membership snapshots must be nonempty before membership change",
+    );
+    assert.ok(
+      revisionSpecificLinksBefore.length >= 4,
+      "Revision-specific source links must be populated before membership change",
+    );
+    assert.ok(
+      connectionRevealsBefore.length >= 1,
+      "Reveal records must be nonempty before membership change",
+    );
+    assert.ok(
+      connectionResearchBefore.length >= 1,
+      "Personal research must be nonempty before membership change",
+    );
+
+    const revisionsSnapshotBefore = JSON.stringify(
+      [...connectionRevisionsBefore].sort((a, b) => a.id.localeCompare(b.id)),
+    );
+    const sourceLinksSnapshotBefore = JSON.stringify(
+      [...connectionSourceLinksBefore].sort((a, b) => a.key.localeCompare(b.key)),
+    );
+    const revealsSnapshotBefore = JSON.stringify(
+      [...connectionRevealsBefore].sort((a, b) => a.key.localeCompare(b.key)),
+    );
+    const researchSnapshotBefore = JSON.stringify(
+      [...connectionResearchBefore].sort((a, b) => a.id.localeCompare(b.id)),
+    );
+
+    log(`Scenario D: Fixture populated before mutation - members: ${originalMembers.join(", ")}, version: ${originalVersion}, activeRevision: ${originalActiveRevision}`);
+    log(`Scenario D: Historical revisions: ${connectionRevisionsBefore.length}, member snapshots: ${memberSnapshotsBefore.length}, revision source links: ${revisionSpecificLinksBefore.length}, reveals: ${connectionRevealsBefore.length}, personal research: ${connectionResearchBefore.length}`);
 
     // Simulate membership change via IndexedDB (mimics updateConnection mutation)
     await page.evaluate(async (connectionId) => {
@@ -811,60 +909,58 @@ try {
     const revisionsAfter = await readStore(page, "revisions");
     const connectionRevisionsAfter = revisionsAfter.filter(r => r.entityId === IDS.lightMusic && r.entityType === "connection");
     assert.equal(connectionRevisionsAfter.length, connectionRevisionsBefore.length, "Historical revision count should be unchanged");
-    
+    assert.equal(
+      JSON.stringify(
+        [...connectionRevisionsAfter].sort((a, b) => a.id.localeCompare(b.id)),
+      ),
+      revisionsSnapshotBefore,
+      "All historical revisions, stages and membership snapshots must be exactly preserved",
+    );
     for (const revBefore of connectionRevisionsBefore) {
       const revAfter = connectionRevisionsAfter.find(r => r.id === revBefore.id);
       assert.ok(revAfter, `Revision ${revBefore.id} should still exist`);
       assert.deepEqual(revAfter.memberSnapshot, revBefore.memberSnapshot, `Member snapshot for revision ${revBefore.revisionNo} should be unchanged`);
-      assert.equal(revAfter.stage2State, revBefore.stage2State, `Stage 2 state for revision ${revBefore.revisionNo} should be unchanged`);
     }
-
-    const memberSnapshotsAfter = connectionRevisionsAfter.map(r => ({
-      revisionId: r.id,
-      revisionNo: r.revisionNo,
-      memberSnapshot: r.memberSnapshot,
-      stage2State: r.stage2State,
-    }));
-    assert.deepEqual(memberSnapshotsAfter, memberSnapshotsBefore, "All historical membership snapshots should be identical");
 
     const sourceLinksAfter = await readStore(page, "sourceLinks");
     const connectionSourceLinksAfter = sourceLinksAfter.filter(l => l.entityId === IDS.lightMusic && l.entityType === "connection");
-    assert.equal(connectionSourceLinksAfter.length, connectionSourceLinksBefore.length, "Source link count should be unchanged");
-    for (const linkBefore of connectionSourceLinksBefore) {
-      const linkAfter = connectionSourceLinksAfter.find(l => l.id === linkBefore.id);
-      assert.ok(linkAfter, `Source link ${linkBefore.id} should still exist`);
-      assert.equal(linkAfter.sourceId, linkBefore.sourceId, "Source ID should be unchanged");
-      assert.equal(linkAfter.entityId, linkBefore.entityId, "Entity ID should be unchanged");
-      assert.equal(linkAfter.entityType, linkBefore.entityType, "Entity type should be unchanged");
-    }
+    assert.equal(
+      JSON.stringify(
+        [...connectionSourceLinksAfter].sort((a, b) => a.key.localeCompare(b.key)),
+      ),
+      sourceLinksSnapshotBefore,
+      "Revision-specific source links and manual links must be exactly preserved",
+    );
 
     const revealsAfter = await readStore(page, "reveals");
     const connectionRevealsAfter = revealsAfter.filter(r => r.entityId === IDS.lightMusic && r.entityType === "connection");
-    assert.equal(connectionRevealsAfter.length, connectionRevealsBefore.length, "Reveal record count should be unchanged");
-    for (const revealBefore of connectionRevealsBefore) {
-      const revealAfter = connectionRevealsAfter.find(r => r.key === revealBefore.key);
-      assert.ok(revealAfter, `Reveal record ${revealBefore.key} should still exist`);
-      assert.equal(revealAfter.entityId, revealBefore.entityId, "Entity ID should be unchanged");
-      assert.equal(revealAfter.entityType, revealBefore.entityType, "Entity type should be unchanged");
-      assert.equal(revealAfter.revisionId, revealBefore.revisionId, "Revision ID should be unchanged");
-      assert.equal(revealAfter.userId, revealBefore.userId, "User ID should be unchanged");
-    }
+    assert.equal(
+      JSON.stringify(
+        [...connectionRevealsAfter].sort((a, b) => a.key.localeCompare(b.key)),
+      ),
+      revealsSnapshotBefore,
+      "Revision-specific reveal records must be exactly preserved",
+    );
 
     const researchAfter = await readStore(page, "researchEntries");
     const connectionResearchAfter = researchAfter.filter(r => r.entityRef?.type === "connection" && r.entityRef?.id === IDS.lightMusic);
-    assert.equal(connectionResearchAfter.length, connectionResearchBefore.length, "Personal research entry count should be unchanged");
+    assert.equal(
+      JSON.stringify(
+        [...connectionResearchAfter].sort((a, b) => a.id.localeCompare(b.id)),
+      ),
+      researchSnapshotBefore,
+      "Personal research entries must be exactly preserved",
+    );
     const historicalResearch = connectionResearchAfter.filter(r => r.title === "Historical research before membership change");
     assert.equal(historicalResearch.length, 1, "Historical research preserved");
-    const originalResearch = connectionResearchBefore.find(r => r.title === "Historical research before membership change");
-    assert.deepEqual(historicalResearch[0].content, originalResearch?.content, "Historical research content should be identical");
 
     const currentMembers = lightMusicAfter.memberIds;
     const latestRevision = connectionRevisionsAfter.reduce((latest, r) => 
       !latest || r.revisionNo > latest.revisionNo ? r : latest, null);
-    if (latestRevision) {
-      const historicalMembers = latestRevision.memberSnapshot?.memberIds ?? [];
-      assert.notDeepEqual(currentMembers, historicalMembers, "Current membership should differ from historical membership snapshot");
-    }
+    assert.ok(latestRevision, "A historical revision should exist after membership change");
+    const historicalMembers = latestRevision.memberSnapshot?.memberIds ?? [];
+    assert.ok(historicalMembers.length >= 2, "Historical membership snapshot must remain nonempty");
+    assert.notDeepEqual(currentMembers, historicalMembers, "Current membership should differ from historical membership snapshot");
 
     assert.equal(lightMusicAfter.activeRevisionId, null, "No active revision after membership change - previous reveal authorization cleared");
 
@@ -1178,34 +1274,51 @@ try {
     assert.ok(!hiddenElementsText.includes(POST_SOURCE_CANARY_META), "Post-reveal source metadata leaked in hidden DOM");
     assert.ok(!hiddenElementsText.includes(HISTORICAL_REVISION_CANARY), "Historical revision canary leaked in hidden DOM");
 
-    const queryCacheData = await page.evaluate(() => {
-      const queryClient = window.__SYMPOSIUM_QUERY_CLIENT__;
-      if (!queryClient) return null;
-      const cache = [];
-      queryClient.getQueryCache().getAll().forEach(query => {
-        if (query.state.data !== undefined) {
-          cache.push({
-            queryKey: query.queryKey,
-            data: JSON.stringify(query.state.data),
-          });
+    const queryCacheInspection = await page.evaluate(() => {
+      const demo = window.__SYMPOSIUM_DEMO__;
+      if (demo && typeof demo.queryCache === "function") {
+        const entries = demo.queryCache();
+        if (Array.isArray(entries)) {
+          return {
+            source: "__SYMPOSIUM_DEMO__.queryCache",
+            entries: entries.map((entry) => ({
+              queryKey: entry.queryKey,
+              data: JSON.stringify(entry.data ?? null),
+            })),
+          };
         }
-      });
-      return cache;
-    });
-    
-    if (queryCacheData) {
-      for (const entry of queryCacheData) {
-        const dataStr = entry.data;
-        assert.ok(!dataStr.includes(STAGE2_CANARY_CONNECTION), `Stage 2 canary leaked in TanStack Query cache (key: ${JSON.stringify(entry.queryKey)})`);
-        assert.ok(!dataStr.includes(POST_SOURCE_CANARY_TITLE), `Post-reveal source title leaked in TanStack Query cache (key: ${JSON.stringify(entry.queryKey)})`);
-        assert.ok(!dataStr.includes(POST_SOURCE_CANARY_META), `Post-reveal source metadata leaked in TanStack Query cache (key: ${JSON.stringify(entry.queryKey)})`);
-        assert.ok(!dataStr.includes(HISTORICAL_REVISION_CANARY), `Historical revision canary leaked in TanStack Query cache (key: ${JSON.stringify(entry.queryKey)})`);
-        assert.ok(!dataStr.includes(SELF_STRING_RATIONALE_CANARY), `Self-String rationale canary leaked in TanStack Query cache (key: ${JSON.stringify(entry.queryKey)})`);
       }
-      log("Scenario F: TanStack Query cache inspected - no canaries found");
-    } else {
-      log("Scenario F: TanStack Query cache not accessible via __SYMPOSIUM_QUERY_CLIENT__ (demo limitation)");
+      const queryClient = window.__SYMPOSIUM_QUERY_CLIENT__;
+      if (queryClient && typeof queryClient.getQueryCache === "function") {
+        const entries = [];
+        queryClient.getQueryCache().getAll().forEach((query) => {
+          if (query.state.data !== undefined) {
+            entries.push({
+              queryKey: query.queryKey,
+              data: JSON.stringify(query.state.data),
+            });
+          }
+        });
+        return { source: "__SYMPOSIUM_QUERY_CLIENT__", entries };
+      }
+      return null;
+    });
+
+    assert.ok(
+      queryCacheInspection &&
+        Array.isArray(queryCacheInspection.entries) &&
+        queryCacheInspection.entries.length > 0,
+      "BLOCKED: TanStack Query cache instrumentation unavailable or empty — cache verification cannot pass without inspecting real query data",
+    );
+    for (const entry of queryCacheInspection.entries) {
+      const dataStr = entry.data;
+      assert.ok(!dataStr.includes(STAGE2_CANARY_CONNECTION), `Stage 2 canary leaked in TanStack Query cache (key: ${JSON.stringify(entry.queryKey)})`);
+      assert.ok(!dataStr.includes(POST_SOURCE_CANARY_TITLE), `Post-reveal source title leaked in TanStack Query cache (key: ${JSON.stringify(entry.queryKey)})`);
+      assert.ok(!dataStr.includes(POST_SOURCE_CANARY_META), `Post-reveal source metadata leaked in TanStack Query cache (key: ${JSON.stringify(entry.queryKey)})`);
+      assert.ok(!dataStr.includes(HISTORICAL_REVISION_CANARY), `Historical revision canary leaked in TanStack Query cache (key: ${JSON.stringify(entry.queryKey)})`);
+      assert.ok(!dataStr.includes(SELF_STRING_RATIONALE_CANARY), `Self-String rationale canary leaked in TanStack Query cache (key: ${JSON.stringify(entry.queryKey)})`);
     }
+    log(`Scenario F: TanStack Query cache inspected via ${queryCacheInspection.source} (${queryCacheInspection.entries.length} entries) - no canaries found`);
 
     await gotoSection(page, "members");
     const membersText = await ws.locator("#members").innerText();
