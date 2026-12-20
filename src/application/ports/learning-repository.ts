@@ -6,6 +6,12 @@ export interface LearningRepository {
     entityRef: EntityRef,
     signal?: AbortSignal,
   ): Promise<Learning>;
+  /** Revision-pinned projection with that revision's own reveal state. */
+  getRevisionLearning(
+    entityRef: EntityRef,
+    revisionId: UUID,
+    signal?: AbortSignal,
+  ): Promise<Learning>;
   reveal(
     entityRef: EntityRef,
     revisionId: UUID,

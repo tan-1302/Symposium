@@ -21,6 +21,7 @@ import {
   getRelationshipKindLabel,
   getStatusLabel,
 } from "@/domain/graph";
+import { isSimulatedProvenance } from "@/domain/generation";
 import type { ResearchEntry, Stage2Projection } from "@/domain/research";
 
 import {
@@ -39,6 +40,7 @@ import {
 import { ConnectionVisualization } from "@/features/observations/components/connection-visualization";
 import { RevealStage2Dialog } from "@/features/observations/components/reveal-stage2-dialog";
 import { ManualSourcesPanel } from "@/features/observations/components/manual-sources-panel";
+import { GenerationPanel } from "@/features/generation/components/generation-panel";
 import { AttachmentsPanel } from "@/features/observations/components/attachments-panel";
 import {
   useManualSources,
@@ -68,6 +70,7 @@ import {
   useConnectionRevisions,
   useResearchEntries,
   useRevealStage2,
+  useRevisionLearning,
 } from "@/features/research/queries/research-queries";
 
 const EMPTY_ATTACHMENTS: never[] = [];
@@ -154,15 +157,50 @@ export function ConnectionWorkspace({ id }: { id: string }) {
 
   const entityQuery = useConnectionEntity(id);
   const entity = entityQuery.data;
-  const learning = useConnectionLearning(entityRef, Boolean(entity));
+  const activeLearning = useConnectionLearning(entityRef, Boolean(entity));
   const revisions = useConnectionRevisions(entityRef, Boolean(entity));
+  const [revisionSelection, setRevisionSelection] = React.useState<{
+    entityId: string;
+    revisionId: string;
+  } | null>(null);
+  const selectedRevisionId =
+    revisionSelection && revisionSelection.entityId === id
+      ? revisionSelection.revisionId
+      : null;
+  const viewingHistorical = selectedRevisionId !== null;
+  const revisionLearning = useRevisionLearning(
+    entityRef,
+    selectedRevisionId,
+    Boolean(entity) && viewingHistorical,
+  );
+  const learning = viewingHistorical ? revisionLearning : activeLearning;
+  const activeRevisionId = entity
+    ? entity.activeRevisionId
+    : (activeLearning.data?.revisionId ?? null);
   const research = useResearchEntries(entityRef, Boolean(entity));
   const manualSources = useManualSources(entityRef, Boolean(entity));
   const attachmentsQuery = useEntityAttachments(entityRef, Boolean(entity));
   const graph = usePlaygroundGraph("canvas");
-  const reveal = useRevealStage2(entityRef);
+  const reveal = useRevealStage2(entityRef, activeRevisionId);
   const openEditEntity = useKnowledgeEditorStore((state) => state.openEdit);
   const setSelection = useGraphSelectionStore((state) => state.setSelection);
+
+  const handleSelectRevision = React.useCallback(
+    (revisionId: string) => {
+      setRevisionSelection(
+        revisionId === activeRevisionId
+          ? null
+          : { entityId: id, revisionId },
+      );
+    },
+    [activeRevisionId, id],
+  );
+  const handleReturnToCurrent = React.useCallback(() => {
+    setRevisionSelection(null);
+  }, []);
+  const handleRevisionPublished = React.useCallback(() => {
+    setRevisionSelection(null);
+  }, []);
 
   const [editorIntent, setEditorIntent] =
     React.useState<ResearchEditorIntent | null>(null);
@@ -179,24 +217,54 @@ export function ConnectionWorkspace({ id }: { id: string }) {
   const archived = entity?.status === "archived";
 
   const learningData = learning.data;
+  const activeLearningData = activeLearning.data;
   const sources = React.useMemo(
     () => learningData?.sources ?? [],
     [learningData],
   );
+  const activeSources = React.useMemo(
+    () => activeLearningData?.sources ?? [],
+    [activeLearningData],
+  );
   const stage1 = learningData?.stage1 ?? null;
+  const activeStage1 = activeLearningData?.stage1 ?? null;
   const stage2: Stage2Projection = learningData?.stage2 ?? {
     state: "not_generated",
     revisionId: null,
   };
-  const currentRevision = findRevision(
+  const activeStage2: Stage2Projection = activeLearningData?.stage2 ?? {
+    state: "not_generated",
+    revisionId: null,
+  };
+  const currentRevision = findRevision(revisions.data ?? [], activeRevisionId);
+  const selectedRevision = findRevision(
     revisions.data ?? [],
-    learningData?.revisionId ?? entity?.activeRevisionId ?? null,
+    selectedRevisionId,
   );
+  const effectiveRevision = findRevision(
+    revisions.data ?? [],
+    learningData?.revisionId ?? activeRevisionId,
+  );
+  const simulatedResearch = isSimulatedProvenance(
+    effectiveRevision?.provenance ?? currentRevision?.provenance,
+  );
+  const viewingRevisionNo = viewingHistorical
+    ? (selectedRevision?.revisionNo ?? null)
+    : null;
   const stage2RevisionNo =
     stage2.state === "locked" || stage2.state === "revealed"
       ? (findRevision(revisions.data ?? [], stage2.revisionId)?.revisionNo ??
         null)
       : null;
+  const resolveMemberName = React.useCallback(
+    (memberId: string) => {
+      const node = graph.data?.snapshot.nodes.find(
+        (candidate) => candidate.id === memberId,
+      );
+      return node?.title ?? null;
+    },
+    [graph.data],
+  );
 
   const unavailableResearch = research.data?.unavailable ?? [];
   const groups = React.useMemo(
@@ -477,6 +545,8 @@ export function ConnectionWorkspace({ id }: { id: string }) {
       data-testid="connection-workspace"
       data-workspace-state="ready"
       data-entity-kind={entity.kind}
+      data-entity-id={entity.id}
+      data-viewing-revision={selectedRevisionId ?? ""}
       className="scrollbar-subtle h-full overflow-y-auto bg-canvas"
     >
       <header className="glass-chrome sticky top-0 z-30 border-b border-hairline">
@@ -605,6 +675,32 @@ export function ConnectionWorkspace({ id }: { id: string }) {
               </p>
             ) : null}
 
+            {viewingHistorical ? (
+              <div
+                role="status"
+                data-testid="historical-revision-banner"
+                className="glass-inset mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3"
+              >
+                <p className="max-w-[62ch] text-ui-sm leading-relaxed text-muted-foreground">
+                  Viewing historical Revision {viewingRevisionNo ?? "…"}. Stage
+                  1, Stage 2 and sources below belong to this exact revision;
+                  the active revision is{" "}
+                  {currentRevision
+                    ? `Revision ${currentRevision.revisionNo}`
+                    : "not set"}
+                  . Each revision keeps its own reveal state.
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleReturnToCurrent}
+                >
+                  Return to current revision
+                </Button>
+              </div>
+            ) : null}
+
               {isSelfString ? (
                 <>
                   <WorkspaceSection
@@ -688,11 +784,11 @@ export function ConnectionWorkspace({ id }: { id: string }) {
                       : "No published revision yet"}
                   </MetadataRow>
                   <MetadataRow label="Stage 2 state">
-                    {learning.isPending
+                    {activeLearning.isPending
                       ? "Loading…"
-                      : learning.isError
+                      : activeLearning.isError
                         ? "Unavailable"
-                        : revealStateLabel(stage2.state)}
+                        : revealStateLabel(activeStage2.state)}
                   </MetadataRow>
                   <MetadataRow label="Personal research entries">
                     {research.data
@@ -702,7 +798,9 @@ export function ConnectionWorkspace({ id }: { id: string }) {
                       : "Loading…"}
                   </MetadataRow>
                   <MetadataRow label="Sources available">
-                    {learning.data ? String(sources.length) : "Loading…"}
+                    {activeLearning.data
+                      ? String(activeSources.length)
+                      : "Loading…"}
                   </MetadataRow>
                 </dl>
               </WorkspaceSection>
@@ -714,7 +812,26 @@ export function ConnectionWorkspace({ id }: { id: string }) {
                 eyebrow="Stage 1"
                 title="Historical problem and investigation"
                 description="The original context, intellectual bottleneck and questions that frame the inquiry — presented without the solution."
+                actions={
+                  simulatedResearch ? (
+                    <Badge tone="neutral" data-testid="simulated-research-badge">
+                      Simulated demo research
+                    </Badge>
+                  ) : undefined
+                }
               >
+                {!viewingHistorical ? (
+                  <GenerationPanel
+                    key={entity.id}
+                    entityRef={entityRef}
+                    entityKind={entity.kind}
+                    entityVersion={entity.version}
+                    archived={archived}
+                    hasExistingRevision={Boolean(activeRevisionId)}
+                    activeRevisionId={activeRevisionId}
+                    onRevisionPublished={handleRevisionPublished}
+                  />
+                ) : null}
                 {learning.isPending ? (
                   <GenericLoading label="Loading Stage 1 research…" />
                 ) : learning.isError ? (
@@ -943,6 +1060,11 @@ export function ConnectionWorkspace({ id }: { id: string }) {
                 eyebrow="Stage 2"
                 title="Researched solution"
                 description="The solution and subsequent developments for the current revision. Locked content is never sent to the browser until you reveal it."
+                actions={
+                  simulatedResearch ? (
+                    <Badge tone="neutral">Simulated demo research</Badge>
+                  ) : undefined
+                }
               >
                 {learning.isPending ? (
                   <GenericLoading label="Loading Stage 2 state…" />
@@ -1078,6 +1200,11 @@ export function ConnectionWorkspace({ id }: { id: string }) {
               eyebrow="Sources"
               title="Available sources"
               description="Only sources authorized for the current stage and revision are listed. Post-reveal sources never appear before a reveal."
+              actions={
+                simulatedResearch ? (
+                  <Badge tone="neutral">Simulated demo research</Badge>
+                ) : undefined
+              }
             >
               {learning.isPending ? (
                 <GenericLoading label="Loading sources…" />
@@ -1147,12 +1274,14 @@ export function ConnectionWorkspace({ id }: { id: string }) {
             >
               <RevisionsSectionBody
                 revisions={revisions.data ?? []}
-                currentRevisionId={
-                  learningData?.revisionId ?? entity.activeRevisionId
-                }
+                currentRevisionId={activeRevisionId}
+                selectedRevisionId={selectedRevisionId}
                 isPending={revisions.isPending}
                 error={revisions.error}
                 onRetry={() => void revisions.refetch()}
+                onSelectRevision={handleSelectRevision}
+                onReturnToCurrent={handleReturnToCurrent}
+                resolveMemberName={resolveMemberName}
               />
             </WorkspaceSection>
           </div>
@@ -1204,19 +1333,21 @@ export function ConnectionWorkspace({ id }: { id: string }) {
                       : "None"}
                   </MetadataRow>
                   <MetadataRow label="Stage 1">
-                    {learning.isPending
+                    {activeLearning.isPending
                       ? "Loading…"
-                      : stage1
+                      : activeStage1
                         ? "Available"
                         : "Not available"}
                   </MetadataRow>
                   <MetadataRow label="Stage 2">
-                    {learning.isPending
+                    {activeLearning.isPending
                       ? "Loading…"
-                      : revealStateLabel(stage2.state)}
+                      : revealStateLabel(activeStage2.state)}
                   </MetadataRow>
                   <MetadataRow label="Sources">
-                    {learning.data ? String(sources.length) : "Loading…"}
+                    {activeLearning.data
+                      ? String(activeSources.length)
+                      : "Loading…"}
                   </MetadataRow>
                   <MetadataRow label="Personal entries">
                     {research.data

@@ -5,7 +5,9 @@ import Link from "next/link";
 import {
   AlertTriangle,
   BookOpen,
+  Check,
   ChevronDown,
+  Copy,
   ExternalLink,
   Feather,
   FileText,
@@ -29,6 +31,7 @@ import {
   getOriginLabel,
   getStatusLabel,
 } from "@/domain/graph";
+import { isSimulatedProvenance } from "@/domain/generation";
 import type {
   ResearchEntry,
   RevisionSummary,
@@ -49,6 +52,7 @@ import {
   sourceTypeLabel,
   type RelatedRelationshipGroup,
 } from "@/features/observations/workspace-model";
+import { safeProvenanceLabel } from "@/features/generation/generation-model";
 import {
   researchEntryTypeLabel,
 } from "@/features/research/document-model";
@@ -275,6 +279,117 @@ function BlocksList({
   );
 }
 
+function richBlocksPlainText(content: RichBlocks): string {
+  const parts: string[] = [];
+  const inlineText = (inlines: readonly { type: string; text?: string; latex?: string; label?: string }[]) => {
+    for (const inline of inlines) {
+      if (typeof inline.text === "string") parts.push(inline.text);
+      else if (typeof inline.latex === "string") parts.push(`$${inline.latex}$`);
+      else if (typeof inline.label === "string") parts.push(inline.label);
+    }
+  };
+  for (const block of content.blocks) {
+    switch (block.type) {
+      case "heading":
+        parts.push(block.text);
+        break;
+      case "paragraph":
+        inlineText(block.inlines);
+        break;
+      case "list":
+        for (const item of block.items) inlineText(item);
+        break;
+      case "quote":
+        inlineText(block.inlines);
+        break;
+      case "definition":
+        parts.push(block.term);
+        inlineText(block.explanation);
+        break;
+      case "math_block":
+        parts.push(`$$${block.latex}$$`);
+        break;
+      case "code":
+        parts.push(block.code);
+        break;
+      case "table":
+        for (const row of block.rows) {
+          for (const cell of row) inlineText(cell);
+        }
+        break;
+      case "callout":
+        for (const child of block.blocks) {
+          if (child.type === "paragraph") inlineText(child.inlines);
+          if (child.type === "list") {
+            for (const item of child.items) inlineText(item);
+          }
+          if (child.type === "quote") inlineText(child.inlines);
+          if (child.type === "definition") {
+            parts.push(child.term);
+            inlineText(child.explanation);
+          }
+        }
+        break;
+      default:
+        break;
+    }
+  }
+  return parts.join(" ").replace(/\s+/g, " ").trim();
+}
+
+function InvestigationQuestionItem({
+  question,
+  sources,
+  index,
+}: {
+  question: RichBlocks;
+  sources: readonly SourceDTO[];
+  index: number;
+}) {
+  const [copied, setCopied] = React.useState(false);
+  const plain = richBlocksPlainText(question);
+
+  async function copyQuestion() {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(plain);
+        setCopied(true);
+      }
+    } catch {
+      // Clipboard access can be unavailable in constrained browsers.
+    }
+  }
+
+  return (
+    <li
+      data-testid="investigation-question"
+      className="flex flex-col gap-2 pl-1"
+    >
+      <ContentRenderer content={question} sources={sources} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-8 px-2.5 text-caption"
+          aria-label={`Copy investigation question ${index + 1}`}
+          onClick={() => void copyQuestion()}
+        >
+          {copied ? (
+            <Check className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <Copy className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+          )}
+          {copied ? "Copied" : "Copy question"}
+        </Button>
+        <span aria-live="polite" className="sr-only">
+          {copied ? "Investigation question copied to clipboard." : ""}
+        </span>
+      </div>
+    </li>
+  );
+}
+
 export function Stage1ResearchView({
   stage1,
   sources,
@@ -362,9 +477,12 @@ export function Stage1ResearchView({
             {stage1.investigationQuestions
               .filter((question) => hasRichBlocksContent(question))
               .map((question, index) => (
-                <li key={index} className="pl-1">
-                  <ContentRenderer content={question} sources={sources} />
-                </li>
+                <InvestigationQuestionItem
+                  key={index}
+                  question={question}
+                  sources={sources}
+                  index={index}
+                />
               ))}
           </ol>
         </ResearchSubsection>
@@ -804,15 +922,23 @@ export function SourcesSectionBody({
 export function RevisionsSectionBody({
   revisions,
   currentRevisionId,
+  selectedRevisionId = null,
   isPending,
   error,
   onRetry,
+  onSelectRevision,
+  onReturnToCurrent,
+  resolveMemberName,
 }: {
   revisions: readonly RevisionSummary[];
   currentRevisionId: string | null;
+  selectedRevisionId?: string | null;
   isPending: boolean;
   error: unknown;
   onRetry: () => void;
+  onSelectRevision?: (revisionId: string) => void;
+  onReturnToCurrent?: () => void;
+  resolveMemberName?: (memberId: string) => string | null;
 }) {
   if (isPending) {
     return (
@@ -851,7 +977,7 @@ export function RevisionsSectionBody({
   if (revisions.length === 0) {
     return (
       <EmptyPanel icon={FileText} title="No research revisions published">
-        This observation has no published revision yet. Personal hypotheses and
+        This entity has no published revision yet. Personal hypotheses and
         research entries do not require one.
       </EmptyPanel>
     );
@@ -861,9 +987,27 @@ export function RevisionsSectionBody({
     <ol className="divide-y divide-hairline">
       {revisions.map((revision) => {
         const current = revision.id === currentRevisionId;
+        const viewing = !current && revision.id === selectedRevisionId;
+        const provenance = safeProvenanceLabel(revision.provenance);
+        const simulated = isSimulatedProvenance(revision.provenance);
+        const memberIds = revision.memberSnapshot?.memberIds ?? [];
+        const membership =
+          memberIds.length >= 2
+            ? memberIds
+                .map(
+                  (memberId) =>
+                    resolveMemberName?.(memberId) ??
+                    `${memberId.slice(0, 8)}…`,
+                )
+                .join(" → ")
+            : null;
         return (
           <li
             key={revision.id}
+            data-testid="revision-row"
+            data-revision-id={revision.id}
+            data-revision-current={current ? "true" : "false"}
+            data-revision-viewing={viewing ? "true" : "false"}
             className="flex flex-wrap items-start justify-between gap-3 py-4 first:pt-0 last:pb-0"
           >
             <div className="min-w-0">
@@ -872,12 +1016,56 @@ export function RevisionsSectionBody({
                   Revision {revision.revisionNo}
                 </span>
                 {current ? <Badge tone="solid">Current</Badge> : null}
+                {!current ? <Badge tone="neutral">Historical</Badge> : null}
+                {viewing ? <Badge tone="outline">Viewing</Badge> : null}
               </div>
               <p className="mt-1 text-ui-sm text-subtle-foreground">
                 {formatIsoDate(revision.createdAt)} · Schema v
                 {revision.schemaVersion} · {revisionStage1Label(revision.stage1Available)}{" "}
                 · {revisionStage2Label(revision.stage2State)}
               </p>
+              {provenance || simulated ? (
+                <p className="mt-1 max-w-[62ch] text-ui-sm text-subtle-foreground">
+                  <span className="label-mono mr-2">Provenance</span>
+                  {simulated ? "Simulated demo research · " : ""}
+                  {provenance ?? "unspecified"}
+                </p>
+              ) : null}
+              {membership ? (
+                <p
+                  data-testid="revision-membership"
+                  className="mt-1 max-w-[62ch] text-ui-sm text-subtle-foreground"
+                >
+                  <span className="label-mono mr-2">Membership at publication</span>
+                  {membership}
+                </p>
+              ) : null}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {onSelectRevision && !current && !viewing ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    aria-label={`View Revision ${revision.revisionNo}`}
+                    onClick={() => onSelectRevision(revision.id)}
+                  >
+                    View
+                  </Button>
+                ) : null}
+                {current && selectedRevisionId && (onReturnToCurrent || onSelectRevision) ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      if (onReturnToCurrent) onReturnToCurrent();
+                      else onSelectRevision?.(revision.id);
+                    }}
+                  >
+                    Return to current
+                  </Button>
+                ) : null}
+              </div>
             </div>
             <span
               className="numeric max-w-[46%] truncate text-caption text-subtle-foreground"

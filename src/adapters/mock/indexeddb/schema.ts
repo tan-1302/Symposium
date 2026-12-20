@@ -22,10 +22,20 @@ import type {
   Observation,
 } from "@/domain/graph";
 import type { ResearchEntry, Stage1, Stage2 } from "@/domain/research";
+import type {
+  GenerationCacheStatus,
+  GenerationJobState,
+  GenerationOperation,
+} from "@/domain/generation";
+import type { SimulatedFixtureSource } from "@/adapters/mock/fixtures/generation-fixtures";
 
 export const DEFAULT_DEMO_DB_NAME = "symposium-demo";
-/** v4 adds local attachment records; v3 added persistent idempotency records. */
-export const DEMO_DB_VERSION = 4;
+/**
+ * v6 adds persistent simulated quota buckets and generation cache entries;
+ * v5 added generation job checkpoints; v4 added attachment records; v3 added
+ * idempotency records. All upgrades are additive-only.
+ */
+export const DEMO_DB_VERSION = 6;
 export const DEMO_FIXTURE_VERSION = 1;
 
 export type ObservationRecord = Observation & {
@@ -155,6 +165,79 @@ export interface ResearchEntryRecord extends ResearchEntry {
   readonly content: RichDoc;
 }
 
+export interface GenerationJobRecord {
+  readonly id: UUID;
+  readonly workspaceId: UUID;
+  readonly requestedBy: UUID;
+  readonly operation: GenerationOperation;
+  readonly target: EntityRef;
+  readonly targetVersion: number;
+  readonly memberSnapshot: {
+    readonly memberIds: readonly UUID[];
+    readonly inputVersions: Readonly<Record<string, number>>;
+  } | null;
+  readonly fixtureKey: string | null;
+  readonly state: GenerationJobState;
+  readonly attempt: number;
+  readonly maxAttempts: number;
+  readonly safeErrorCode: string | null;
+  readonly retryable: boolean;
+  readonly result: EntityRef | null;
+  readonly revisionId: UUID | null;
+  readonly cacheStatus?: GenerationCacheStatus | null;
+  readonly cacheKey?: string | null;
+  readonly cacheIdentity?: string | null;
+  readonly quotaUnits?: number;
+  readonly quotaState?: "none" | "reserved" | "consumed" | "released";
+  readonly quotaPeriodKey?: string | null;
+  readonly createdAt: ISODate;
+  readonly updatedAt: ISODate;
+  readonly startedAt: ISODate | null;
+  readonly completedAt: ISODate | null;
+}
+
+export interface GenerationQuotaRecord {
+  readonly key: string;
+  readonly userId: UUID;
+  readonly periodKey: string;
+  readonly allowance: number;
+  readonly used: number;
+  readonly reserved: number;
+  readonly workspaceUsage: Readonly<
+    Record<string, { readonly used: number; readonly reserved: number }>
+  >;
+  readonly createdAt: ISODate;
+  readonly updatedAt: ISODate;
+  readonly resetsAt: ISODate;
+}
+
+export interface GenerationCacheDocument {
+  readonly stage1: Stage1;
+  readonly stage2: Stage2;
+  readonly sources: readonly SimulatedFixtureSource[];
+  readonly provenance: Readonly<Record<string, string>>;
+}
+
+export interface GenerationCacheRecord {
+  readonly key: string;
+  readonly workspaceId: UUID;
+  readonly requestedBy: UUID;
+  readonly cacheKey: string;
+  readonly canonicalIdentity?: string;
+  readonly entityType: EntityRef["type"];
+  readonly operation: "observation" | "connection";
+  readonly schemaVersion: number;
+  readonly policyVersion: string;
+  readonly fixtureVersion: string;
+  readonly fixtureKey: string;
+  readonly displayTitle: string;
+  readonly document: GenerationCacheDocument;
+  readonly createdAt: ISODate;
+  readonly updatedAt: ISODate;
+  readonly lastHitAt: ISODate | null;
+  readonly hitCount: number;
+}
+
 export interface DemoFixtureMeta {
   readonly fixtureVersion: number;
   readonly seededAt: ISODate;
@@ -261,6 +344,31 @@ export interface DemoDB extends DBSchema {
     indexes: {
       "by-workspace": string;
       "by-entity": [string, string, string];
+    };
+  };
+  generationJobs: {
+    key: string;
+    value: GenerationJobRecord;
+    indexes: {
+      "by-workspace-actor": [string, string];
+      "by-target": [string, string, string];
+      "by-actor-target": [string, string, string, string];
+    };
+  };
+  generationQuota: {
+    key: string;
+    value: GenerationQuotaRecord;
+    indexes: {
+      "by-user": string;
+      "by-user-period": [string, string];
+    };
+  };
+  generationCache: {
+    key: string;
+    value: GenerationCacheRecord;
+    indexes: {
+      "by-scope": [string, string];
+      "by-scope-fixture": [string, string, string];
     };
   };
 }
@@ -404,6 +512,37 @@ export function migrateDemoDatabase(
       "workspaceId",
       "entityType",
       "entityId",
+    ]);
+  }
+
+  // v5: persistent simulated generation job checkpoints. Existing entity,
+  // research, source, reveal, attachment and idempotency data is untouched.
+  if (!db.objectStoreNames.contains("generationJobs")) {
+    const jobs = db.createObjectStore("generationJobs", { keyPath: "id" });
+    jobs.createIndex("by-workspace-actor", ["workspaceId", "requestedBy"]);
+    jobs.createIndex("by-target", ["workspaceId", "target.type", "target.id"]);
+    jobs.createIndex("by-actor-target", [
+      "workspaceId",
+      "requestedBy",
+      "target.type",
+      "target.id",
+    ]);
+  }
+
+  // v6: persistent simulated quota buckets and workspace/actor scoped
+  // generation cache entries. Existing jobs and all user data are untouched.
+  if (!db.objectStoreNames.contains("generationQuota")) {
+    const quota = db.createObjectStore("generationQuota", { keyPath: "key" });
+    quota.createIndex("by-user", "userId");
+    quota.createIndex("by-user-period", ["userId", "periodKey"]);
+  }
+  if (!db.objectStoreNames.contains("generationCache")) {
+    const cache = db.createObjectStore("generationCache", { keyPath: "key" });
+    cache.createIndex("by-scope", ["workspaceId", "requestedBy"]);
+    cache.createIndex("by-scope-fixture", [
+      "workspaceId",
+      "requestedBy",
+      "fixtureKey",
     ]);
   }
 }

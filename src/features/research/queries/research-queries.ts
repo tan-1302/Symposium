@@ -64,6 +64,23 @@ export function revisionsKey(
   ] as const;
 }
 
+export function revisionLearningKey(
+  workspaceId: string,
+  userId: string,
+  entityRef: EntityRef,
+  revisionId: string,
+) {
+  return [
+    "observation-learning",
+    "revision",
+    workspaceId,
+    userId,
+    entityRef.type,
+    entityRef.id,
+    revisionId,
+  ] as const;
+}
+
 export function researchEntriesKey(
   workspaceId: string,
   userId: string,
@@ -151,6 +168,36 @@ export function useConnectionLearning(
   });
 }
 
+export function useRevisionLearning(
+  entityRef: EntityRef,
+  revisionId: string | null,
+  enabled = true,
+) {
+  const runtime = useApplicationRuntime();
+  const session = runtime.session;
+
+  return useQuery<Learning>({
+    queryKey: revisionLearningKey(
+      session.workspaceId,
+      session.userId,
+      entityRef,
+      revisionId ?? "none",
+    ),
+    enabled: enabled && revisionId !== null,
+    queryFn: async ({ signal }) => {
+      if (!revisionId || !isValidEntityId(revisionId)) {
+        throw new SymposiumError("not_found", "Revision was not found.");
+      }
+      await runtime.initialize();
+      return runtime.knowledge.getRevisionLearning(
+        entityRef,
+        revisionId,
+        signal,
+      );
+    },
+  });
+}
+
 export function useObservationRevisions(
   entityRef: EntityRef,
   enabled = true,
@@ -215,7 +262,10 @@ export async function invalidateResearchState(
   await queryClient.invalidateQueries({ queryKey: ["observation-learning"] });
 }
 
-export function useRevealStage2(entityRef: EntityRef) {
+export function useRevealStage2(
+  entityRef: EntityRef,
+  activeRevisionId?: string | null,
+) {
   const runtime = useApplicationRuntime();
   const queryClient = useQueryClient();
 
@@ -223,14 +273,31 @@ export function useRevealStage2(entityRef: EntityRef) {
     mutationFn: async (revisionId: string) =>
       runtime.knowledge.reveal(entityRef, revisionId),
     onSuccess: async (learning) => {
-      queryClient.setQueryData(
-        learningKey(
-          runtime.session.workspaceId,
-          runtime.session.userId,
-          entityRef,
-        ),
-        learning,
-      );
+      const workspaceId = runtime.session.workspaceId;
+      const userId = runtime.session.userId;
+      if (learning.revisionId) {
+        queryClient.setQueryData(
+          revisionLearningKey(
+            workspaceId,
+            userId,
+            entityRef,
+            learning.revisionId,
+          ),
+          learning,
+        );
+      }
+      // Only populate the active projection when this reveal belongs to the
+      // active revision. Revealing a historical revision must never overwrite
+      // the active (still locked) projection in the query cache.
+      if (
+        learning.revisionId &&
+        (!activeRevisionId || learning.revisionId === activeRevisionId)
+      ) {
+        queryClient.setQueryData(
+          learningKey(workspaceId, userId, entityRef),
+          learning,
+        );
+      }
       await invalidateResearchState(queryClient);
     },
   });
