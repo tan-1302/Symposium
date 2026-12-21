@@ -15,8 +15,9 @@
     // BE-02-R1 exposes only `auth_api` (two narrow auth bootstrap wrappers).
     // BE-03 adds `graph_api` (thin wrappers over the graph/management RPCs).
     // BE-04 adds `research_api` (research, sources and learning projections).
+    // BE-05 adds `workspace_api` (notes, checklists, collections, activity, attachments).
     // `api` (all platform RPCs; includes internal publication) and `private` remain unexposed.
-    "schemas": ["public", "graphql_public", "auth_api", "graph_api", "research_api"],
+    "schemas": ["public", "graphql_public", "auth_api", "graph_api", "research_api", "workspace_api"],
     // Extra schemas to add to the search_path of every request.
     "extra_search_path": ["public", "extensions"],
     // The maximum number of rows returned from a view, table, or stored procedure. Limits payload size
@@ -142,15 +143,14 @@
     // The maximum file size allowed (e.g. "5MB", "500KB").
     "file_size_limit": "50MiB",
 
-    // Uncomment to configure local storage buckets
-    // "buckets": {
-    //   "images": {
-    //     "public": false,
-    //     "file_size_limit": "50MiB",
-    //     "allowed_mime_types": ["image/png", "image/jpeg"],
-    //     "objects_path": "./images"
-    //   }
-    // },
+    // Commented example removed; BE-05 configures the private `attachments` bucket.
+    "buckets": {
+      "attachments": {
+        "public": false,
+        "file_size_limit": "5MiB",
+        "allowed_mime_types": ["image/png", "image/jpeg", "image/webp", "image/gif", "application/pdf"]
+      }
+    },
 
     // Allow connections via S3 compatible clients
     "s3_protocol": {
