@@ -1,0 +1,833 @@
+"use client";
+
+import * as React from "react";
+import {
+  AlertTriangle,
+  Check,
+  Circle,
+  LoaderCircle,
+  RefreshCw,
+  Sparkles,
+  Square,
+} from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useApplicationRuntime } from "@/application/runtime/application-provider";
+import { isSymposiumError, toUserMessage } from "@/domain/contracts";
+import type { EntityRef } from "@/domain/contracts";
+import { isSimulatedQuotaExhaustedError } from "@/domain/quota";
+import type {
+  GenerationJobDTO,
+  GenerationOperation,
+} from "@/domain/generation";
+
+import {
+  cacheStatusLabel,
+  canCancelGenerationJob,
+  canRetryGenerationJob,
+  formatQuotaResetUtc,
+  generationFailureMessage,
+  generationFailureTitle,
+  generationPhaseSteps,
+  generationProgressLabel,
+  generationProgressPercent,
+  generationStateLabels,
+  generationStepIndex,
+  isJobActive,
+  operationForTarget,
+} from "@/features/generation/generation-model";
+import {
+  useCancelGenerationJob,
+  useEntityGenerationJobs,
+  useGenerationJob,
+  useGenerationQuota,
+  useResetSimulatedQuota,
+  useRetryGenerationJob,
+  useStartGeneration,
+} from "@/features/generation/queries/generation-queries";
+import { cn } from "@/lib/utils";
+
+export interface GenerationPanelProps {
+  entityRef: EntityRef;
+  entityKind:
+    | "observation"
+    | "connection"
+    | "self-observation"
+    | "self-string";
+  entityVersion: number;
+  archived: boolean;
+  hasExistingRevision: boolean;
+  activeRevisionId: string | null;
+  onRevisionPublished?: (job: GenerationJobDTO) => void;
+}
+
+function operationLabel(
+  operation: GenerationOperation,
+  entityRef: EntityRef,
+): string {
+  if (operation === "refresh") return "Regenerate research";
+  return entityRef.type === "observation"
+    ? "Generate Observation research"
+    : "Generate Connection research";
+}
+
+function jobStateTone(
+  state: GenerationJobDTO["state"],
+): "neutral" | "outline" | "solid" {
+  if (state === "succeeded") return "solid";
+  if (state === "failed" || state === "retry_wait") return "outline";
+  return "neutral";
+}
+
+export function GenerationPanel({
+  entityRef,
+  entityKind,
+  entityVersion,
+  archived,
+  hasExistingRevision,
+  activeRevisionId,
+  onRevisionPublished,
+}: GenerationPanelProps) {
+  const isFormal =
+    entityRef.type === "observation"
+      ? entityKind === "observation"
+      : entityKind === "connection";
+
+  const runtime = useApplicationRuntime();
+  const jobsQuery = useEntityGenerationJobs(entityRef, isFormal);
+  const quotaQuery = useGenerationQuota(isFormal);
+  const quota = quotaQuery.data;
+  const resetQuotaMutation = useResetSimulatedQuota();
+  const [confirmRegenerate, setConfirmRegenerate] = React.useState(false);
+  const [regenerateError, setRegenerateError] = React.useState<string | null>(
+    null,
+  );
+  const [actionError, setActionError] = React.useState<string | null>(null);
+  const [quotaBlocked, setQuotaBlocked] = React.useState(false);
+  const pendingKeyRef = React.useRef<string | null>(null);
+  const previousStateRef = React.useRef<{
+    id: string;
+    state: GenerationJobDTO["state"];
+  } | null>(null);
+
+  const startMutation = useStartGeneration(entityRef);
+  const cancelMutation = useCancelGenerationJob(entityRef);
+  const retryMutation = useRetryGenerationJob(entityRef);
+
+  const mutationJob =
+    startMutation.data ?? cancelMutation.data ?? retryMutation.data ?? null;
+  const jobsList = jobsQuery.data ?? [];
+  const activeFromList =
+    jobsList.find((job) => isJobActive(job)) ?? null;
+  const pendingNewJob =
+    mutationJob &&
+    isJobActive(mutationJob) &&
+    !jobsList.some((job) => job.id === mutationJob.id)
+      ? mutationJob
+      : null;
+  const activeJob = activeFromList ?? pendingNewJob;
+  const polledJob = useGenerationJob(activeJob?.id ?? null);
+  const displayedJob = activeJob
+    ? polledJob.data?.id === activeJob.id
+      ? polledJob.data
+      : activeJob
+    : (jobsList[0] ?? mutationJob ?? null);
+
+  React.useEffect(() => {
+    if (!displayedJob) {
+      previousStateRef.current = null;
+      return;
+    }
+    const previous = previousStateRef.current;
+    if (
+      previous &&
+      previous.id === displayedJob.id &&
+      previous.state !== "succeeded" &&
+      displayedJob.state === "succeeded"
+    ) {
+      onRevisionPublished?.(displayedJob);
+    }
+    previousStateRef.current = {
+      id: displayedJob.id,
+      state: displayedJob.state,
+    };
+  }, [displayedJob, onRevisionPublished]);
+
+  if (!isFormal) return null;
+
+  const jobActive = isJobActive(displayedJob);
+  const starting = startMutation.isPending;
+  const cancelling = cancelMutation.isPending;
+  const retrying = retryMutation.isPending;
+  const operation = operationForTarget(entityRef, hasExistingRevision);
+  const progressPercent = displayedJob
+    ? generationProgressPercent(displayedJob.state)
+    : null;
+  const isFailed =
+    displayedJob?.state === "failed" ||
+    displayedJob?.state === "retry_wait";
+  const isCancelled = displayedJob?.state === "cancelled";
+  const isSucceeded = displayedJob?.state === "succeeded";
+  const isUnsupportedState =
+    displayedJob?.safeErrorCode === "fixture_unavailable";
+  const canCancel = canCancelGenerationJob(displayedJob);
+  const canRetry = canRetryGenerationJob(displayedJob);
+  const isPollingError = polledJob.isError && !cancelling && !retrying;
+  const activeStepIndex = displayedJob
+    ? generationStepIndex(displayedJob.state)
+    : -1;
+  const cacheStatus = displayedJob?.cacheStatus ?? null;
+  const cacheStatusText = cacheStatusLabel(cacheStatus);
+  const cacheHit = cacheStatus === "hit";
+  const quotaExhausted = Boolean(
+    (quota && !quota.canGenerate) || quotaBlocked,
+  );
+  const quotaResetBlocked = Boolean(quota && quota.reserved > 0);
+  const demoCanResetQuota = Boolean(
+    runtime.capabilities.demo?.generation?.resetQuota,
+  );
+
+  async function handleResetQuota(): Promise<void> {
+    setActionError(null);
+    setRegenerateError(null);
+    try {
+      await resetQuotaMutation.mutateAsync();
+      setQuotaBlocked(false);
+    } catch (error) {
+      setActionError(toUserMessage(error));
+    }
+  }
+
+  async function requestGeneration(
+    requestedOperation: GenerationOperation,
+  ): Promise<void> {
+    if (jobActive || starting || archived) return;
+    setActionError(null);
+    setRegenerateError(null);
+    setQuotaBlocked(false);
+    const idempotencyKey =
+      pendingKeyRef.current ?? crypto.randomUUID();
+    pendingKeyRef.current = idempotencyKey;
+    try {
+      await startMutation.mutateAsync({
+        input: {
+          operation: requestedOperation,
+          target: entityRef,
+          expectedEntityVersion: entityVersion,
+        },
+        idempotencyKey,
+      });
+      pendingKeyRef.current = null;
+      setConfirmRegenerate(false);
+    } catch (error) {
+      setActionError(toUserMessage(error));
+      setRegenerateError(toUserMessage(error));
+      if (isSimulatedQuotaExhaustedError(error)) {
+        setQuotaBlocked(true);
+      }
+      if (
+        !isSymposiumError(error) ||
+        (error.code !== "transient" && error.code !== "internal")
+      ) {
+        pendingKeyRef.current = null;
+      }
+    }
+  }
+
+  async function cancelJob(): Promise<void> {
+    if (!displayedJob || !canCancel) return;
+    setActionError(null);
+    try {
+      await cancelMutation.mutateAsync(displayedJob.id);
+    } catch (error) {
+      setActionError(toUserMessage(error));
+    }
+  }
+
+  async function retryJob(): Promise<void> {
+    if (!displayedJob || !canRetry) return;
+    setActionError(null);
+    setRegenerateError(null);
+    setQuotaBlocked(false);
+    try {
+      await retryMutation.mutateAsync(displayedJob.id);
+    } catch (error) {
+      setActionError(toUserMessage(error));
+      if (isSimulatedQuotaExhaustedError(error)) {
+        setQuotaBlocked(true);
+      }
+    }
+  }
+
+  return (
+    <div
+      data-testid="generation-panel"
+      data-generation-operation={operation}
+      data-generation-existing-revision={hasExistingRevision ? "true" : "false"}
+      className="glass-inset mb-8 rounded-2xl px-5 py-5"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="label-mono text-subtle-foreground">
+              Research generation
+            </span>
+            <Badge tone="outline">Simulated demo · no external provider</Badge>
+          </div>
+          <p className="mt-2 max-w-[70ch] text-ui leading-relaxed text-muted-foreground">
+            {hasExistingRevision
+              ? "Regenerate research from deterministic local demonstration fixtures. A new immutable revision will be published; previous revisions, sources, reveal records, membership snapshots and personal research remain preserved. The new revision begins locked."
+              : "Generate a Stage 1 investigation and a Stage 2 solution from deterministic local demonstration fixtures. Both stages are validated together; Stage 2 stays locked until you explicitly reveal it."}
+          </p>
+          <p className="mt-2 max-w-[70ch] text-ui-sm leading-relaxed text-subtle-foreground">
+            Nothing leaves this browser and no external AI provider is called.
+            Fixtures exist only for curated demonstration topics and
+            relationships; unsupported entities report an accurate failure
+            state instead of inventing research.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {archived ? (
+            <Badge tone="outline">Archived · generation disabled</Badge>
+          ) : null}
+          {hasExistingRevision && activeRevisionId ? (
+            <Badge tone="neutral">Current revision preserved</Badge>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2.5">
+        <div
+          data-testid="generation-quota"
+          data-quota-state={
+            quota
+              ? quota.state
+              : quotaQuery.isError
+                ? "unavailable"
+                : "loading"
+          }
+          data-quota-remaining={quota ? String(quota.remaining) : ""}
+          data-quota-allowance={quota ? String(quota.allowance) : ""}
+          data-quota-used={quota ? String(quota.used) : ""}
+          data-quota-reserved={quota ? String(quota.reserved) : ""}
+          data-quota-reset-at={quota?.resetsAt ?? ""}
+          role="status"
+          aria-live="polite"
+          className="glass-inset w-full rounded-2xl px-4 py-3.5"
+        >
+          {quotaQuery.isPending ? (
+            <p className="text-ui-sm text-muted-foreground">
+              Loading simulated demo allowance…
+            </p>
+          ) : quotaQuery.isError && !quota ? (
+            <p className="text-ui-sm text-muted-foreground">
+              Simulated demo allowance is unavailable right now. Generation
+              enforcement still runs in the demo repository.
+            </p>
+          ) : quota ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="outline">Simulated demo quota</Badge>
+                  <span className="text-ui-sm font-medium text-foreground">
+                    {quota.state === "exhausted"
+                      ? "Simulated demo allowance exhausted"
+                      : `${quota.remaining} of ${quota.allowance} remaining`}
+                  </span>
+                  {quota.state === "approaching" ? (
+                    <Badge tone="neutral">Approaching limit</Badge>
+                  ) : null}
+                  {quota.state === "exhausted" ? (
+                    <Badge tone="neutral">Exhausted</Badge>
+                  ) : null}
+                  <span className="numeric text-caption text-subtle-foreground">
+                    Used {quota.used} · Reserved {quota.reserved} · Resets{" "}
+                    {formatQuotaResetUtc(quota.resetsAt)}
+                  </span>
+                </div>
+                {demoCanResetQuota ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={
+                      resetQuotaMutation.isPending || quotaResetBlocked
+                    }
+                    aria-describedby={
+                      quotaResetBlocked ? "quota-reset-unavailable" : undefined
+                    }
+                    onClick={() => void handleResetQuota()}
+                  >
+                    {resetQuotaMutation.isPending ? (
+                      <LoaderCircle
+                        className="size-4 animate-spin motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <RefreshCw
+                        className="size-4"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    )}
+                    Reset simulated quota (demo)
+                  </Button>
+                ) : null}
+              </div>
+              <p className="mt-1.5 max-w-[78ch] text-ui-sm leading-relaxed text-subtle-foreground">
+                {quota.state === "exhausted"
+                  ? "Fresh generation and regeneration are blocked for this period. Existing research, notes, sources and attachments remain fully accessible. A reusable cached result can still be validated and published without consuming allowance. No real AI credits, provider balances or money are involved."
+                  : "This is a deterministic demo allowance. No real AI credits, provider balances or money are consumed. Failed or cancelled attempts release their reservation; cache hits do not consume allowance."}
+              </p>
+              {quotaResetBlocked ? (
+                <p
+                  id="quota-reset-unavailable"
+                  data-testid="quota-reset-unavailable"
+                  role="status"
+                  className="mt-1.5 max-w-[78ch] text-ui-sm leading-relaxed text-muted-foreground"
+                >
+                  Simulated quota reset is temporarily unavailable while{" "}
+                  {quota.reserved} generation reservation
+                  {quota.reserved === 1 ? " is" : "s are"} pending. Complete or
+                  cancel pending generation first.
+                </p>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2.5">
+        {hasExistingRevision ? (
+          <Button
+            type="button"
+            size="sm"
+            disabled={archived || jobActive || starting || quotaExhausted}
+            onClick={() => {
+              setRegenerateError(null);
+              setConfirmRegenerate(true);
+            }}
+          >
+            {starting ? (
+              <LoaderCircle
+                className="size-4 animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+            ) : (
+              <RefreshCw className="size-4" strokeWidth={1.75} aria-hidden="true" />
+            )}
+            Regenerate research
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            disabled={archived || jobActive || starting}
+            onClick={() => void requestGeneration(operation)}
+          >
+            {starting ? (
+              <LoaderCircle
+                className="size-4 animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+            ) : (
+              <Sparkles className="size-4" strokeWidth={1.75} aria-hidden="true" />
+            )}
+            {starting ? "Starting generation…" : "Generate research"}
+          </Button>
+        )}
+        {jobActive ? (
+          <span className="text-ui-sm text-muted-foreground">
+            A simulated generation job is active. Duplicate requests are
+            prevented.
+          </span>
+        ) : null}
+        {quotaExhausted && !hasExistingRevision ? (
+          <span className="text-ui-sm text-subtle-foreground">
+            Fresh generation is blocked while exhausted; requesting generation
+            will only succeed if a valid cached result is available.
+          </span>
+        ) : null}
+      </div>
+
+      {quotaExhausted ? (
+        <p
+          role="status"
+          className="glass-inset mt-4 flex items-start gap-2.5 rounded-2xl px-3.5 py-3 text-ui-sm leading-relaxed text-foreground"
+        >
+          <AlertTriangle
+            className="mt-0.5 size-5 shrink-0"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+          <span>
+            Simulated demo allowance is exhausted. Existing knowledge and
+            personal research are unaffected.
+            {demoCanResetQuota
+              ? " Use Reset simulated quota (demo) to recover or wait for the period to reset."
+              : " Wait for the allowance period to reset."}
+          </span>
+        </p>
+      ) : null}
+
+      {actionError ? (
+        <p
+          role="alert"
+          className="glass-inset mt-4 flex items-start gap-2.5 rounded-2xl px-3.5 py-3 text-ui-sm leading-relaxed text-foreground"
+        >
+          <AlertTriangle
+            className="mt-0.5 size-5 shrink-0"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+          {actionError}
+        </p>
+      ) : null}
+
+      {displayedJob ? (
+        <div
+          data-testid="generation-status"
+          data-job-id={displayedJob.id}
+          data-job-state={displayedJob.state}
+          data-job-attempt={String(displayedJob.attempt)}
+          data-job-cache-status={cacheStatus ?? ""}
+          className="mt-5 border-t border-hairline pt-5"
+        >
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-wrap items-center justify-between gap-2"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-ui-lg font-medium text-foreground">
+                {generationStateLabels[displayedJob.state]}
+              </span>
+              <Badge tone={jobStateTone(displayedJob.state)}>
+                {operationLabel(displayedJob.operation, entityRef)}
+              </Badge>
+              {cacheStatusText ? (
+                <Badge
+                  tone={cacheHit ? "solid" : "outline"}
+                  data-testid="cache-status"
+                  data-cache-status={cacheStatus ?? ""}
+                >
+                  {cacheStatusText}
+                </Badge>
+              ) : null}
+              <span className="numeric text-caption text-subtle-foreground">
+                Attempt {displayedJob.attempt}/{displayedJob.maxAttempts}
+              </span>
+            </div>
+            <span className="numeric text-caption text-subtle-foreground">
+              {generationProgressLabel(displayedJob.state)}
+            </span>
+          </div>
+
+          {jobActive || isSucceeded ? (
+            <div className="mt-4">
+              <div
+                role="progressbar"
+                aria-label="Simulated generation progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progressPercent ?? 0}
+                aria-valuetext={generationProgressLabel(displayedJob.state)}
+                className="h-1.5 w-full overflow-hidden rounded-full bg-surface-hover"
+              >
+                <div
+                  className="h-full rounded-full bg-foreground transition-[width] duration-300 ease-[var(--ease-out-soft)] motion-reduce:transition-none"
+                  style={{ width: `${progressPercent ?? 0}%` }}
+                />
+              </div>
+              <ol
+                aria-label="Generation lifecycle"
+                className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"
+              >
+                {generationPhaseSteps.map((step, index) => {
+                  const skippedOnCacheHit =
+                    cacheHit &&
+                    (step.state === "retrieving" ||
+                      step.state === "generating");
+                  const complete =
+                    !skippedOnCacheHit &&
+                    (displayedJob.state === "succeeded" ||
+                      index < activeStepIndex);
+                  const current =
+                    !skippedOnCacheHit && index === activeStepIndex;
+                  return (
+                    <li
+                      key={step.state}
+                      aria-current={current ? "step" : undefined}
+                      className={cn(
+                        "flex items-start gap-2 rounded-xl px-2.5 py-2 text-ui-sm",
+                        current
+                          ? "glass-inset text-foreground"
+                          : "text-subtle-foreground",
+                        skippedOnCacheHit && "opacity-70",
+                      )}
+                    >
+                      {complete ? (
+                        <Check
+                          className="mt-0.5 size-4 shrink-0 text-foreground"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      ) : current ? (
+                        <LoaderCircle
+                          className="mt-0.5 size-4 shrink-0 animate-spin motion-reduce:animate-none"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Circle
+                          className="mt-0.5 size-4 shrink-0"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>
+                        <span className="block font-medium">{step.label}</span>
+                        <span className="block text-caption text-subtle-foreground">
+                          {skippedOnCacheHit
+                            ? "Skipped — valid cached result reused."
+                            : step.description}
+                        </span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          ) : null}
+
+          {isSucceeded ? (
+            <p className="mt-4 max-w-[72ch] text-ui-sm leading-relaxed text-muted-foreground">
+              {cacheHit
+                ? "Simulated research was reused from a validated workspace cache entry and published as a new immutable revision with fresh revision-local sources. Stage 2 for this revision begins locked; reveal records and personal research were not transferred or modified."
+                : "Simulated research was published as a new immutable revision and set as the active revision. Stage 2 for this revision begins locked; previously revealed revisions keep their own reveal records. Personal research and historical revisions were not modified."}
+            </p>
+          ) : null}
+
+          {isFailed ? (
+            <div
+              role="alert"
+              className="glass-inset mt-4 rounded-2xl px-4 py-4"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle
+                  className="mt-0.5 size-5 shrink-0 text-muted-foreground"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <p className="text-ui font-medium text-foreground">
+                    {generationFailureTitle(displayedJob.safeErrorCode)}
+                  </p>
+                  <p className="mt-1 max-w-[72ch] text-ui-sm leading-relaxed text-muted-foreground">
+                    {generationFailureMessage(displayedJob.safeErrorCode)}
+                  </p>
+                  {isUnsupportedState ? (
+                    <p className="mt-2 max-w-[72ch] text-ui-sm leading-relaxed text-subtle-foreground">
+                      Edit the title or membership to use a supported
+                      demonstration topic, then start a new generation. No
+                      revision was created.
+                    </p>
+                  ) : null}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {canRetry ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        disabled={
+                          retrying ||
+                          (quotaExhausted && !cacheHit)
+                        }
+                        onClick={() => void retryJob()}
+                      >
+                        {retrying ? (
+                          <LoaderCircle
+                            className="size-4 animate-spin motion-reduce:animate-none"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <RefreshCw
+                            className="size-4"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                        )}
+                        Retry generation
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {isCancelled ? (
+            <div className="glass-inset mt-4 rounded-2xl px-4 py-4">
+              <p className="text-ui font-medium text-foreground">
+                {generationFailureTitle("cancelled")}
+              </p>
+              <p className="mt-1 max-w-[72ch] text-ui-sm leading-relaxed text-muted-foreground">
+                {generationFailureMessage("cancelled")}
+              </p>
+            </div>
+          ) : null}
+
+          {isPollingError ? (
+            <div
+              role="alert"
+              className="glass-inset mt-4 flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3"
+            >
+              <p className="text-ui-sm text-foreground">
+                {toUserMessage(polledJob.error)}
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => void polledJob.refetch()}
+              >
+                <RefreshCw
+                  className="size-4"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                Retry
+              </Button>
+            </div>
+          ) : null}
+
+          {canCancel ? (
+            <div className="mt-4 flex flex-wrap items-center gap-2.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={cancelling}
+                onClick={() => void cancelJob()}
+              >
+                {cancelling ? (
+                  <LoaderCircle
+                    className="size-4 animate-spin motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Square
+                    className="size-3.5"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                )}
+                Cancel generation
+              </Button>
+              <span className="text-ui-sm text-subtle-foreground">
+                Cancelling prevents publication; no revision will be created
+                or changed.
+              </span>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      <Dialog
+        open={confirmRegenerate}
+        onOpenChange={(next) => {
+          if (!next && !starting) {
+            setConfirmRegenerate(false);
+            setRegenerateError(null);
+          }
+        }}
+      >
+        <DialogContent
+          aria-describedby="regenerate-description"
+          className="max-w-md"
+        >
+          <div className="glass-inset flex size-12 items-center justify-center rounded-full">
+            <RefreshCw
+              className="size-5 text-muted-foreground"
+              strokeWidth={1.6}
+              aria-hidden="true"
+            />
+          </div>
+          <DialogTitle className="mt-4">Regenerate research?</DialogTitle>
+          <DialogDescription id="regenerate-description">
+            Regeneration creates a new immutable research revision from the
+            deterministic local demonstration fixture. The current revision and
+            all historical revisions, their sources, reveal records and
+            historical membership snapshots remain preserved. The new revision
+            starts with its own reveal state, so Stage 2 begins locked even if
+            an older revision was revealed. Personal research is never modified.
+          </DialogDescription>
+          {regenerateError ? (
+            <p
+              role="alert"
+              className="glass-inset mt-3 flex items-start gap-2.5 rounded-2xl px-3.5 py-3 text-ui-sm leading-relaxed text-foreground"
+            >
+              <AlertTriangle
+                className="mt-0.5 size-5 shrink-0"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              {regenerateError}
+            </p>
+          ) : null}
+          {quotaExhausted ? (
+            <p
+              role="status"
+              className="glass-inset mt-3 rounded-2xl px-3.5 py-3 text-ui-sm leading-relaxed text-muted-foreground"
+            >
+              Simulated demo allowance is exhausted, so explicit regeneration
+              cannot start. Reset the simulated quota (demo) or wait for the
+              period to reset.
+            </p>
+          ) : null}
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={starting}
+              onClick={() => {
+                setConfirmRegenerate(false);
+                setRegenerateError(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={starting || quotaExhausted}
+              onClick={() => void requestGeneration("refresh")}
+            >
+              {starting ? (
+                <LoaderCircle
+                  className="size-4 animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+              ) : (
+                <RefreshCw
+                  className="size-4"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              )}
+              Create new revision
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

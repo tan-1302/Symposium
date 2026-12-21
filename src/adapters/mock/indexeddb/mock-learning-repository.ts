@@ -169,6 +169,15 @@ export class MockLearningRepository implements LearningRepository {
     return this.buildLearning(db, ref, entity.activeRevisionId);
   }
 
+  async getRevisionLearning(
+    ref: EntityRef,
+    revisionId: UUID,
+  ): Promise<Learning> {
+    const db = await this.open();
+    await this.entity(db, ref);
+    return this.buildLearning(db, ref, revisionId);
+  }
+
   async reveal(
     ref: EntityRef,
     revisionId: UUID,
@@ -250,6 +259,14 @@ export class MockLearningRepository implements LearningRepository {
               : reveal
                 ? "revealed"
                 : "locked",
+            ...(revision.provenance
+              ? { provenance: revision.provenance }
+              : {}),
+            memberSnapshot:
+              revision.memberSnapshot &&
+              revision.memberSnapshot.memberIds.length >= 2
+                ? revision.memberSnapshot
+                : null,
           },
           "revision summary",
         ),

@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
+import { isSimulatedQuotaResetBlockedError } from "@/domain/quota";
 import { useGraphSelectionStore } from "@/features/playground/state/graph-selection-store";
 
 /**
@@ -19,11 +20,15 @@ export function DemoDataControls() {
   const queryClient = useQueryClient();
   const clearSelection = useGraphSelectionStore((state) => state.clearSelection);
   const [confirmingReset, setConfirmingReset] = React.useState(false);
+  const [generationNotice, setGenerationNotice] = React.useState<string | null>(
+    null,
+  );
 
   if (!demo) return null;
 
   const demoCapabilities = demo;
   const sessions = demoCapabilities.sessions;
+  const generationControls = demoCapabilities.generation;
 
   async function switchSession(sessionId: string) {
     if (
@@ -61,6 +66,21 @@ export function DemoDataControls() {
 
   function simulateResearchFailure() {
     demoCapabilities.simulateResearchWriteFailure();
+  }
+
+  async function resetSimulatedQuota() {
+    if (!generationControls) return;
+    try {
+      await generationControls.resetQuota();
+      setGenerationNotice(null);
+      await queryClient.invalidateQueries({ queryKey: ["generation", "quota"] });
+    } catch (error) {
+      setGenerationNotice(
+        isSimulatedQuotaResetBlockedError(error)
+          ? "Simulated quota reset unavailable: complete or cancel pending generation reservations first."
+          : "Simulated quota reset failed. Existing research was not changed.",
+      );
+    }
   }
 
   return (
@@ -140,6 +160,74 @@ export function DemoDataControls() {
           >
             Simulate research save failure
           </Button>
+          {generationControls ? (
+            <>
+              <p className="label-mono px-1 pb-1.5 pt-3 text-subtle-foreground">
+                Simulated generation
+              </p>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={() =>
+                  generationControls.failNextGeneration("validation")
+                }
+              >
+                Fail next validation
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={() =>
+                  generationControls.failNextGeneration("publication")
+                }
+              >
+                Fail next publication
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={() => generationControls.holdBeforePublish()}
+              >
+                Hold publication barrier
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={() => generationControls.releaseHeldGeneration()}
+              >
+                Release publication barrier
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={() => void resetSimulatedQuota()}
+              >
+                Reset simulated quota
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={() => void generationControls.clearCache()}
+              >
+                Clear simulated cache
+              </Button>
+              {generationNotice ? (
+                <p
+                  role="status"
+                  data-testid="demo-generation-notice"
+                  className="px-1 pt-1 text-caption leading-relaxed text-muted-foreground"
+                >
+                  {generationNotice}
+                </p>
+              ) : null}
+            </>
+          ) : null}
         </div>
       </div>
     </details>

@@ -151,6 +151,25 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
                 />
               </Link>
             </Button>
+          ) : details?.type === "edge" ? (
+            <Button
+              asChild
+              variant="secondary"
+              size="sm"
+              className="mt-2.5 w-full justify-between"
+            >
+              <Link
+                href={`/connections/${details.link.id}`}
+                aria-label={`Open workspace for ${details.link.title ?? "this relationship"}`}
+              >
+                Open workspace
+                <ArrowUpRight
+                  className="size-4"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </Link>
+            </Button>
           ) : (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -160,11 +179,7 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
                     size="sm"
                     disabled
                     className="w-full justify-between"
-                    aria-label={
-                      details?.type === "edge"
-                        ? "Open workspace (relationship workspaces arrive in FE-05)"
-                        : "Open workspace (select an observation first)"
-                    }
+                    aria-label="Open workspace (select an observation or relationship first)"
                   >
                     Open workspace
                     <ArrowUpRight
@@ -176,14 +191,7 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
                 </span>
               </TooltipTrigger>
               <TooltipContent side="top" className="flex items-center gap-1.5">
-                <span>
-                  {details?.type === "edge"
-                    ? "Relationship workspaces arrive in"
-                    : "Select an observation to open its workspace"}
-                </span>
-                {details?.type === "edge" ? (
-                  <span className="text-subtle-foreground">· FE-05</span>
-                ) : null}
+                <span>Select an observation or relationship to open its workspace</span>
               </TooltipContent>
             </Tooltip>
           )}

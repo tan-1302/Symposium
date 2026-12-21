@@ -8,7 +8,7 @@ import {
 
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import { UUID_PATTERN, SymposiumError, type EntityRef } from "@/domain/contracts";
-import type { Observation } from "@/domain/graph";
+import type { Connection, Observation } from "@/domain/graph";
 import type {
   Learning,
   ResearchEntryList,
@@ -25,6 +25,14 @@ export function observationEntityKey(
   id: string,
 ) {
   return ["knowledge-entity", workspaceId, userId, "observation", id] as const;
+}
+
+export function connectionEntityKey(
+  workspaceId: string,
+  userId: string,
+  id: string,
+) {
+  return ["knowledge-entity", workspaceId, userId, "connection", id] as const;
 }
 
 export function learningKey(
@@ -53,6 +61,23 @@ export function revisionsKey(
     userId,
     entityRef.type,
     entityRef.id,
+  ] as const;
+}
+
+export function revisionLearningKey(
+  workspaceId: string,
+  userId: string,
+  entityRef: EntityRef,
+  revisionId: string,
+) {
+  return [
+    "observation-learning",
+    "revision",
+    workspaceId,
+    userId,
+    entityRef.type,
+    entityRef.id,
+    revisionId,
   ] as const;
 }
 
@@ -87,6 +112,22 @@ export function useObservationEntity(id: string) {
   });
 }
 
+export function useConnectionEntity(id: string) {
+  const runtime = useApplicationRuntime();
+  const session = runtime.session;
+
+  return useQuery<Connection>({
+    queryKey: connectionEntityKey(session.workspaceId, session.userId, id),
+    queryFn: async ({ signal }) => {
+      if (!isValidEntityId(id)) {
+        throw new SymposiumError("not_found", "Connection was not found.");
+      }
+      await runtime.initialize();
+      return runtime.knowledge.getConnection(id, signal);
+    },
+  });
+}
+
 export function useObservationLearning(
   entityRef: EntityRef,
   enabled = true,
@@ -103,6 +144,56 @@ export function useObservationLearning(
       }
       await runtime.initialize();
       return runtime.knowledge.getLearning(entityRef, signal);
+    },
+  });
+}
+
+export function useConnectionLearning(
+  entityRef: EntityRef,
+  enabled = true,
+) {
+  const runtime = useApplicationRuntime();
+  const session = runtime.session;
+
+  return useQuery<Learning>({
+    queryKey: learningKey(session.workspaceId, session.userId, entityRef),
+    enabled,
+    queryFn: async ({ signal }) => {
+      if (!isValidEntityId(entityRef.id)) {
+        throw new SymposiumError("not_found", "Connection was not found.");
+      }
+      await runtime.initialize();
+      return runtime.knowledge.getLearning(entityRef, signal);
+    },
+  });
+}
+
+export function useRevisionLearning(
+  entityRef: EntityRef,
+  revisionId: string | null,
+  enabled = true,
+) {
+  const runtime = useApplicationRuntime();
+  const session = runtime.session;
+
+  return useQuery<Learning>({
+    queryKey: revisionLearningKey(
+      session.workspaceId,
+      session.userId,
+      entityRef,
+      revisionId ?? "none",
+    ),
+    enabled: enabled && revisionId !== null,
+    queryFn: async ({ signal }) => {
+      if (!revisionId || !isValidEntityId(revisionId)) {
+        throw new SymposiumError("not_found", "Revision was not found.");
+      }
+      await runtime.initialize();
+      return runtime.knowledge.getRevisionLearning(
+        entityRef,
+        revisionId,
+        signal,
+      );
     },
   });
 }
@@ -127,6 +218,26 @@ export function useObservationRevisions(
   });
 }
 
+export function useConnectionRevisions(
+  entityRef: EntityRef,
+  enabled = true,
+) {
+  const runtime = useApplicationRuntime();
+  const session = runtime.session;
+
+  return useQuery<RevisionSummary[]>({
+    queryKey: revisionsKey(session.workspaceId, session.userId, entityRef),
+    enabled,
+    queryFn: async ({ signal }) => {
+      if (!isValidEntityId(entityRef.id)) {
+        throw new SymposiumError("not_found", "Connection was not found.");
+      }
+      await runtime.initialize();
+      return runtime.knowledge.listRevisions(entityRef, signal);
+    },
+  });
+}
+
 export function useResearchEntries(entityRef: EntityRef, enabled = true) {
   const runtime = useApplicationRuntime();
   const session = runtime.session;
@@ -136,7 +247,7 @@ export function useResearchEntries(entityRef: EntityRef, enabled = true) {
     enabled,
     queryFn: async ({ signal }) => {
       if (!isValidEntityId(entityRef.id)) {
-        throw new SymposiumError("not_found", "Observation was not found.");
+        throw new SymposiumError("not_found", "Entity was not found.");
       }
       await runtime.initialize();
       return runtime.knowledge.listResearchWithStatus(entityRef, signal);
@@ -151,7 +262,10 @@ export async function invalidateResearchState(
   await queryClient.invalidateQueries({ queryKey: ["observation-learning"] });
 }
 
-export function useRevealStage2(entityRef: EntityRef) {
+export function useRevealStage2(
+  entityRef: EntityRef,
+  activeRevisionId?: string | null,
+) {
   const runtime = useApplicationRuntime();
   const queryClient = useQueryClient();
 
@@ -159,14 +273,31 @@ export function useRevealStage2(entityRef: EntityRef) {
     mutationFn: async (revisionId: string) =>
       runtime.knowledge.reveal(entityRef, revisionId),
     onSuccess: async (learning) => {
-      queryClient.setQueryData(
-        learningKey(
-          runtime.session.workspaceId,
-          runtime.session.userId,
-          entityRef,
-        ),
-        learning,
-      );
+      const workspaceId = runtime.session.workspaceId;
+      const userId = runtime.session.userId;
+      if (learning.revisionId) {
+        queryClient.setQueryData(
+          revisionLearningKey(
+            workspaceId,
+            userId,
+            entityRef,
+            learning.revisionId,
+          ),
+          learning,
+        );
+      }
+      // Only populate the active projection when this reveal belongs to the
+      // active revision. Revealing a historical revision must never overwrite
+      // the active (still locked) projection in the query cache.
+      if (
+        learning.revisionId &&
+        (!activeRevisionId || learning.revisionId === activeRevisionId)
+      ) {
+        queryClient.setQueryData(
+          learningKey(workspaceId, userId, entityRef),
+          learning,
+        );
+      }
       await invalidateResearchState(queryClient);
     },
   });

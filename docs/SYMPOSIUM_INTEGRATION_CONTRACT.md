@@ -255,6 +255,231 @@ CreateObservation `{kind,title?,safeSummary?,dimension?,tags?,rawContext?}` disc
 
 Job input discriminated `operation: 'observation'|'connection'|'enrich_self'|'analyze_string'|'suggest_links'|'refresh'`; topic or memberIds or target with expected version/revision, language/options, provider mode (`byok` or `sponsored`), consent receipt for private context; backend derives exact private selection, never accepts arbitrary ownership. Fake mode uses synthetic topics/no network; stage lifecycle and retry/cancel, quota error and conflict simulate real shape. Create returns 202 and safe JobDTO; polling stops terminal, cancellable and backoff. Generation jobs do not overwrite user raw content or silently create links. Suggestions accept once, reject no graph mutation. Credentials response metadata only `{provider,configured,maskedSuffix,updatedAt}`; mock uses canned fake status, never captures real secrets. Profile settings typed preferences including appearance, locale, default provider mode, notifications flags (delivery deferred); user can't change admin role or quota. Export default safe, honors reveals; account delete reauth and explicit irreversible confirmation, mock only demo reset.
 
+## C09 — FE-06 simulated generation addendum (2026-12-19)
+
+Owner-authorized additive contracts for FE-06; C03/C04/C05 field names and
+envelopes are unchanged. The running frontend still uses the IndexedDB demo
+adapter and does not activate HTTP generation or any external provider.
+
+### Generation boundary (adapter-neutral)
+
+- `GenerationRepository` port:
+  `createJob(input, MutationOptions)`, `getJob(jobId)`, `listJobs(filter?)`,
+  `cancelJob(jobId)`, `retryJob(jobId)`.
+- `CreateGenerationJobInput`: `{operation, target: EntityRef,
+  expectedEntityVersion?}`. Operations reuse C05's union
+  (`observation | connection | enrich_self | analyze_string | suggest_links |
+  refresh`). FE-06 implements `observation`, `connection` and `refresh` only;
+  remaining operations are rejected with a typed `unsupported` error until a
+  future provider exists. `refresh` requires an existing research revision.
+- Job states reuse C03 `JobState` exactly (`queued`, `retrieving`,
+  `generating`, `validating`, `publishing`, `retry_wait`, `succeeded`,
+  `failed`, `cancelled`). Happy path: `queued → retrieving → generating →
+  validating → publishing → succeeded`; failures may transition to `retry_wait`
+  (explicit retry) or `failed`; cancellation is allowed before terminal and
+  must never publish.
+- `GenerationJobDTO` mirrors C03 (`id`, `state`, `operation`, `target`,
+  `result`, `safeErrorCode`, `retryable`, `updatedAt`) and adds safe additive
+  fields: `createdAt`, `revisionId`, `attempt`, `maxAttempts`. Job responses and
+  progress never contain Stage 1/Stage 2 content, locked sources, source
+  metadata, citation payloads or stack traces. `safeErrorCode` values are
+  bounded tokens (`fixture_unavailable`, `invalid_content`, `stale_entity`,
+  `membership_changed`, `entity_archived`, `publication_failed`,
+  `simulated_transient`, `cancelled`, `retry_exhausted`).
+- Generation idempotency reuses the C08 ledger and scope key
+  (`workspaceId + userId + operation + idempotencyKey`) with additive
+  operations `generate:observation`, `generate:connection`,
+  `generate:refresh`. Repeated keys replay the original job; the same key with
+  a different canonical request is a conflict; at most one nonterminal job may
+  exist per actor/target.
+- Simulated demo adapter (`MockGenerationRepository`) persists checkpoints in
+  IndexedDB schema v5 store `generationJobs` and advances only when polled or
+  stepped; phase timing is persisted metadata, never a decorative timer.
+  Publication validates both stages with the approved Zod content schemas,
+  rechecks target version/status and (for Connections) canonical ordered
+  membership and member input versions inside the publication transaction, then
+  atomically writes revision, revision-local sources/links, active pointer,
+  entity status/version and job success. Any failure rolls back all publication
+  writes; no partial revision or dangling pointer is possible. Regeneration
+  always creates a new immutable revision; new revisions start locked with
+  independent reveal records.
+- Demo-only fault/barrier controls and read-only query-cache inspection are
+  mounted only by the IndexedDB demo composition root (`__SYMPOSIUM_DEMO__`) and
+  must not exist in API/production composition. Raw local storage is not a
+  security boundary.
+
+### Learning and revision additive fields
+
+- `LearningRepository.getRevisionLearning(entityRef, revisionId)` is an
+  authorized, revision-pinned projection with that revision's own reveal state
+  (already present on BE-04's `PostgresLearningRepository`; now promoted to the
+  shared port and `KnowledgeServiceApi`). Callers must not overwrite the active
+  learning cache with a historical revision's projection.
+- `RevisionSummary` keeps its C04 fields and gains optional safe `provenance`
+  (bounded string map) and `memberSnapshot` (`{memberIds, inputVersions?}` or
+  null) so historical Connection membership and simulated/research provenance
+  are displayable. Existing BE-04 responses omitting these fields remain valid.
+
+### FE-06-R1 simulated quota contract (additive, demo policy)
+
+- `GenerationQuotaDTO` (strict, safe metadata only):
+  `{scope: "simulated-actor-period", simulated: true, period: "utc-day",
+  periodKey: "YYYY-MM-DD", allowance, used, reserved, remaining,
+  workspaceUsed, workspaceReserved, canGenerate, state:
+  "available" | "approaching" | "exhausted", resetsAt, updatedAt}`.
+  `GenerationRepository.getQuota()` / `KnowledgeServiceApi.getGenerationQuota()`
+  expose it. It contains no Stage 2 content, source metadata or real billing
+  values.
+- **Scope and period (demo decision):** bucket key is
+  `userId + UTC-day periodKey`; reservations record workspace attribution via
+  a per-workspace usage map. Switching demo actors gets an independent bucket;
+  the same actor switching workspaces cannot bypass the actor-period allowance.
+  Period resets at next UTC midnight; old period buckets remain only to settle
+  or release existing reservations. `resetsAt` is returned for UI copy.
+- **Synthetic allowance:** default `5` units per actor per UTC day (configurable
+  demo/test value; not production policy or pricing). Demo control
+  `__SYMPOSIUM_DEMO__.quota.setAllowance(n)` configures new/reset buckets; the
+  persisted bucket allowance is authoritative across reloads. `approaching`
+  applies when some allowance is used/reserved and remaining is at or below
+  `max(1, ceil(allowance * 0.2))`; full allowance is `available`; zero is
+  `exhausted`.
+- **Accounting semantics (demo policy, future-replaceable):** for cache
+  miss/bypass/invalidated/incompatible/unavailable jobs, `createJob` atomically
+  reserves 1 unit with job creation (`quotaState: "reserved"`). On successful
+  publication the reservation settles to `consumed` in the same revision
+  transaction. Any failure transition, cancellation or retry-exhaustion
+  releases the reservation (`quotaState: "released"`); retry performs a fresh
+  atomic quota recheck/reserve before re-queueing. Cache hits reserve/consume
+  `0` units (`quotaUnits: 0`, `quotaState: "none"`) and are permitted even when
+  the allowance is exhausted, matching the master-plan flow (cache-hit branch
+  occurs before quota reservation). Duplicate idempotency replay and active-job
+  dedupe never reserve or consume again.
+- **Typed rejection:** quota exhaustion returns HTTP-429-compatible
+  `SymposiumError("rate_limited", message, {fieldErrors: {quota:
+  ["simulated_quota_exhausted"]}})`; UI distinguishes it with
+  `isSimulatedQuotaExhaustedError`. Rejection creates no job, revision,
+  idempotency record or cache entry. Existing research/personal data remains
+  accessible.
+- **Recovery (FE-06-R2 semantics):** demo-only reset control (`reset simulated
+  quota`) recreates the current actor-period bucket with the configured demo
+  allowance only when **no outstanding reservations** exist for that
+  actor-period bucket (verified both from the persisted bucket `reserved`
+  count and by scanning pending jobs with `quotaState: reserved` for the
+  period). If reservations exist, reset is rejected transactionally with
+  `SymposiumError("conflict", message, {fieldErrors: {quota:
+  ["simulated_quota_reset_blocked"]}})`; nothing is replaced and pending jobs
+  remain intact. Older-period reservations are separate buckets and do not
+  block/reset incorrectly after UTC rollover; resets apply to the current
+  period only. Repeated resets without reservations are idempotent;
+  simultaneous resets are serialized. Reset availability is communicated in
+  the generation panel/demo controls and restored after reservations resolve;
+  stale tabs still hit the authoritative repository rejection. Absent in API
+  composition and never a production client capability.
+- **Accounting invariants (FE-06-R2):** every persisted bucket maintains
+  nonnegative integer `used`/`reserved` with `used + reserved <= allowance`;
+  reserve/release/settle transactions validate these invariants and throw an
+  internal error rather than clamping counters to hide drift. Every
+  outstanding reservation must own a valid bucket/workspace usage entry and is
+  settled or released at most once, against its originating `quotaPeriodKey`.
+  Reset cannot reduce configured allowance below outstanding obligations
+  because it is rejected until reservations resolve; a later reset applies the
+  configured allowance to a fresh bucket only after obligations are gone.
+  Cache-hit jobs (`quotaUnits: 0`, `quotaState: "none"`) do not block reset and
+  remain free of quota on publication.
+
+### FE-06-R1 simulated cache contract (additive, demo policy)
+
+- `GenerationJobDTO` gains optional `cacheStatus: "miss" | "hit" | "bypass" |
+  "invalidated" | "incompatible" | "unavailable" | null`; job records also
+  persist internal `cacheKey`, `quotaUnits`, `quotaState`, `quotaPeriodKey`.
+  Job DTOs/progress responses never contain cached documents or Stage 2.
+  `GenerationCacheRecord` stores validated template content
+  (Stage 1 + Stage 2 + fixture source definitions + provenance) and safe
+  metadata (`schemaVersion`, `policyVersion`, `fixtureVersion`, `fixtureKey`,
+  `hitCount`, `lastHitAt`); it is never returned directly by a public query.
+- **Cache identity:** canonical hash over cache schema version (`1`), policy
+  version (`fe06-r1.1`), workspace id, requesting actor id (audience scope),
+  entity type/operation, `fixtureKey`, expected fixture version, language
+  default, and relevant normalized inputs:
+  - Observation: conservative NFKC/trim/case-fold/whitespace-collapsed title.
+  - Connection: ordered array of `{memberObservationId, normalizedTitle,
+    memberVersion}` in canonical membership order.
+  Raw client titles alone are never authoritative; entity ids are not part of
+  Observation identity (enabling reuse for a new entity with identical
+  input) but member identity/version/order is part of Connection identity. The
+  demo hash is a deterministic non-cryptographic local key; production must
+  use a cryptographic canonical hash. Cache records are keyed
+  `workspaceId:userId:cacheKey` (no cross-actor or cross-workspace reuse).
+- **Canonical identity verification (FE-06-R2):** cache records store a
+  `canonicalIdentity` JSON string of the full canonical identity object, and
+  job records retain `cacheIdentity` for the in-flight request. Lookup and
+  publication require exact equality of `canonicalIdentity` with the expected
+  identity in addition to the hash key match, scope, fixture key/version,
+  schema/policy version and validated payload. A hash match with differing
+  canonical inputs, or a legacy/extracted record without canonical identity
+  evidence, is rejected conservatively as `incompatible` and repaired by a
+  fresh generation. Cache record writes without identity evidence are skipped
+  for legacy pending jobs; cache-hit legacy jobs fail conservatively with
+  `cache_unavailable` rather than reusing unverified content. Store schema
+  remains v6 (field is additive/optional for legacy records).
+- **Lookup/status:** cache lookup happens after entity validation and
+  idempotency/active-job checks but before quota reservation. `refresh`
+  (explicit regeneration) always bypasses cache reads (`bypass`) and writes the
+  fresh validated result at publication. Valid compatible entry → `hit`;
+  missing entry with a prior job for the same target using a different key →
+  `invalidated`; metadata/schema/policy/fixture mismatch → `incompatible`;
+  malformed/unvalidatable cached payload → `unavailable`. Incompatible/
+  unavailable entries are treated as misses, fresh fixture output is generated
+  and the cache entry is repaired atomically at publication.
+- **Hit behaviour:** cache hits skip `retrieving`/`generating` phases
+  (`queued → validating → publishing → succeeded`), still validate cached
+  content against the approved Zod/source/spoiler rules inside the publication
+  transaction, then publish a **new immutable revision** for the target entity
+  with fresh revision-local source UUIDs and independent locked Stage 2/reveal
+  state. Cached content is never copied into another actor's or entity's
+  research, reveal records or personal research. Cache hits are free of
+  simulated quota per the master-plan cache-hit/quota-miss branch; explicit
+  regeneration (`refresh`) and cache-miss paths consume quota. Concurrent hit
+  publications are serialized transactionally and increment `hitCount` once per
+  successful publication; failed/cancelled/stale/archived hit jobs roll back
+  cache metadata and publish nothing.
+- **Invalidation:** changing relevant Observation input (title), Connection
+  membership/order or member version changes cache identity; old entries remain
+  preserved for historical inputs but cannot be selected as current. A policy/
+  schema bump or corrupt entry is reported as incompatible/unavailable rather
+  than reused. Cache entries contain both stages locally; all spoiler
+  protections remain those of the learning projection, job DTO, search and
+  previews (raw demo storage is not a production security boundary).
+
+### Future AI integration requirements
+
+- Implement the same `GenerationRepository` port through an authorized HTTP /
+  durable-worker adapter; return the same safe JobDTO shape and never include
+  Stage 2 or locked source metadata in job/progress responses.
+- Replace fixture resolution with the real retrieval/generation pipeline while
+  retaining: strict structured-content validation, provider output treated as
+  untrusted, source-ID authorization, spoiler separation, bounded retry,
+  cancellation checkpoints, quota/rate errors, immutable revision publication,
+  freshness/membership checks and revision-scoped reveals.
+- Store genuine provenance (provider/model/prompt version) rather than the
+  `simulated-demo` marker; the UI already labels simulated provenance and can
+  display real provenance through the same optional summary field.
+- Add HTTP contract tests for duplicate idempotency, stale publication,
+  cancellation, archival, actor/workspace/revision spoiler canaries, quota
+  races and cache reuse/invalidation before enabling the real adapter. Do not
+  ship demo fixtures/globals in production.
+- Implement production quotas and caching per DB D08/D09: server-side quota
+  buckets/grants with atomic reservation/settlement/release (user and global
+  budget locks, expiry recovery) and a workspace-scoped durable generation
+  cache keyed by cryptographic canonical input hash + provider/model/prompt/
+  schema/retrieval versions with typed artifact links. Cache hits must still
+  publish/attach authorized content with fresh entity-local sources and no
+  copied reveal state; real billing/provider limits belong exclusively to the
+  server, never this demo simulation. Production cache reuse must compare full
+  canonical inputs (not just a hash) and admin quota resets must refuse while
+  reservations are outstanding or settle them explicitly; no client-side reset
+  endpoint in production.
+
 ## C06 — Integration acceptance matrix
 
 | ID | Same contract test for local and real adapter | Additional real backend test |
@@ -274,6 +499,8 @@ Job input discriminated `operation: 'observation'|'connection'|'enrich_self'|'an
 | T13 | suggestions accept once and reject no mutation | fingerprint/idempotency, stale inputs |
 | T14 | safe credential metadata; export/deletion confirmation | encrypted keys, redacted logs, reauth, real storage cleanup |
 | T15 | keyboard and responsive UI, graph perf test | actual staging smoke, real database EXPLAIN and capacity measurements |
+| T16 | FE-06 simulated generation lifecycle, validation rollback, duplicate prevention, cancellation, retry, stale membership rejection, archival | durable job lease/redelivery, provider failure/quota, no partial publication |
+| T17 | FE-06 revision-pinned historical learning/reveal/sources/membership navigation and simulated provenance labelling | BE-04 parity + real provider provenance + cross-workspace/revision canaries |
 
 Implement shared test runner taking port factory and fixtures, with adapter-specific setup/cleanup. Mock tests do not establish security; SQL/pgTAP, HTTP integration and browser network assertions are mandatory later. A locked canary string must not exist in any response, source title, search snippet or client artifact before reveal. Mock Stage2 fixture may be bundled in demo build; this is only simulated withholding, never security. Do not ship it in real builds.
 
