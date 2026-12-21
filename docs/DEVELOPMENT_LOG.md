@@ -1,16 +1,59 @@
 # Symposium development log
 
-Status: Frontend **FE-06 (including FE-06-R1 and FE-06-R2) independently reviewed and CONDITIONALLY ACCEPTED on `frontend-dev`** — implementation satisfactory; no Critical/High/Medium/Low implementation findings remain from the final focused review; Node 22 GitHub CI remains the pending integration gate. Accepted commit `62764ba84192d2210954e81834db428f628023c48bb41e6d89b68c62679ad8b2`. FE-06-R1 (`2b03b5f`) corrected the FE-06 quota/cache acceptance blockers; FE-06-R2 corrects the reproduced quota-reset defect, closes cache concurrency/attachment-migration/FE-05 query-population verification gaps. Frontend **FE-05 accepted and merged into `main`** (PR #4, commit `6c04353` on `frontend-dev`, merged to `main`). Backend **BE-01 through BE-04, including their review corrections, are merged into `main`** (BE-03 baseline `8f2ef6c`; BE-04 integration `303d9ea`); BE-05 was not integrated in the fetched remote at FE-06 closure time.
-
-The local PostgreSQL/Auth foundation has 14 forward-only migration groups, a deterministic seed, **458 pgTAP assertions**, 18 schema-precise mapping checks, generated types, a gated PostgreSQL shared-contract parity suite and a server-side auth/graph/research layer (19 application tables: 10 `public`, 9 `private`; only the narrow `auth_api`, `graph_api` and `research_api` schemas are exposed to PostgREST). The running frontend remains on the IndexedDB demo adapter: no live PostgreSQL frontend connection, real frontend authentication, AI provider or hosted storage is wired up.
+Status: Frontend **FE-05 accepted and merged into `main`** (PR #4, `d450e41`)
+and **FE-06 (including FE-06-R1 and FE-06-R2) independently reviewed and
+CONDITIONALLY ACCEPTED on `frontend-dev`** — implementation satisfactory; no
+Critical/High/Medium/Low implementation findings remain; accepted commit
+`62764ba84192d2210954e81834db428f628023c48bb41e6d89b68c62679ad8b2`; merged into
+`main` (PR #5, `eb706eb`). Backend **BE-01 through BE-04, including their review
+corrections, are merged into `main`** (BE-03 baseline `8f2ef6c`; BE-04
+integration `303d9ea`). **BE-05 (Notes, Checklist, Collections & Attachment
+Storage) and BE-05-R1 independently ACCEPTED by Nemotron and merged into `main`
+through the BE-05 integration PR**. The local PostgreSQL/Auth foundation has 18
+forward-only migrations, a deterministic seed, **575 pgTAP assertions**, 19
+schema-precise mapping checks, generated types, a gated PostgreSQL
+shared-contract parity suite and a server-side auth/graph/research/workspace
+layer (32 application tables: 21 `public`, 11 `private`; only the narrow
+`auth_api`, `graph_api`, `research_api` and `workspace_api` schemas are exposed
+to PostgREST). The running frontend remains on the IndexedDB demo adapter: no
+PostgreSQL connection, real frontend authentication, AI provider or hosted
+storage is wired up.
 
 ## Current milestone
 
-Frontend: **FE-06 independently reviewed and CONDITIONALLY ACCEPTED on `frontend-dev`** — focused corrective milestone fixing Codex's reproduced quota reset defect (reset discarded outstanding reservations and allowed settlement into a replacement bucket, producing `allowance 1 / used 2`), hardening cache canonical identity, adding cache concurrency probes, attachment-byte v5→v6 migration verification, and FE-05 populated query-cache verification. Reviewed baseline `2b03b5f`; accepted implementation commit `62764ba84192d2210954e81834db428f628023c48bb41e6d89b68c62679ad8b2`; local checkpoint branch/tag `backup-pre-fe06-r2-2b03b5f`. `npm test`: **53 passed files + 1 skipped (54 total); 334 passed tests + 1 skipped (335 total)**. Lint 0 errors (23 pre-existing warnings), typecheck ✅, build ✅. Browser: **FE-06-R2 2/2 groups (Q, R)**; Scenario S supplied by full automated attachment-byte migration test; total **169** passing browser checks/groups across all gates. Final focused independent review found no Critical/High/Medium/Low implementation findings; Node 22 GitHub CI remains the pending integration gate. Historical note: the pre-review R2 entry below recorded "No push/merge until final focused acceptance review"; that review has now completed and GitHub integration is authorized subject to CI.
+Frontend: FE-05 and FE-06 (including FE-06-R1 and FE-06-R2) — complete,
+independently accepted and **merged into `main`** (PR #4 `d450e41`; PR #5
+`eb706eb`); FE-03A/03B/03C/03D and FE-04/FE-04-R1/FE-04-R2 preserved. Backend:
+BE-01/BE-02/BE-03 and their review corrections are merged into `main` at
+`8f2ef6c`; **BE-04 (research storage, immutable revisions and secure learning
+services), BE-04-R1 and BE-04-R2** are merged into `main` through the BE-04
+integration PR (`303d9ea`). **BE-05 (notes, checklists, collections, activity and
+secure attachment storage) and BE-05-R1 (attachment validation/cleanup trust
+boundary, creator-scoped reads, parent-deletion cleanup and BE-05 concurrency
+evidence)** are complete, independently reviewed and **ACCEPTED** (Nemotron) and
+merged into `main` through the BE-05 integration PR (18 migration files, 575
+pgTAP assertions, 15 two-session concurrency scenarios, 19 mapping checks, 29/29
+gated PostgreSQL shared-contract + recovery parity tests and 34 BE-05
+HTTP/Storage checks). The frontend remains on the IndexedDB demo adapter.
 
-Backend: BE-04, BE-04-R1 and BE-04-R2 are complete, independently reviewed and merged into `main` (14 migration groups, 458 pgTAP assertions, 11 two-session concurrency scenarios, 29/29 gated PostgreSQL shared-contract and recovery parity tests, as recorded in the backend integration entry below). BE-05 (Notes, Checklist, Collections, Attachment Storage) is owned by System 2 and independently in progress; FE-06/FE-06-R1/FE-06-R2 introduced no backend migrations/RLS/server changes and did not import unfinished backend work.
+Backend: BE-04, BE-04-R1 and BE-04-R2 are complete, independently reviewed and merged into `main` (14 migration groups, 458 pgTAP assertions, 11 two-session concurrency scenarios, 29/29 gated PostgreSQL shared-contract and recovery parity tests, as recorded in the backend integration entry below). BE-05 (Notes, Checklist, Collections, Attachment Storage) is owned by System 2, independently ACCEPTED by Nemotron and integrated on `backend-dev`; FE-06/FE-06-R1/FE-06-R2 introduced no backend migrations/RLS/server changes and did not import unfinished backend work.
 
-**PostgreSQL compatibility status (corrected):** the FE-03A PostgreSQL compatibility spike was executed under BE-01 on 2026-12-15 and recorded in `docs/BE-01-POSTGRES-COMPATIBILITY.md` (8 forward-only migrations, 287 pgTAP assertions, 18 mapping checks, 5 concurrency scenarios, exact LaTeX/JSONB and RLS evidence). BE-03/BE-03-R1 extended the local database to 10 migration groups, 345 pgTAP assertions and 7 concurrency scenarios; BE-04/BE-04-R1/BE-04-R2 extend it to 14 migration groups, 458 pgTAP assertions and 11 concurrency scenarios (see `docs/BE-04-RESEARCH.md`). Older entries are retained as historical records. Live frontend HTTP adapter integration remains pending. Local Supabase verification is performed in System 2's local Docker environment; it was unavailable in the reported System 1 FE-06 verification environment.
+**PostgreSQL compatibility status (corrected):** the FE-03A PostgreSQL compatibility spike was executed under BE-01 on 2026-12-15 and recorded in `docs/BE-01-POSTGRES-COMPATIBILITY.md` (8 forward-only migrations, 287 pgTAP assertions, 18 mapping checks, 5 concurrency scenarios, exact LaTeX/JSONB and RLS evidence). BE-03/BE-03-R1 extended the local database to 10 migration groups, 345 pgTAP assertions and 7 concurrency scenarios; BE-04/BE-04-R1/BE-04-R2 extend it to 14 migration groups, 458 pgTAP assertions and 11 concurrency scenarios; BE-05/BE-05-R1 extend it to 18 forward-only migration files, 575 pgTAP assertions, 15 concurrency scenarios, 19 mapping checks and 32 application tables (see `docs/BE-04-RESEARCH.md` and `docs/BE-05-WORKSPACE-SERVICES.md`). Older entries are retained as historical records. Live frontend HTTP adapter integration remains pending. Local Supabase verification is performed in System 2's local Docker environment; it was unavailable in the reported System 1 FE-06 verification environment.
+
+Next slices: FE-07 (Personal Thinking Sphere, System 1); FE-11 auth interfaces;
+BE-06 after BE-05 integration gates.
+
+---
+
+## 2026-12-21 — BE-05 Independent Acceptance, Synchronization & GitHub Integration
+
+- **Independent acceptance (Nemotron):** **ACCEPTED** — all applicable BE-05 acceptance requirements verified; no BE-05 implementation findings. Reviewed state: `backend-dev` at `1aaab23` (BE-05 `8ef84f5`, BE-05-R1 `1aaab23`). Independent evidence on real local PostgreSQL 17 + Supabase Auth/Storage: pgTAP **17 files / 575 assertions PASS**; mapping **19/19**; concurrency **15/15**; gated shared contract parity **29/29**; `verify:be05` **34 checks**; `verify:be02` 51, `verify:be03` 13, `verify:be04` 19; lint/typecheck/build exit 0; unit tests 46/264 on the BE-05-only tree. The FE-04-R2 attachment resurrection race was independently reproduced (removal during the external finalization window → typed refusal, `deleting` state retained, durable cleanup, no ready metadata recreated, repeated cleanup idempotent). The review's pre-existing BE-04 source-listing observation was confirmed to be test-order state contamination: `verify:be04` passes 19/19 on a fresh seed after `db:reset`.
+- **Synchronization:** local `main` fast-forwarded to `origin/main` `eb706eb` (FE-05; FE-06, FE-06-R1, FE-06-R2; BE-01…BE-04). Merged `origin/main` into `backend-dev` (`c10b609`) on top of `1aaab23`; backup checkpoint branch `backup/be-05-pre-integration`. Only `docs/DEVELOPMENT_LOG.md` conflicted (both frontend and backend histories preserved); `package.json` (`verify:be05` alongside `verify:fe05/fe06*`) and `README.md` auto-merged. No FE-07 imported; no frontend source changed by System 2.
+- **FE-06 compatibility:** FE-06/FE-06-R1/FE-06-R2 added no backend migrations, RLS, server routes or workspace contracts; shared-contract additions are frontend-only and additive (`GenerationRepository` + `getQuota`, `LearningRepository.getRevisionLearning`, C09 generation/quota/cache/job DTOs, optional safe `RevisionSummary.provenance`/`memberSnapshot`, `generate:*` idempotency operations, IndexedDB schema v6). BE-05 domain/port files (`notes`, `checklist`, `collections`, `workspace-attachments`, `attachments`, `workspace-repositories`) are untouched by FE-06; `AttachmentRepository` is unchanged; typecheck and contract/parity suites confirm compatibility.
+- **Verification on synchronized tree (actual, 2026-12-21):** `npm ci`; `npm run lint` exit 0 (0 errors, 23 pre-existing warnings); `npm run typecheck` exit 0; `npm test` **53 passed | 1 skipped files / 334 passed | 1 skipped tests**; `npm run build` exit 0. `supabase db reset` 18/18 migrations + seed; pgTAP **17 files / 575 assertions PASS**; `db:verify` mapping **19/19**; `db:types:check` up to date; `db:concurrency` **15/15**; `db:contracts` (gated) **29/29**; `db:perf` recorded; `verify:be02` **51**, `verify:be03` **13**, `verify:be04` **19** (fresh seed), `verify:be05` **34** (real HTTP + PostgreSQL + Supabase Storage incl. FE-04-R2 race, late upload, simultaneous finalization, cleanup idempotency). Frontend demo-mode production build browser suites: `verify:regression` 18, `verify:fe03b` 22, `verify:fe03c` 14, `verify:fe03d` 24, `verify:fe04` 20, `verify:fe04-r1` 18, `verify:fe04-r2` 8, `verify:fe05` 21, `verify:fe06` 16, `verify:fe06-r1` 6, `verify:fe06-r2` 2 = **169 passing browser checks/groups**. Regenerated screenshots and perf artifact restored/discarded (no frontend artifacts committed).
+- **Architectural boundaries:** active frontend remains on the IndexedDB demo adapter; HTTP adapter not activated; no AI provider/quota/cache backend; no FE-07; BE-06 not started. No approved migration or security policy modified.
+- **GitHub integration:** committed on `backend-dev`, pushed, PR opened into `main`, Node 22 GitHub Actions CI verified, merged via merge-commit workflow; `main` and `backend-dev` synchronized. (Remote hashes, PR number and CI run recorded in the completion report.)
+- **Remaining limitations:** as documented in `docs/BE-05-WORKSPACE-SERVICES.md` §8 (creator-scoped attachment reads; no scheduled cleanup worker; 60 s signed-download-URL revocation window; no note membership in collections; no automatic attachment cleanup on observation/connection/note archive; storage policies not attachable by the migration role; no production-scale performance evidence).
 
 ---
 
@@ -124,6 +167,36 @@ Backend: BE-04, BE-04-R1 and BE-04-R2 are complete, independently reviewed and m
 - **GitHub integration:** PR #4 updated with commit `6c04353`, CI verified, merged into `main` via merge-commit workflow. Remote `main` updated. `frontend-dev` synchronized with final `main`.
 
 **Final FE-05 acceptance verdict: ACCEPTED** — All mandatory requirements satisfied. Ready for FE-06.
+
+---
+
+## 2026-12-19 — BE-05-R1: attachment validation trust boundary and lifecycle hardening
+
+- **Task:** BE-05-R1 corrective milestone addressing the independent BE-05 review (BLOCK: attachment validation trust boundary; missing BE-05 concurrency evidence; P3 lifecycle findings). **Branch:** `backend-dev` on top of `8ef84f5` (history preserved; parent `303d9ea`). **No push, merge or deploy; no frontend source or dependency changed; BE-06 not started.**
+- **Migration (forward-only; 001–017 untouched):** `20261219091000_be05_r1_attachment_trust_and_lifecycle.sql`
+  - `workspace_api.finalize_attachment` is service_role-only, takes an explicit verified `p_actor_id` bound to the intent owner and live workspace membership inside the authoritative transaction, and the legacy browser-callable `(uuid,bigint,boolean,text)` signature is dropped. `workspace_api.complete_attachment_cleanup` is service_role-only with the same actor binding; legacy `(uuid,boolean,text)` dropped.
+  - `list_attachments` / `get_attachment_content` are creator-scoped (`owner_id = auth.uid()`), matching the shared `AttachmentRepository` rule.
+  - `research_entries` delete trigger marks its attachments `deleting` and enqueues durable cleanup with `reason = 'parent_deleted'` (cleanup reason constraint extended).
+  - Checklist item update/archive/reorder lock the parent checklist first and reject archived checklists (`SY005 checklist_archived`); item creation already rejected archived checklists.
+- **Server:** `PostgresAttachmentService` performs user-scoped preflight (`prepare_attachment_finalize` / `list_attachment_cleanup`), downloads the object and measures bytes + MIME signature with the server Storage credential, then calls `finalize_attachment` / `complete_attachment_cleanup` through the service-role client with `AuthorizedRequestContext.userId` (added to `WorkspaceRepositoryOptions`). Cleanup completion is reported only after the Storage delete call succeeded. No client-supplied actor id or verification boolean is trusted.
+- **Tests:** pgTAP suite 16 updated to the new trust boundary (48 assertions); new suite 17 (30 assertions: legacy signatures removed, authenticated/anon refusal, actor binding, creator-scoped reads, research-entry parent cleanup, archived checklist rejection); `verify-mapping.mjs` adds a boundary check (19/19); `concurrency-probe.mjs` adds four real two-session BE-05 races — concurrent note update, checklist reorder, finalize-vs-remove with a row-lock barrier, cleanup-vs-finalize → 15/15; `verify-be05.mjs` adds direct authenticated PostgREST finalization/cleanup rejection checks → 34 checks.
+- **Documentation:** `docs/BE-05-WORKSPACE-SERVICES.md` §1–§9, this log, `README.md` and `supabase/README.md` updated (18 migrations, 17 pgTAP suites / 575 assertions, 19 mapping checks, 15 concurrency scenarios, 34 BE-05 checks, 32 application tables).
+- **Verification (actual):** `supabase db reset` 18/18 migrations + seed; pgTAP **17 files / 575 assertions PASS**; mapping **19/19**; `db:types:check` up to date; concurrency **15/15**; `db:contracts` (gated) **29/29**; `verify:be05` **34 checks**; regression `verify:be02` 51, `verify:be03` 13, `verify:be04` 19; `npm run lint` exit 0; `npm run typecheck` exit 0; `npm test` **46 passed | 1 skipped files / 264 passed | 1 skipped tests**; `npm run build` exit 0 (demo production build; the api-mode server is started from that build with runtime API env and verified separately, since the demo frontend pages prerender in demo mode by design).
+- **Next task:** independent re-review of BE-05-R1.
+
+---
+
+## 2026-12-19 — BE-05: notes, checklist, collections and secure attachment storage
+
+- **Task:** BE-05 backend milestone. **Branch:** `backend-dev` on top of `303d9ea` (BE-04 integrated; history preserved). **No push, merge or deploy; no frontend source changed; BE-06 not started.**
+- **Baseline:** `main` and `backend-dev` at `303d9ea`; FE-05 is pushed to `frontend-dev` (`332cb3d`) but not merged to `main`; no FE-05 shared-contract additions were needed (FE-05 adds no domain/port contract changes).
+- **Migrations (forward-only; 001–014 untouched):** `20261219090000_be05_notes_and_activity.sql` (notes + junctions + activity_events + RLS + `workspace_api` + note/activity RPCs + idempotency ops), `20261219090100_be05_checklists_and_collections.sql` (checklists/items/junctions/collections/membership + RPCs), `20261219090200_be05_attachments_and_storage.sql` (`private.attachments`, `private.attachment_cleanup`, private `attachments` bucket, attachment lifecycle/cleanup RPCs). `supabase/config.jsonc` exposes `workspace_api` and configures the bucket.
+- **Server:** `src/domain/{notes,checklist,collections,workspace-attachments}.ts`; `src/application/ports/workspace-repositories.ts`; `src/server/workspace/{rpc,notes-repository,checklist-repository,collection-repository,attachment-service,route-support}.ts`; 16 HTTP route files under `src/app/api/v1/{notes,checklists,checklist-items,collections,activity,attachments}/**`. Types regenerated; `verify-mapping.mjs` expects `workspace_api` + 30 RPCs.
+- **Finalization:** preflight → external binary download + size/signature validation → single authoritative conditional DB transition; removed/expired/failed intents never resurrect; durable cleanup rows + idempotent retries; Storage private bucket with RLS default-deny (no policies attached by migration role; documented).
+- **Tests added:** pgTAP suites 15 (39 assertions) and 16 (36 assertions); `scripts/workspace/verify-be05.mjs` (`npm run verify:be05`, 32 HTTP/PostgreSQL/Storage checks incl. FE-04-R2 race, late upload, simultaneous finalization, cleanup idempotency).
+- **Documentation:** new `docs/BE-05-WORKSPACE-SERVICES.md`; DEVELOPMENT_LOG/README/supabase README counts updated (17 migrations, 16 pgTAP suites / 533 assertions, 11 concurrency scenarios, 39 gated parity tests).
+- **Verification (actual):** `supabase db reset` 17/17; pgTAP **16 files / 533 assertions PASS**; mapping 18/18; `db:types:check` up to date; concurrency 11/11; `db:contracts` 29/29; `verify:be05` 32; `verify:be04` 19, `verify:be03` 13, `verify:be02` 51; `npm run lint` exit 0; `npm run typecheck` exit 0; `npm test` and `npm run build` passed (reported in completion).
+- **Next task:** independent review of BE-05.
 
 ---
 

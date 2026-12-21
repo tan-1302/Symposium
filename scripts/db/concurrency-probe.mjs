@@ -26,6 +26,15 @@
  *   7. Session A creates a relationship (holding FOR SHARE on its members)
  *      while session B archives one member: the archive waits, re-reads the
  *      incident relationships and archives the just-created relationship too.
+ *   8. Two sessions update one note at the same expectedVersion: exactly one
+ *      commits, the other is a stale-version conflict.
+ *   9. Two sessions reorder one checklist at the same expectedVersion: the
+ *      parent checklist lock serialises them, exactly one commits.
+ *  10. A third session holds the attachment row lock while a service-role
+ *      finalization and an owner removal queue: removal always wins the final
+ *      state and a removed attachment is never resurrected as ready.
+ *  11. Cleanup completion and finalization race on one removed intent: the
+ *      finalization is refused, cleanup completes and metadata is deleted.
  *
  * Scenarios 6 and 7 use dedicated canary observations so the seed stays intact.
  *
@@ -39,6 +48,7 @@ import {
   queryValue,
   runConcurrently,
   runSql,
+  sleep,
 } from "./psql.mjs";
 
 const WORKSPACE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -700,6 +710,231 @@ commit;
   `);
 }
 
+async function scenarioConcurrentNoteUpdate() {
+  const noteId = await queryValue(`
+begin;
+${asUser(OWNER)}
+select workspace_api.create_note(
+  '${WORKSPACE}',
+  jsonb_build_object(
+    'title', 'CONCURRENCY_CANARY_NOTE',
+    'content', '{"schemaVersion":1,"doc":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"initial"}]}]}}'::jsonb
+  ),
+  repeat('a', 64),
+  'concurrency-note-create'
+) ->> 'id';
+commit;
+`);
+
+  const update = (title) => `
+begin;
+${asUser(OWNER)}
+select workspace_api.update_note(
+  '${noteId}', 1,
+  jsonb_build_object('expectedVersion', 1, 'title', '${title}')
+) ->> 'version';
+select pg_sleep(0.6);
+commit;
+`;
+  const [first, second] = await runConcurrently([
+    update("CANARY_NOTE_FIRST"),
+    update("CANARY_NOTE_SECOND"),
+  ]);
+  const committed = [first, second].filter((session) => session.code === 0);
+  const rejected = [first, second].filter((session) => session.code !== 0);
+  const finalVersion = await queryValue(`select version from public.notes where id = '${noteId}';`);
+  const finalTitle = await queryValue(`select title from public.notes where id = '${noteId}';`);
+
+  record(
+    "concurrent note updates on one expectedVersion serialise",
+    committed.length === 1 &&
+      rejected.length === 1 &&
+      rejected[0].stderr.includes("stale_version") &&
+      finalVersion === "2" &&
+      ["CANARY_NOTE_FIRST", "CANARY_NOTE_SECOND"].includes(finalTitle),
+    `committed=${committed.length} rejected=${rejected.length} version=${finalVersion} title=${finalTitle}`,
+  );
+
+  await runSql(`
+    delete from public.notes where id = '${noteId}';
+    delete from private.idempotency_records
+     where workspace_id = '${WORKSPACE}' and idempotency_key = 'concurrency-note-create';
+  `);
+}
+
+async function scenarioConcurrentChecklistReorder() {
+  const checklistId = await queryValue(`
+begin;
+${asUser(OWNER)}
+select workspace_api.create_checklist(
+  '${WORKSPACE}', '{"title":"CONCURRENCY_CANARY_CHECKLIST"}'::jsonb,
+  repeat('b', 64), 'concurrency-checklist-create'
+) ->> 'id';
+commit;
+`);
+  const itemA = await queryValue(`
+begin;
+${asUser(OWNER)}
+select workspace_api.create_checklist_item(
+  '${checklistId}', '{"title":"CANARY_ITEM_A"}'::jsonb, repeat('c', 64), 'concurrency-checklist-item-a'
+) ->> 'id';
+commit;
+`);
+  const itemB = await queryValue(`
+begin;
+${asUser(OWNER)}
+select workspace_api.create_checklist_item(
+  '${checklistId}', '{"title":"CANARY_ITEM_B"}'::jsonb, repeat('d', 64), 'concurrency-checklist-item-b'
+) ->> 'id';
+commit;
+`);
+
+  const reorder = (firstId, secondId) => `
+begin;
+${asUser(OWNER)}
+select workspace_api.reorder_checklist_items(
+  '${checklistId}', 1, jsonb_build_array('${firstId}', '${secondId}')
+) ->> 'version';
+select pg_sleep(0.6);
+commit;
+`;
+  const [first, second] = await runConcurrently([
+    reorder(itemA, itemB),
+    reorder(itemB, itemA),
+  ]);
+  const committed = [first, second].filter((session) => session.code === 0);
+  const rejected = [first, second].filter((session) => session.code !== 0);
+  const finalVersion = await queryValue(`select version from public.checklists where id = '${checklistId}';`);
+  const order = await queryValue(`
+    select string_agg(title, ',' order by sort_order)
+      from public.checklist_items where checklist_id = '${checklistId}';`);
+
+  record(
+    "concurrent checklist reorder serialises on the parent checklist",
+    committed.length === 1 &&
+      rejected.length === 1 &&
+      rejected[0].stderr.includes("stale_version") &&
+      finalVersion === "2" &&
+      ["CANARY_ITEM_A,CANARY_ITEM_B", "CANARY_ITEM_B,CANARY_ITEM_A"].includes(order),
+    `committed=${committed.length} rejected=${rejected.length} version=${finalVersion} order=${order}`,
+  );
+
+  await runSql(`
+    delete from public.checklist_items where checklist_id = '${checklistId}';
+    delete from public.checklists where id = '${checklistId}';
+    delete from private.idempotency_records
+     where workspace_id = '${WORKSPACE}'
+       and idempotency_key in ('concurrency-checklist-create',
+         'concurrency-checklist-item-a', 'concurrency-checklist-item-b');
+  `);
+}
+
+const ATTACHMENT_INTENT_INPUT = "'{\"filename\":\"race.png\",\"mime\":\"image/png\",\"bytes\":68}'::jsonb";
+
+async function createAttachmentIntent() {
+  return queryValue(`
+begin;
+${asUser(OWNER)}
+select workspace_api.create_attachment_intent(
+  '${WORKSPACE}',
+  jsonb_build_object('type', 'observation', 'id', '${LIGHT}'),
+  ${ATTACHMENT_INTENT_INPUT}
+) -> 'attachment' ->> 'id';
+commit;
+`);
+}
+
+async function scenarioFinalizeVersusRemove() {
+  const attachmentId = await createAttachmentIntent();
+  const finalizeSql = `
+begin;
+set local role service_role;
+select workspace_api.finalize_attachment('${attachmentId}', '${OWNER}', 68, true, null) ->> 'state';
+select pg_sleep(0.4);
+commit;
+`;
+  const removeSql = `
+begin;
+set local role authenticated;
+${asUser(OWNER)}
+select workspace_api.remove_attachment('${attachmentId}') ->> 'state';
+select pg_sleep(0.4);
+commit;
+`;
+  // A third session holds the attachment row lock briefly so both contenders
+  // queue before either performs the authoritative transition.
+  const holder = runSql(`
+begin;
+select id from private.attachments where id = '${attachmentId}' for update;
+select pg_sleep(1.0);
+commit;
+`);
+  await sleep(120);
+  const [finalize, remove] = await runConcurrently([finalizeSql, removeSql], 80);
+  await holder;
+
+  const state = await queryValue(`select upload_state from private.attachments where id = '${attachmentId}';`);
+  const cleanupRows = await queryValue(`
+    select count(*) from private.attachment_cleanup
+     where attachment_id = '${attachmentId}' and state = 'pending';`);
+  const finalizedFirst = finalize.code === 0 && finalize.stdout.includes("ready");
+  const refusedAfterRemoval = finalize.code !== 0 && finalize.stderr.includes("attachment_removed");
+
+  record(
+    "finalize-vs-remove interleaving never resurrects a removed attachment",
+    remove.code === 0 && (finalizedFirst || refusedAfterRemoval) && state === "deleting" && cleanupRows === "1",
+    `finalize=${finalizedFirst ? "ready-then-removed" : refusedAfterRemoval ? "refused-after-removal" : "unexpected"} state=${state} cleanup=${cleanupRows}`,
+  );
+
+  await runSql(`
+    delete from private.attachment_cleanup where attachment_id = '${attachmentId}';
+    delete from private.attachments where id = '${attachmentId}';
+  `);
+}
+
+async function scenarioCleanupVersusFinalize() {
+  const attachmentId = await createAttachmentIntent();
+  await runSql(`
+begin;
+set local role authenticated;
+${asUser(OWNER)}
+select workspace_api.remove_attachment('${attachmentId}');
+commit;
+`);
+  const cleanupId = await queryValue(`
+    select id from private.attachment_cleanup where attachment_id = '${attachmentId}';`);
+
+  const finalizeSql = `
+begin;
+set local role service_role;
+select workspace_api.finalize_attachment('${attachmentId}', '${OWNER}', 68, true, null) ->> 'state';
+select pg_sleep(0.5);
+commit;
+`;
+  const completeSql = `
+begin;
+set local role service_role;
+select workspace_api.complete_attachment_cleanup('${cleanupId}', '${OWNER}', true, null) ->> 'state';
+select pg_sleep(0.5);
+commit;
+`;
+  const [finalize, complete] = await runConcurrently([finalizeSql, completeSql], 60);
+  const metadata = await queryValue(`select count(*) from private.attachments where id = '${attachmentId}';`);
+  const cleanupState = await queryValue(`select state from private.attachment_cleanup where id = '${cleanupId}';`);
+
+  record(
+    "cleanup completion and finalization cannot both succeed on a removed intent",
+    finalize.code !== 0 &&
+      complete.code === 0 &&
+      complete.stdout.includes("complete") &&
+      metadata === "0" &&
+      cleanupState === "complete",
+    `finalize_exit=${finalize.code} complete_exit=${complete.code} metadata=${metadata} cleanup_state=${cleanupState}`,
+  );
+
+  await runSql(`delete from private.attachment_cleanup where id = '${cleanupId}';`);
+}
+
 async function main() {
   const reachable = await runSql("select 1;");
   if (reachable.code !== 0) {
@@ -719,6 +954,10 @@ async function main() {
   await scenarioRelationshipBeatsArchival();
   await scenarioConcurrentPublication();
   await scenarioResearchAutosaveAndReveal();
+  await scenarioConcurrentNoteUpdate();
+  await scenarioConcurrentChecklistReorder();
+  await scenarioFinalizeVersusRemove();
+  await scenarioCleanupVersusFinalize();
 
   const failed = results.filter((result) => !result.ok);
   for (const result of results) {
