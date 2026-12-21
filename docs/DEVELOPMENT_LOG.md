@@ -8,8 +8,8 @@ Critical/High/Medium/Low implementation findings remain; accepted commit
 `main` (PR #5, `eb706eb`). Backend **BE-01 through BE-04, including their review
 corrections, are merged into `main`** (BE-03 baseline `8f2ef6c`; BE-04
 integration `303d9ea`). **BE-05 (Notes, Checklist, Collections & Attachment
-Storage) and BE-05-R1 independently ACCEPTED by Nemotron and integration in
-progress on `backend-dev`**. The local PostgreSQL/Auth foundation has 18
+Storage) and BE-05-R1 independently ACCEPTED by Nemotron and merged into `main`
+through the BE-05 integration PR**. The local PostgreSQL/Auth foundation has 18
 forward-only migrations, a deterministic seed, **575 pgTAP assertions**, 19
 schema-precise mapping checks, generated types, a gated PostgreSQL
 shared-contract parity suite and a server-side auth/graph/research/workspace
@@ -30,10 +30,11 @@ services), BE-04-R1 and BE-04-R2** are merged into `main` through the BE-04
 integration PR (`303d9ea`). **BE-05 (notes, checklists, collections, activity and
 secure attachment storage) and BE-05-R1 (attachment validation/cleanup trust
 boundary, creator-scoped reads, parent-deletion cleanup and BE-05 concurrency
-evidence)** are complete, independently reviewed and **ACCEPTED** (Nemotron) on
-`backend-dev`: 18 migration files, 575 pgTAP assertions, 15 two-session
-concurrency scenarios, 19 mapping checks, 29/29 gated PostgreSQL
-shared-contract + recovery parity tests and 34 BE-05 HTTP/Storage checks.
+evidence)** are complete, independently reviewed and **ACCEPTED** (Nemotron) and
+merged into `main` through the BE-05 integration PR (18 migration files, 575
+pgTAP assertions, 15 two-session concurrency scenarios, 19 mapping checks, 29/29
+gated PostgreSQL shared-contract + recovery parity tests and 34 BE-05
+HTTP/Storage checks). The frontend remains on the IndexedDB demo adapter.
 
 Backend: BE-04, BE-04-R1 and BE-04-R2 are complete, independently reviewed and merged into `main` (14 migration groups, 458 pgTAP assertions, 11 two-session concurrency scenarios, 29/29 gated PostgreSQL shared-contract and recovery parity tests, as recorded in the backend integration entry below). BE-05 (Notes, Checklist, Collections, Attachment Storage) is owned by System 2, independently ACCEPTED by Nemotron and integrated on `backend-dev`; FE-06/FE-06-R1/FE-06-R2 introduced no backend migrations/RLS/server changes and did not import unfinished backend work.
 
@@ -41,6 +42,18 @@ Backend: BE-04, BE-04-R1 and BE-04-R2 are complete, independently reviewed and m
 
 Next slices: FE-07 (Personal Thinking Sphere, System 1); FE-11 auth interfaces;
 BE-06 after BE-05 integration gates.
+
+---
+
+## 2026-12-21 — BE-05 Independent Acceptance, Synchronization & GitHub Integration
+
+- **Independent acceptance (Nemotron):** **ACCEPTED** — all applicable BE-05 acceptance requirements verified; no BE-05 implementation findings. Reviewed state: `backend-dev` at `1aaab23` (BE-05 `8ef84f5`, BE-05-R1 `1aaab23`). Independent evidence on real local PostgreSQL 17 + Supabase Auth/Storage: pgTAP **17 files / 575 assertions PASS**; mapping **19/19**; concurrency **15/15**; gated shared contract parity **29/29**; `verify:be05` **34 checks**; `verify:be02` 51, `verify:be03` 13, `verify:be04` 19; lint/typecheck/build exit 0; unit tests 46/264 on the BE-05-only tree. The FE-04-R2 attachment resurrection race was independently reproduced (removal during the external finalization window → typed refusal, `deleting` state retained, durable cleanup, no ready metadata recreated, repeated cleanup idempotent). The review's pre-existing BE-04 source-listing observation was confirmed to be test-order state contamination: `verify:be04` passes 19/19 on a fresh seed after `db:reset`.
+- **Synchronization:** local `main` fast-forwarded to `origin/main` `eb706eb` (FE-05; FE-06, FE-06-R1, FE-06-R2; BE-01…BE-04). Merged `origin/main` into `backend-dev` (`c10b609`) on top of `1aaab23`; backup checkpoint branch `backup/be-05-pre-integration`. Only `docs/DEVELOPMENT_LOG.md` conflicted (both frontend and backend histories preserved); `package.json` (`verify:be05` alongside `verify:fe05/fe06*`) and `README.md` auto-merged. No FE-07 imported; no frontend source changed by System 2.
+- **FE-06 compatibility:** FE-06/FE-06-R1/FE-06-R2 added no backend migrations, RLS, server routes or workspace contracts; shared-contract additions are frontend-only and additive (`GenerationRepository` + `getQuota`, `LearningRepository.getRevisionLearning`, C09 generation/quota/cache/job DTOs, optional safe `RevisionSummary.provenance`/`memberSnapshot`, `generate:*` idempotency operations, IndexedDB schema v6). BE-05 domain/port files (`notes`, `checklist`, `collections`, `workspace-attachments`, `attachments`, `workspace-repositories`) are untouched by FE-06; `AttachmentRepository` is unchanged; typecheck and contract/parity suites confirm compatibility.
+- **Verification on synchronized tree (actual, 2026-12-21):** `npm ci`; `npm run lint` exit 0 (0 errors, 23 pre-existing warnings); `npm run typecheck` exit 0; `npm test` **53 passed | 1 skipped files / 334 passed | 1 skipped tests**; `npm run build` exit 0. `supabase db reset` 18/18 migrations + seed; pgTAP **17 files / 575 assertions PASS**; `db:verify` mapping **19/19**; `db:types:check` up to date; `db:concurrency` **15/15**; `db:contracts` (gated) **29/29**; `db:perf` recorded; `verify:be02` **51**, `verify:be03` **13**, `verify:be04` **19** (fresh seed), `verify:be05` **34** (real HTTP + PostgreSQL + Supabase Storage incl. FE-04-R2 race, late upload, simultaneous finalization, cleanup idempotency). Frontend demo-mode production build browser suites: `verify:regression` 18, `verify:fe03b` 22, `verify:fe03c` 14, `verify:fe03d` 24, `verify:fe04` 20, `verify:fe04-r1` 18, `verify:fe04-r2` 8, `verify:fe05` 21, `verify:fe06` 16, `verify:fe06-r1` 6, `verify:fe06-r2` 2 = **169 passing browser checks/groups**. Regenerated screenshots and perf artifact restored/discarded (no frontend artifacts committed).
+- **Architectural boundaries:** active frontend remains on the IndexedDB demo adapter; HTTP adapter not activated; no AI provider/quota/cache backend; no FE-07; BE-06 not started. No approved migration or security policy modified.
+- **GitHub integration:** committed on `backend-dev`, pushed, PR opened into `main`, Node 22 GitHub Actions CI verified, merged via merge-commit workflow; `main` and `backend-dev` synchronized. (Remote hashes, PR number and CI run recorded in the completion report.)
+- **Remaining limitations:** as documented in `docs/BE-05-WORKSPACE-SERVICES.md` §8 (creator-scoped attachment reads; no scheduled cleanup worker; 60 s signed-download-URL revocation window; no note membership in collections; no automatic attachment cleanup on observation/connection/note archive; storage policies not attachable by the migration role; no production-scale performance evidence).
 
 ---
 

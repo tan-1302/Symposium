@@ -195,7 +195,8 @@ adapter, and API mode fails closed rather than falling back. BE-01/BE-01-R1,
 BE-02/BE-02-R1, BE-03/BE-03-R1, BE-04/BE-04-R1/BE-04-R2 and BE-05/BE-05-R1 (18
 forward-only migration files, deterministic seed, 17 pgTAP suites / 575
 assertions, generated types, server-side mapping and Supabase Auth SSR) are
-implemented; BE-01 … BE-04 and their review corrections are merged into `main`.
+implemented; BE-01 … BE-05 and their review corrections are merged into `main`
+(BE-05/BE-05-R1 independently ACCEPTED and integrated 2026-12-21).
 
 ```powershell
 npm run db:start        # local Supabase stack (PostgreSQL 17.12) — needs Docker
