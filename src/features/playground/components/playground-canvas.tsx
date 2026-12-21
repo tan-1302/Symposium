@@ -213,12 +213,12 @@ function PlaygroundSurface({
     useEdgesState<RelationshipFlowEdge>(
       React.useMemo(
         () =>
-          initialEdges.map((edge) =>
-            initialSelection?.type === "edge" &&
-            initialSelection.relationshipId === edge.id
-              ? { ...edge, selected: true }
-              : edge,
-          ),
+        initialEdges.map((edge) =>
+          initialSelection?.type === "edge" &&
+          initialSelection.relationshipId === edge.data?.edge.relationshipId
+            ? { ...edge, selected: true }
+            : edge,
+        ),
         [initialEdges, initialSelection],
       ),
     );
@@ -226,6 +226,7 @@ function PlaygroundSurface({
   const { scheme } = useTheme();
   const setSelection = useGraphSelectionStore((state) => state.setSelection);
   const clearSelection = useGraphSelectionStore((state) => state.clearSelection);
+  const selection = useGraphSelectionStore((state) => state.selection);
   const focusRequest = useKnowledgeEditorStore((state) => state.focusRequest);
   const clearFocusRequest = useKnowledgeEditorStore(
     (state) => state.clearFocusRequest,
@@ -276,6 +277,36 @@ function PlaygroundSurface({
     });
   }, [signature, initialNodes, initialEdges, setEdges, setNodes]);
 
+  // Keep React Flow's visual selection aligned with the canonical selection
+  // store (workspace return, accessible list selection, preserved route
+  // instances). Only produce new arrays when a flag actually changes, and the
+  // store equality guard prevents callback feedback loops.
+  React.useEffect(() => {
+    setNodes((current) => {
+      let changed = false;
+      const next = current.map((node) => {
+        const shouldSelect =
+          selection?.type === "node" && selection.entityId === node.id;
+        if (Boolean(node.selected) === shouldSelect) return node;
+        changed = true;
+        return { ...node, selected: shouldSelect };
+      });
+      return changed ? next : current;
+    });
+    setEdges((current) => {
+      let changed = false;
+      const next = current.map((edge) => {
+        const shouldSelect =
+          selection?.type === "edge" &&
+          selection.relationshipId === edge.data?.edge.relationshipId;
+        if (Boolean(edge.selected) === shouldSelect) return edge;
+        changed = true;
+        return { ...edge, selected: shouldSelect };
+      });
+      return changed ? next : current;
+    });
+  }, [selection, setNodes, setEdges]);
+
   const arrangeLayout = React.useCallback(() => {
     const positions = computeArrangedPositions(nodes.map((node) => node.id));
     userMoved.current = false;
@@ -313,6 +344,13 @@ function PlaygroundSurface({
   const handleSelectionChange =
     React.useCallback<OnSelectionChangeFunc<KnowledgeFlowNode, RelationshipFlowEdge>>(
       ({ nodes: selectedNodes, edges: selectedEdges }) => {
+        // React Flow may emit an empty selection during initial hydration or
+        // transiently while updating node props. Explicit pane clicks and
+        // Escape clear the canonical selection through their own handlers, so
+        // an empty emission must not erase workspace/navigation return state.
+        if (selectedNodes.length === 0 && selectedEdges.length === 0) {
+          return;
+        }
         if (selectedNodes.length === 1 && selectedEdges.length === 0) {
           const node = selectedNodes[0].data.node;
           setSelection({
@@ -499,7 +537,7 @@ function PlaygroundSurface({
         />
       </ReactFlow>
 
-      <div className="pointer-events-none absolute bottom-4 left-4 z-10 flex w-[380px] flex-col items-start gap-2.5">
+      <div className="pointer-events-none absolute bottom-4 left-4 z-10 flex max-w-[calc(100%-2rem)] flex-col items-start gap-2.5">
         <p
           aria-live="polite"
           aria-label="Graph counts"
@@ -701,7 +739,7 @@ function PlaygroundViewBar({
     const formalCount = projected.snapshot.nodes.length - selfCount;
     return (
       <div
-        className="glass-float pointer-events-auto absolute top-4 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5"
+        className="glass-float pointer-events-none absolute top-4 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 [&_button]:pointer-events-auto"
         role="region"
         aria-label="Personal Thinking Sphere view controls"
         data-testid="sphere-view-bar"
@@ -737,7 +775,7 @@ function PlaygroundViewBar({
       : undefined;
     return (
       <div
-        className="glass-float pointer-events-auto absolute top-4 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5"
+        className="glass-float pointer-events-none absolute top-4 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 [&_button]:pointer-events-auto"
         role="region"
         aria-label="Focus view controls"
         data-testid="focus-view-bar"
@@ -781,7 +819,7 @@ function PlaygroundViewBar({
   ).length;
   return (
     <div
-      className="glass-float pointer-events-auto absolute top-4 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5"
+      className="glass-float pointer-events-none absolute top-4 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 [&_button]:pointer-events-auto"
       role="region"
       aria-label="Cluster view controls"
       data-testid="cluster-view-bar"

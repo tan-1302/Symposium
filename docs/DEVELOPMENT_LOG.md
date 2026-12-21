@@ -3112,3 +3112,59 @@ decision.
 - Outstanding: npm reported ESLint peer warnings, a locked SWC cleanup file, and 3 audit findings (1 moderate, 2 critical). Dependency remediation is a separate task.
 - Next: continue local development; review dependency audit findings separately.
 
+---
+
+## FE-07 — Personal Thinking Sphere & Personal Knowledge Exploration (2026-12-21)
+
+### Summary
+
+Completed FE-07 as an additive milestone on `frontend-dev` based on `eb706eb` (origin/main PR #5 merge). The Personal Thinking Sphere is a pure projection/lens over the existing authorized `GraphSnapshot`; no competing graph/database, duplicated observations, copied canonical IDs or second research store was introduced. Full detail, requirements matrix, inclusion rules, verification evidence and backend coordination notes are in `docs/FE-07-HANDOFF.md`.
+
+### Key changes
+
+- Domain: `graph-views.ts` (safe filters, Sphere, Focus, cluster collapse, orbital fallback), `clusters.ts`, `suggestions.ts`; `graph.ts` safe filters/rationale schema/presentation cluster fields; `contracts.ts` additive `create:cluster` idempotency operation.
+- Application/persistence: additive `ClusterRepository`/`SuggestionRepository` ports and `KnowledgeServiceApi` methods; `MockClusterRepository`/`MockSuggestionRepository` with workspace isolation, optimistic concurrency, idempotency, primary-group invariant, deterministic safe lexical suggestions and accept-once Self-String creation; IndexedDB schema **v6 → v7** additive stores `clusters`, `clusterMembers`, `suggestions` (all existing v6 data preserved; populated migration tested).
+- Playground/UI: Canvas/Focus/Cluster/Sphere lenses; memoized `usePlaygroundProjection`; collision-free fallback placement; existing `KnowledgeSphere` orbital backdrop with reduced-motion pause; Filters sheet; Clusters sheet; accessible graph list; Suggestions sheet; Self-String draw bar/dialog with canvas clicks + keyboard/touch native selects; Sphere/Focus/Cluster view bars; Quick Capture for Self-Observations; optional private sensory/experiential context; responsive mobile view selector; toolbar Filter/Arrange wiring.
+- Interaction correctness: canonical selection equality guard + React Flow visual selection sync by relationship ID; selection preserved across view switching/workspace return but invalidated when excluded/archived; Escape respects open dialogs; nudge uses displayed projected position; search query cache `gcTime: 0` so private search terms do not linger.
+- Session switch/reset clears query cache, selection, editor/archive, view preferences and draw drafts.
+
+### Commands run and actual results
+
+- Environment: Windows, Node **v26.15.0**, npm **11.21.3**. GitHub CI configured for Node 22; Node 22 was unavailable locally (reported, not silently substituted).
+- Repository sync: backup branch/tag at `7323d91`; local `main` and `frontend-dev` fast-forwarded to `origin/main` `eb706eb`. BE-05 inspected: no integrated implementation present; only future references in docs. Existing backend work untouched.
+- `npm ci`: success.
+- `npm run lint`: exit 0, **0 errors / 23 pre-existing warnings** (no new warnings).
+- `npm run typecheck`: exit 0.
+- `npm test`: **356 passed tests / 57 passed test files**, **1 skipped** gated PostgreSQL integration test (58 files total). FE-07 added 22 tests across 4 new suites and updated storage migration expectations.
+- `npm run build`: exit 0 (production build, Next.js 16.5.1).
+- `npm run verify:fe07`: exit 0, **14 groups passed**, zero console/page errors. Scenarios A–L passed (quick capture; personal-to-personal Self-String; personal-to-formal bridge; independent layouts; research preservation with real nested/mark/math content, manual source and attachment bytes; Sphere navigation/draft protection; Stage 2 spoiler canaries incl. real query cache/hidden DOM/search/inspector/suggestions; actor/workspace isolation; optimistic conflict + archival; clusters/filters/focus/suggestions; quota-exhausted FE-06 compatibility; populated browser v6→v7 migration), plus themes/mobile/keyboard/reduced-motion checks and synthetic 100/500/1000-node performance measurements.
+  - Performance measured on Intel Core i7-14700HX / 16 GB / Windows 10.0.26300: 100 nodes 436 ms switch-paint / 274 ms Focus / 129.0 FPS; 500 nodes 1343 / 864 / 126.5 FPS; 1000 nodes 2190 / 1396 / 135.8 FPS. Existing thresholds were not lowered.
+  - Screenshots: `docs/screenshots/fe-07/fe07-01` … `fe07-11` (Sphere capture, Self-String, workspace, layouts, cluster preservation, navigation, suggestions, Obsidian/Pearl/Sand Sphere, 390px mobile Sphere).
+- Full browser regression (sequential against production build):
+  - `verify:fe03b` **22 checks passed** (one initial transient reload-count timeout; immediate rerun passed unchanged — recorded accurately).
+  - `verify:fe03c` **14 checks passed** (120-node large pan 87.7 FPS).
+  - `verify:fe03d` **24 checks passed**.
+  - `verify:regression` **18 checks passed**, zero console/hydration errors across themes.
+  - `verify:fe04` **20 checks passed**; `verify:fe04-r1` **18 checks passed**; `verify:fe04-r2` **8 groups passed**.
+  - `verify:fe05` **21 groups passed**; `verify:fe06` **16 groups passed**; `verify:fe06-r1` **6 groups passed**; `verify:fe06-r2` **2 groups passed**.
+
+### Architectural decisions
+
+- Views are pure lenses over the same `GraphSnapshot`; filters drop any relationship with a hidden endpoint so the renderer never receives dangling segments.
+- Sphere base is personal + incident Self-Strings + directly bridged formal nodes; formal context expansion is opt-in, bounded to one extra hop and never recurses through personal nodes or into unrelated formal knowledge.
+- Manual clusters are canonical membership records over observation UUIDs; multiple memberships allowed, at most one primary visual group per observation; collapse/removal/delete never touch observations or relationships.
+- Simulated suggestions are deterministic, bounded per source, safe-metadata-only and explicitly simulated; only per-card acceptance persists a canonical Self-String, atomically and idempotently.
+- No Three.js/WebGL or new renderer/dependency; existing React Flow + CSS/SVG orbital infrastructure reused.
+
+### Outstanding limitations / deferred items
+
+- Cluster suggestions deferred per Frontend Guide FE-07 L84 (manual clusters only) and Master Plan M06/T06.2 (“suggested clusters later in scope”).
+- Semantic embeddings/advanced search deferred per guide L84; creation-date/connection-count/verification-status filters were not in approved FE-07 filter scope.
+- Cursor-based partial-page “load more” UI for >1000 nodes is not implemented; current demo snapshot is bounded and 1000-node performance verified; Filter sheet displays explicit projected vs total counts.
+- Actual AI/self-enrichment, production suggestion services, Groq/Exa, billing, HTTP adapter activation, backend migrations/RLS, Notes/Checklist/Profile, deployment and FE-08 remain out of scope.
+- Future HTTP adapter must implement additive `ClusterRepository`/`SuggestionRepository` ports and `create:cluster` idempotency; no hidden breaking change to existing ports.
+
+### Next task
+
+Stop at FE-07 boundary: independent acceptance review and owner approval before push/merge. Do not begin FE-08.
+

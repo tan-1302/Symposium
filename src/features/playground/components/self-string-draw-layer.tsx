@@ -122,7 +122,7 @@ function SelfStringDrawActive({ nodes }: SelfStringDrawLayerProps) {
   return (
     <>
       <div
-        className="glass-floating pointer-events-auto absolute bottom-28 left-1/2 z-30 flex w-[min(680px,calc(100%-1.5rem))] -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5"
+        className="glass-floating pointer-events-none absolute bottom-28 left-1/2 z-30 flex w-[min(680px,calc(100%-1.5rem))] -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 [&_button]:pointer-events-auto"
         role="region"
         aria-label="Self-String drawing"
         data-testid="self-string-draw-bar"

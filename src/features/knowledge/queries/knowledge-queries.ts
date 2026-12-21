@@ -179,6 +179,9 @@ function useKnowledgeSearch(text: string) {
     ),
     enabled: trimmed.length >= 2,
     staleTime: 5_000,
+    // Never retain user search strings/terms in the persistent query cache
+    // once the query key changes or the palette closes.
+    gcTime: 0,
     queryFn: async ({ signal }) => {
       await runtime.initialize();
       return runtime.knowledge.search({ text: trimmed }, signal);

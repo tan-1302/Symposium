@@ -4,9 +4,11 @@ import * as React from "react";
 
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import { buildGraphProjection } from "@/domain/graph-projection";
+import { getFallbackPosition } from "@/domain/graph-projection";
 import { buildSphereFallbackPositions } from "@/domain/graph-views";
 import { projectGraphSnapshot } from "@/domain/graph-views";
 import type {
+  GraphPosition,
   GraphProjection,
   GraphSnapshot,
   GraphViewKey,
@@ -20,6 +22,46 @@ import { useGraphViewStore } from "@/features/playground/state/graph-view-store"
 export interface PlaygroundViewData {
   readonly snapshot: GraphSnapshot;
   readonly projection: GraphProjection;
+}
+
+const CARD_WIDTH = 320;
+const CARD_HEIGHT = 180;
+const COLLISION_GAP_X = 40;
+const COLLISION_GAP_Y = 40;
+
+/**
+ * Deterministic placement for newly created observations without a saved
+ * position. Starts from the node's stable grid cell and scans forward until it
+ * no longer overlaps a saved card or another fallback card. Stable across
+ * filters/view switches because it is derived from the unfiltered snapshot.
+ */
+function buildCollisionFreeFallbackPositions(
+  snapshot: GraphSnapshot,
+): Map<string, GraphPosition> {
+  const positions = new Map<string, GraphPosition>();
+  const occupied: GraphPosition[] = Object.values(snapshot.layout.positions);
+  const collides = (candidate: GraphPosition) =>
+    occupied.some(
+      (other) =>
+        Math.abs(other.x - candidate.x) < CARD_WIDTH + COLLISION_GAP_X &&
+        Math.abs(other.y - candidate.y) < CARD_HEIGHT + COLLISION_GAP_Y,
+    );
+
+  for (const [index, node] of snapshot.nodes.entries()) {
+    if (snapshot.layout.positions[node.id]) continue;
+    let cursor = index;
+    let candidate = getFallbackPosition(cursor);
+    let guard = 0;
+    const maxAttempts = snapshot.nodes.length * 4 + 64;
+    while (collides(candidate) && guard < maxAttempts) {
+      cursor += 1;
+      candidate = getFallbackPosition(cursor);
+      guard += 1;
+    }
+    positions.set(node.id, candidate);
+    occupied.push(candidate);
+  }
+  return positions;
 }
 
 export interface PlaygroundViewResult {
@@ -82,25 +124,28 @@ export function usePlaygroundProjection(
     collapsedClusterIds,
   ]);
 
+  const fallbackPositions = React.useMemo(() => {
+    if (!raw) return undefined;
+    return viewKey === "sphere"
+      ? buildSphereFallbackPositions(raw.snapshot.nodes)
+      : buildCollisionFreeFallbackPositions(raw.snapshot);
+  }, [raw, viewKey]);
+
   const data = React.useMemo<PlaygroundViewData | undefined>(() => {
     if (!raw || !view) return undefined;
     const positionIndex = new Map(
       raw.snapshot.nodes.map((node, index) => [node.id, index]),
     );
-    const sphereFallback =
-      viewKey === "sphere"
-        ? buildSphereFallbackPositions(raw.snapshot.nodes)
-        : undefined;
     return {
       snapshot: view.snapshot,
       projection: buildGraphProjection(view.snapshot, {
         relationshipAliases: runtime.relationshipAliases,
         positionIndex,
         clusterAssignments: view.clusterAssignments,
-        ...(sphereFallback ? { fallbackPositions: sphereFallback } : {}),
+        ...(fallbackPositions ? { fallbackPositions } : {}),
       }),
     };
-  }, [raw, view, runtime.relationshipAliases, viewKey]);
+  }, [raw, view, runtime.relationshipAliases, fallbackPositions]);
 
   return { query, data, raw, clusters, view };
 }

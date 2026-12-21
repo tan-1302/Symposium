@@ -84,22 +84,41 @@ async function graphCounts(page) {
   return { nodes: Number(match[1]), relationships: Number(match[2]), text };
 }
 
+async function closePanel(page, testId) {
+  await page
+    .locator(`[data-testid="${testId}"]`)
+    .getByRole("button", { name: "Close panel" })
+    .click();
+  await page.waitForTimeout(350);
+}
+
 async function waitForCounts(page, expected, timeout = 20_000) {
-  await page.waitForFunction(
-    ({ nodes, relationships }) => {
-      const element = document.querySelector('[aria-label="Graph counts"]');
-      if (!element) return false;
-      const text = (element.textContent ?? "").replace(/\s+/g, " ").trim();
-      const match = text.match(/(\d+)\s+nodes?.*?(\d+)\s+relationships?/i);
-      return (
-        Boolean(match) &&
-        Number(match[1]) === nodes &&
-        Number(match[2]) === relationships
-      );
-    },
-    expected,
-    { timeout },
-  );
+  try {
+    await page.waitForFunction(
+      ({ nodes, relationships }) => {
+        const element = document.querySelector('[aria-label="Graph counts"]');
+        if (!element) return false;
+        const text = (element.textContent ?? "").replace(/\s+/g, " ").trim();
+        const match = text.match(/(\d+)\s+nodes?.*?(\d+)\s+relationships?/i);
+        return (
+          Boolean(match) &&
+          Number(match[1]) === nodes &&
+          Number(match[2]) === relationships
+        );
+      },
+      expected,
+      { timeout },
+    );
+  } catch (error) {
+    const actual = await page
+      .locator('[aria-label="Graph counts"]')
+      .innerText()
+      .catch(() => "(counts element missing)");
+    throw new Error(
+      `Timed out waiting for graph counts ${JSON.stringify(expected)}; actual: ${JSON.stringify(actual)}`,
+      { cause: error },
+    );
+  }
   await page.waitForTimeout(250);
 }
 
@@ -113,6 +132,17 @@ async function waitForGraph(page) {
 async function gotoPlayground(page) {
   await page.goto(`${baseUrl}/playground`, { waitUntil: "networkidle" });
   await waitForGraph(page);
+}
+
+function activeWorkspace(page) {
+  return page.locator(
+    '[data-testid="connection-workspace"][data-workspace-state="ready"]:visible, [data-testid="observation-workspace"][data-workspace-state="ready"]:visible',
+  );
+}
+
+async function waitReady(page) {
+  await activeWorkspace(page).waitFor({ timeout: 30_000 });
+  await page.waitForTimeout(400);
 }
 
 async function switchView(page, label) {
@@ -235,6 +265,29 @@ async function databaseInfo(page) {
   });
 }
 
+async function readAttachmentBytes(page, id) {
+  return page.evaluate(async (attachmentId) => {
+    const names = (await indexedDB.databases())
+      .map((item) => item.name)
+      .filter((name) => name && name.startsWith("symposium-demo"));
+    if (!names[0]) return null;
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(names[0]);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const record = await new Promise((resolve, reject) => {
+      const tx = db.transaction("attachments", "readonly");
+      const request = tx.objectStore("attachments").get(attachmentId);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    if (!record?.data) return null;
+    return Array.from(new Uint8Array(record.data));
+  }, id);
+}
+
 async function queryCacheEntries(page) {
   const entries = await page.evaluate(
     () => window.__SYMPOSIUM_DEMO__?.queryCache?.() ?? null,
@@ -323,10 +376,12 @@ async function drawSelfStringViaDialog(
     await page.locator('[data-testid="self-string-label"]').fill(label);
   }
   await page.locator('[data-testid="self-string-rationale"]').fill(rationale);
+  const capitalize = (value) =>
+    value.charAt(0).toUpperCase() + value.slice(1);
   if (tone) {
     await page
       .getByRole("group", { name: "Edge tone" })
-      .getByRole("button", { name: tone, exact: true })
+      .getByRole("button", { name: capitalize(tone), exact: true })
       .click();
   }
   if (weight) {
@@ -335,7 +390,7 @@ async function drawSelfStringViaDialog(
   if (dash) {
     await page
       .getByRole("group", { name: "Edge dash" })
-      .getByRole("button", { name: dash, exact: true })
+      .getByRole("button", { name: capitalize(dash), exact: true })
       .click();
   }
   await page.locator('[data-testid="self-string-confirm"]').click();
@@ -346,8 +401,17 @@ async function drawSelfStringViaDialog(
 }
 
 async function openDemoControls(page) {
-  await page.locator("details summary").filter({ hasText: "Demo" }).click();
-  await page.waitForTimeout(200);
+  const isOpen = await page.evaluate(() =>
+    [...document.querySelectorAll("details")].some(
+      (details) =>
+        details.open &&
+        (details.querySelector("summary")?.textContent ?? "").includes("Demo"),
+    ),
+  );
+  if (!isOpen) {
+    await page.locator("details summary").filter({ hasText: "Demo" }).click();
+    await page.waitForTimeout(250);
+  }
 }
 
 async function switchSession(page, displayName) {
@@ -358,9 +422,19 @@ async function switchSession(page, displayName) {
 }
 
 async function selectNode(page, id) {
-  const node = page.locator(`[data-entity-id="${id}"]`).first();
+  let node = page.locator(`[data-entity-id="${id}"]:visible`).first();
+  if ((await node.count()) === 0) {
+    const fit = page.getByRole("button", { name: "Fit graph to screen" });
+    if ((await fit.count()) > 0) {
+      await fit.click();
+      await page.waitForTimeout(700);
+    }
+    node = page.locator(`[data-entity-id="${id}"]:visible`).first();
+  }
   await node.waitFor({ timeout: 10_000 });
-  await node.click();
+  // Click near the title area rather than the exact center so canvas overlay
+  // controls at the bottom edge do not intercept an otherwise visible node.
+  await node.click({ position: { x: 80, y: 28 } });
   await page.waitForTimeout(350);
 }
 
@@ -388,8 +462,11 @@ async function searchWorkspace(page, term) {
 }
 
 async function createClusterViaSheet(page, name, memberIds = []) {
-  await page.locator('[data-testid="clusters-button"]').click();
-  await page.locator('[data-testid="clusters-sheet"]').waitFor();
+  const sheet = page.locator('[data-testid="clusters-sheet"]');
+  if ((await sheet.count()) === 0) {
+    await page.locator('[data-testid="clusters-button"]').click();
+    await sheet.waitFor();
+  }
   await page.locator('[data-testid="cluster-name-input"]').fill(name);
   await page.locator('[data-testid="cluster-create-button"]').click();
   await page.waitForFunction(
@@ -557,23 +634,35 @@ try {
     // Graph node-click interaction: select source then distinct target directly on canvas.
     await page.getByRole("button", { name: "Fit graph to screen" }).click();
     await page.waitForTimeout(600);
+    // Clear any selection so draw mode starts without a seeded source endpoint.
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
     await page.locator('[data-testid="draw-self-string-button"]').click();
     await page.locator('[data-testid="self-string-draw-bar"]').waitFor();
-    await page.locator(`[data-entity-id="${first.id}"]`).first().click();
+    await page
+      .locator(`[data-entity-id="${first.id}"]:visible`)
+      .first()
+      .click({ position: { x: 80, y: 28 } });
     await page.waitForTimeout(250);
     const barAfterSource = await page
       .locator('[data-testid="self-string-draw-bar"]')
       .innerText();
-    assert.ok(barAfterSource.includes("FE-07 Thought alpha"));
+    assert.ok(barAfterSource.includes("Source: FE-07 Thought alpha"));
     // Clicking the same node again is rejected with an accessible error, not a self-loop.
-    await page.locator(`[data-entity-id="${first.id}"]`).first().click();
+    await page
+      .locator(`[data-entity-id="${first.id}"]:visible`)
+      .first()
+      .click({ position: { x: 80, y: 28 } });
     await page.waitForTimeout(200);
     const sameError = await page
       .locator('[data-testid="self-string-draw-bar"]')
       .innerText();
     assert.ok(sameError.includes("two distinct endpoints"));
     assert.equal(await page.locator('[data-testid="self-string-draw-dialog"]').count(), 0);
-    await page.locator(`[data-entity-id="${second.id}"]`).first().click();
+    await page
+      .locator(`[data-entity-id="${second.id}"]:visible`)
+      .first()
+      .click({ position: { x: 80, y: 28 } });
     await page.locator('[data-testid="self-string-draw-dialog"]').waitFor();
     assert.equal(
       await page.locator('[data-testid="self-string-source"]').inputValue(),
@@ -665,6 +754,12 @@ try {
     assert.ok(!beforeConnections.some((item) => item.id === bridges[0].id));
 
     await switchView(page, "Sphere");
+    await waitForCounts(page, { nodes: 9, relationships: 6 });
+    await page
+      .locator(`[data-entity-id="${thought.id}"]`)
+      .first()
+      .waitFor({ timeout: 10_000 });
+    await page.waitForTimeout(550);
     const canvas = page.locator('[data-testid="playground-canvas"]');
     const nodeIds = await page
       .locator('[data-slot="graph-entity-node"]')
@@ -686,16 +781,13 @@ try {
     // Canonical navigation into both research workspaces.
     await selectNode(page, thought.id);
     await page
-      .locator(`a[href="/observations/${thought.id}"]`)
-      .first()
+      .locator(`a[href="/observations/${thought.id}"]:visible`)
       .click();
     await page.waitForURL(new RegExp(`/observations/${thought.id}$`));
-    await page
-      .locator('[data-testid="observation-workspace"][data-workspace-state="ready"]')
-      .waitFor({ timeout: 20_000 });
-    await page.waitForTimeout(400);
+    await waitReady(page);
     await shot(page, "fe07-03-personal-workspace.png");
-    await page.getByRole("link", { name: "Playground" }).first().click();
+    await activeWorkspace(page).getByRole("link", { name: "Playground" }).first().click();
+    await page.waitForURL(/\/playground$/);
     await waitForGraph(page);
     await page.waitForTimeout(350);
     assert.equal(await page.locator('[data-testid="sphere-view-bar"]').count(), 1, "Return navigation keeps Sphere view");
@@ -708,16 +800,12 @@ try {
 
     await selectNode(page, IDS.light);
     await page
-      .locator(`a[href="/observations/${IDS.light}"]`)
-      .first()
+      .locator(`a[href="/observations/${IDS.light}"]:visible`)
       .click();
     await page.waitForURL(new RegExp(`/observations/${IDS.light}$`));
-    await page
-      .locator('[data-testid="observation-workspace"][data-workspace-state="ready"]')
-      .waitFor({ timeout: 20_000 });
-    await page.waitForTimeout(400);
+    await waitReady(page);
     assert.equal(
-      await page.locator('[data-testid="observation-workspace"]').getAttribute("data-entity-kind"),
+      await activeWorkspace(page).getAttribute("data-entity-kind"),
       "observation",
     );
     // Light remains a formal Observation with locked Stage 2; connecting a bridge did not reveal it.
@@ -731,7 +819,8 @@ try {
       !reveals.some((item) => item.entityId === IDS.light && item.revisionId === IDS.revisionLight),
       "A Self-String must not grant Stage 2 reveal authorization",
     );
-    await page.getByRole("link", { name: "Playground" }).first().click();
+    await activeWorkspace(page).getByRole("link", { name: "Playground" }).first().click();
+    await page.waitForURL(/\/playground$/);
     await waitForGraph(page);
     await page.reload({ waitUntil: "networkidle" });
     await waitForGraph(page);
@@ -778,10 +867,6 @@ try {
     await switchView(page, "Sphere");
     assert.equal(await page.locator('[data-testid="sphere-view-bar"]').count(), 1);
     await selectNode(page, IDS.light);
-    const sphereSavedBefore = (await readStore(page, "layoutPositions")).find((item) => {
-      const layout = layouts.find((candidate) => candidate.id === item.layoutId);
-      return layout?.viewKey === "sphere" && item.observationId === IDS.light;
-    });
     // Move from the orbital displayed fallback; use inspector numeric display to ensure no jump.
     const positionBeforeText = await page
       .locator('section[aria-labelledby="inspector-position"]')
@@ -863,12 +948,9 @@ try {
     });
     // Open workspace and create a personal research entry through the real editor.
     await selectNode(page, thought.id);
-    await page.locator(`a[href="/observations/${thought.id}"]`).first().click();
+    await page.locator(`a[href="/observations/${thought.id}"]:visible`).click();
     await page.waitForURL(new RegExp(`/observations/${thought.id}$`));
-    await page
-      .locator('[data-testid="observation-workspace"][data-workspace-state="ready"]')
-      .waitFor({ timeout: 20_000 });
-    await page.waitForTimeout(400);
+    await waitReady(page);
     await page.getByRole("button", { name: "New question" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
@@ -987,8 +1069,7 @@ try {
     };
     await putStore(page, "researchEntries", enrichedEntry);
     // Ensure a source link exists if the UI path was unavailable.
-    let sourceLinks = await readStore(page, "sourceLinks");
-    let sources = await readStore(page, "sources");
+    const sources = await readStore(page, "sources");
     if (!sources.some((source) => source.title === "FE-07 Preserved manual source")) {
       const sourceId = crypto.randomUUID();
       await putStore(page, "sources", {
@@ -1027,12 +1108,15 @@ try {
     const thoughtBefore = (await readStore(page, "observations")).find((item) => item.id === thought.id);
     assert.ok(attachmentsBefore.some((item) => item.entityId === thought.id && item.state === "ready"), "Real attachment should be ready");
     const attachmentBefore = attachmentsBefore.find((item) => item.entityId === thought.id && item.state === "ready");
-    const attachmentBytesBefore = attachmentBefore.data
-      ? Array.from(new Uint8Array(attachmentBefore.data))
-      : null;
+    const attachmentBytesBefore = await readAttachmentBytes(page, attachmentBefore.id);
+    assert.ok(
+      Array.isArray(attachmentBytesBefore) && attachmentBytesBefore.length > 0,
+      "Real attachment bytes must be readable before mutation",
+    );
 
     // Now change graph representation, relationship style and cluster membership.
-    await page.getByRole("link", { name: "Playground" }).first().click();
+    await activeWorkspace(page).getByRole("link", { name: "Playground" }).first().click();
+    await page.waitForURL(/\/playground$/);
     await waitForGraph(page);
     await page.waitForTimeout(400);
 
@@ -1128,9 +1212,8 @@ try {
     const attachmentAfter = attachmentsAfter.find((item) => item.id === attachmentBefore.id);
     assert.equal(attachmentAfter.bytes, attachmentBefore.bytes);
     assert.equal(attachmentAfter.filename, attachmentBefore.filename);
-    if (attachmentBytesBefore) {
-      assert.deepEqual(Array.from(new Uint8Array(attachmentAfter.data)), attachmentBytesBefore);
-    }
+    const attachmentBytesAfter = await readAttachmentBytes(page, attachmentBefore.id);
+    assert.deepEqual(attachmentBytesAfter, attachmentBytesBefore);
     assert.equal(
       richDocText(thoughtAfter.rawContext),
       richDocText(thoughtBefore.rawContext),
@@ -1156,10 +1239,7 @@ try {
       .getByRole("link", { name: /Open workspace for Light feels like a wave/i })
       .click();
     await page.waitForURL(new RegExp(`/observations/${IDS.selfLight}$`));
-    await page
-      .locator('[data-testid="observation-workspace"][data-workspace-state="ready"]')
-      .waitFor({ timeout: 20_000 });
-    await page.waitForTimeout(400);
+    await waitReady(page);
 
     // Unsaved draft protection: close guard and local draft recovery.
     await page.getByRole("button", { name: "New question" }).click();
@@ -1195,7 +1275,8 @@ try {
     await restoredEditor.waitFor({ state: "detached" });
 
     // Return restores Sphere view and selection.
-    await page.getByRole("link", { name: "Playground" }).first().click();
+    await activeWorkspace(page).getByRole("link", { name: "Playground" }).first().click();
+    await page.waitForURL(/\/playground$/);
     await waitForGraph(page);
     await page.waitForTimeout(500);
     assert.equal(await page.locator('[data-testid="sphere-view-bar"]').count(), 1);
@@ -1223,13 +1304,11 @@ try {
       .getByRole("link", { name: /Open workspace for Wave or particle/i })
       .click();
     await page.waitForURL(new RegExp(`/connections/${IDS.selfLightToLight}$`));
-    await page
-      .locator('[data-testid="connection-workspace"][data-workspace-state="ready"]')
-      .waitFor({ timeout: 20_000 });
-    await page.waitForTimeout(400);
-    const connectionText = await page.locator('[data-testid="connection-workspace"]').innerText();
+    await waitReady(page);
+    const connectionText = await activeWorkspace(page).innerText();
     assert.ok(connectionText.includes("Wave or particle, depending on the question"));
-    await page.getByRole("link", { name: "Playground" }).first().click();
+    await activeWorkspace(page).getByRole("link", { name: "Playground" }).first().click();
+    await page.waitForURL(/\/playground$/);
     await waitForGraph(page);
     await page.waitForTimeout(450);
     assert.equal(await page.locator('[data-testid="sphere-view-bar"]').count(), 1, "Sphere view persists on return");
@@ -1245,10 +1324,1496 @@ try {
     log("Scenario F: Sphere navigation reached personal, formal and Self-String workspaces canonically; return restored Sphere/selection; unsaved draft guard and local recovery held");
   }
 
-  if (consoleErrors.length > 0) {
-    console.error(consoleErrors.join("\n"));
+  // =========================================================================
+  // Scenario G — Stage 2 spoiler protection
+  // =========================================================================
+  {
+    console.log("\n=== Scenario G: Stage 2 spoiler protection ===");
+    const { context, page } = await freshPage("scenario-G");
+    await gotoPlayground(page);
+    const STAGE_CANARY = "FE07_LOCKED_STAGE2_CANARY_9f2a";
+    const SOURCE_CANARY = "FE07_LOCKED_SOURCE_CANARY_7b3c";
+    const allCanaries = [
+      STAGE_CANARY,
+      SOURCE_CANARY,
+      "STAGE2_CANARY_DO_NOT_LEAK",
+      "POST_REVEAL_SOURCE_CANARY",
+    ];
+
+    const revisions = await readStore(page, "revisions");
+    const lightRevision = revisions.find((item) => item.id === IDS.revisionLight);
+    assert.ok(lightRevision, "Light revision fixture must exist");
+    const stage2 = JSON.parse(JSON.stringify(lightRevision.stage2));
+    stage2.coreSolution.blocks[0].inlines[0].text =
+      `${STAGE_CANARY} ${stage2.coreSolution.blocks[0].inlines[0].text}`;
+    await putStore(page, "revisions", { ...lightRevision, stage2 });
+
+    const sources = await readStore(page, "sources");
+    const lockedSource = sources.find(
+      (item) => item.id === "60000000-0000-4000-8000-000000000004",
+    );
+    assert.ok(lockedSource, "Post-reveal Light source fixture must exist");
+    await putStore(page, "sources", {
+      ...lockedSource,
+      title: `${SOURCE_CANARY} ${lockedSource.title}`,
+      snippet: `${SOURCE_CANARY} ${lockedSource.snippet}`,
+    });
+
+    await page.reload({ waitUntil: "networkidle" });
+    await waitForGraph(page);
+    await switchView(page, "Sphere");
+    await page.waitForTimeout(700);
+
+    const assertNoCanaries = (label, text) => {
+      for (const canary of allCanaries) {
+        assert.ok(!text.includes(canary), `${label} must not expose ${canary}`);
+      }
+    };
+
+    const cacheBeforeReveal = await queryCacheText(page);
+    assert.ok(
+      cacheBeforeReveal.includes("Electromagnetic radiation that behaves as a wave"),
+      "Permitted safe formal summary must be genuinely present in the real query cache",
+    );
+    assert.ok(cacheBeforeReveal.includes("Light"), "Permitted formal title must be cached");
+    assertNoCanaries("Sphere TanStack Query cache", cacheBeforeReveal);
+
+    const sphereHtml = await page.evaluate(() => document.documentElement.innerHTML);
+    const sphereText = await page.evaluate(() => document.body.innerText);
+    assertNoCanaries("Sphere DOM (including hidden DOM)", sphereHtml);
+    assertNoCanaries("Sphere visible text", sphereText);
+    assert.ok(sphereHtml.includes("sphere-orbital-backdrop"));
+
+    // Search must not index locked Stage 2 or post-reveal source metadata.
+    const canarySearch = await searchWorkspace(page, STAGE_CANARY);
+    assert.ok(!canarySearch.toLowerCase().includes("light"));
+    const sourceCanarySearch = await searchWorkspace(page, SOURCE_CANARY);
+    assert.ok(!sourceCanarySearch.toLowerCase().includes("light"));
+    const permittedSearch = await searchWorkspace(page, "Light");
+    assert.ok(
+      permittedSearch.toLowerCase().includes("light"),
+      "Permitted formal Observation must be searchable",
+    );
+    await searchWorkspace(page, "");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(500);
+
+    // Inspector preview inspection.
+    await selectNode(page, IDS.light);
+    const inspectorText = await page.locator('aside[aria-label="Inspector"]').innerText();
+    assert.ok(inspectorText.toLowerCase().includes("light"));
+    assert.ok(
+      inspectorText.includes("Electromagnetic radiation") ||
+        inspectorText.includes("Optics") ||
+        inspectorText.includes("Observation"),
+    );
+    assertNoCanaries("Sphere inspector", inspectorText);
+
+    // Simulated suggestions must use safe metadata only.
+    await page.locator('[data-testid="suggestions-button"]').click();
+    await page.locator('[data-testid="suggestions-sheet"]').waitFor();
+    await page.locator('[data-testid="suggestions-generate-button"]').click();
+    await page.waitForTimeout(1200);
+    const suggestionsText = await page.locator('[data-testid="suggestions-sheet"]').innerText();
+    assertNoCanaries("Suggestion sheet", suggestionsText);
+    assertNoCanaries(
+      "Query cache after suggestion generation",
+      JSON.stringify(await queryCacheEntries(page)),
+    );
+    await closePanel(page, "suggestions-sheet");
+
+    // Relationship preview / draw dialog cannot reveal locked content.
+    await page.locator('[data-testid="draw-self-string-button"]').click();
+    await page.locator('[data-testid="self-string-open-dialog"]').click();
+    await page.locator('[data-testid="self-string-draw-dialog"]').waitFor();
+    await page.locator('[data-testid="self-string-source"]').selectOption(IDS.selfLight);
+    await page.locator('[data-testid="self-string-target"]').selectOption(IDS.light);
+    await page.waitForTimeout(300);
+    const drawText = await page.locator('[data-testid="self-string-draw-dialog"]').innerText();
+    assertNoCanaries("Self-String preview dialog", drawText);
+    await page.locator('[data-testid="self-string-cancel"]').click();
+    await page.waitForTimeout(300);
+
+    // Capture a personal thought and bridge it to the locked formal Observation.
+    const thought = await quickCapture(page, {
+      title: "FE-07 Locked canary bridge",
+      rawThought: "A private observation about a prism.",
+      summary: "Private perception connected to formal optics.",
+      tags: ["optics"],
+    });
+    await drawSelfStringViaDialog(page, {
+      sourceId: thought.id,
+      targetId: IDS.light,
+      rationale: "Private rationale attached to a formal bridge; must not unlock Stage 2.",
+    });
+    const revealsAfterBridge = await readStore(page, "reveals");
+    assert.ok(
+      !revealsAfterBridge.some(
+        (item) => item.entityId === IDS.light && item.revisionId === IDS.revisionLight,
+      ),
+      "Connecting a Self-String must not create a reveal record",
+    );
+    assertNoCanaries(
+      "Query cache after connecting bridge",
+      await queryCacheText(page),
+    );
+
+    await selectNode(page, IDS.light);
+    await page.locator(`a[href="/observations/${IDS.light}"]:visible`).click();
+    await page.waitForURL(new RegExp(`/observations/${IDS.light}$`));
+    await waitReady(page);
+    assert.ok(
+      (await page.getByRole("button", { name: "Reveal Stage 2" }).count()) > 0,
+      "Stage 2 must remain locked after connecting a Self-String",
+    );
+    const workspaceHtmlBefore = await activeWorkspace(page).innerHTML();
+    assertNoCanaries("Locked workspace DOM", workspaceHtmlBefore);
+    assertNoCanaries("Query cache before explicit reveal", await queryCacheText(page));
+
+    // Explicit per-revision reveal proves the protected canary genuinely exists.
+    await page.getByRole("button", { name: "Reveal Stage 2" }).click();
+    const revealDialog = page.getByRole("dialog").filter({ hasText: "Reveal Stage 2?" });
+    await revealDialog.waitFor();
+    await revealDialog.getByRole("button", { name: "Reveal Stage 2" }).click();
+    await revealDialog.waitFor({ state: "detached", timeout: 15_000 });
+    await page.waitForFunction(
+      (canary) => document.body.innerText.includes(canary),
+      STAGE_CANARY,
+      { timeout: 15_000 },
+    );
+    const revealsAfterExplicit = await readStore(page, "reveals");
+    assert.ok(
+      revealsAfterExplicit.some(
+        (item) =>
+          item.entityId === IDS.light &&
+          item.revisionId === IDS.revisionLight &&
+          item.userId === IDS.userA,
+      ),
+      "Explicit reveal must persist scoped to actor/workspace/entity/revision",
+    );
+    await context.close();
+    log("Scenario G: Locked Stage 2 and post-reveal source canaries were absent from Sphere DOM/hidden DOM, real query cache, search, inspector, suggestions and draw preview; connecting a Self-String granted no reveal; explicit reveal proved fixture presence");
   }
-  console.log(`\nFE-07 partial browser verification passed (${results.length} groups).`);
+
+  // =========================================================================
+  // Scenario H — Actor and workspace isolation
+  // =========================================================================
+  {
+    console.log("\n=== Scenario H: Actor and workspace isolation ===");
+    const { context, page } = await freshPage("scenario-H");
+    await gotoPlayground(page);
+    const privateTitle = `FE-07 PRIVATE THOUGHT ${crypto.randomUUID()}`;
+    const privateSummary = `Private summary canary ${crypto.randomUUID()}`;
+    const privateCluster = `FE-07 PRIVATE CLUSTER ${crypto.randomUUID()}`;
+    const thought = await quickCapture(page, {
+      title: privateTitle,
+      rawThought: "Private raw context must never leak across sessions.",
+      summary: privateSummary,
+      dimension: "physics",
+      tags: ["optics", "perception"],
+    });
+    const baselineA = await graphCounts(page);
+    const beforeSwitchConnections = await readStore(page, "connections");
+
+    // Layout, cluster, suggestions and draw draft created in workspace A.
+    await selectNode(page, thought.id);
+    await page.getByRole("button", { name: "Move node right" }).click();
+    await page.waitForTimeout(650);
+    const clusterId = await createClusterViaSheet(page, privateCluster, [thought.id]);
+    await closePanel(page, "clusters-sheet");
+    await page.locator('[data-testid="suggestions-button"]').click();
+    await page.locator('[data-testid="suggestions-sheet"]').waitFor();
+    await page.locator('[data-testid="suggestions-generate-button"]').click();
+    await page.waitForTimeout(1100);
+    const privateSuggestions = await readStore(page, "suggestions");
+    assert.ok(
+      privateSuggestions.some((item) => item.workspaceId === IDS.workspaceA),
+      "Workspace A suggestions must be persisted",
+    );
+    await closePanel(page, "suggestions-sheet");
+
+    // Start a draw draft that must be cancelled on session switch.
+    await page.locator('[data-testid="draw-self-string-button"]').click();
+    await page.locator('[data-testid="self-string-draw-bar"]').waitFor();
+    const layoutsAtSwitch = await readStore(page, "layouts");
+    const positionsAtSwitch = await readStore(page, "layoutPositions");
+    assert.ok(
+      positionsAtSwitch.some(
+        (item) =>
+          item.observationId === thought.id && item.workspaceId === IDS.workspaceA,
+      ),
+      "Workspace A layout position must exist before switching",
+    );
+
+    await switchSession(page, "Rowan");
+    await waitForCounts(page, { nodes: 0, relationships: 0 });
+    assert.equal(await page.locator('[data-testid="self-string-draw-bar"]').count(), 0);
+    assert.equal(await page.locator('[data-testid="graph-filter-sheet"]').count(), 0);
+    const domB = await page.evaluate(() => document.body.innerText + document.documentElement.innerHTML);
+    assert.ok(!domB.includes(privateTitle), "Workspace B DOM must not contain workspace A private title");
+    assert.ok(!domB.includes(privateSummary), "Workspace B DOM must not contain private summary");
+    assert.ok(!domB.includes(privateCluster), "Workspace B DOM must not contain private cluster");
+    const cacheB = await queryCacheText(page);
+    assert.ok(!cacheB.includes(privateTitle));
+    assert.ok(!cacheB.includes(privateSummary));
+    assert.ok(!cacheB.includes(privateCluster));
+    assert.ok(!cacheB.includes("Private raw context must never leak"));
+    const cacheEntriesB = await queryCacheEntries(page);
+    assert.ok(
+      cacheEntriesB.every((entry) =>
+        JSON.stringify(entry.queryKey).includes(IDS.workspaceB),
+      ),
+      "Cleared query cache after switch must only contain workspace B scoped entries",
+    );
+    // Empty suggestions and clusters UI in workspace B.
+    await page.locator('[data-testid="suggestions-button"]').click();
+    await page.locator('[data-testid="suggestions-sheet"]').waitFor();
+    await page.waitForTimeout(500);
+    const suggestionsB = await page.locator('[data-testid="suggestions-sheet"]').innerText();
+    assert.ok(suggestionsB.toLowerCase().includes("no simulated suggestions yet"));
+    assert.ok(!suggestionsB.includes(privateTitle));
+    await closePanel(page, "suggestions-sheet");
+    await page.locator('[data-testid="clusters-button"]').click();
+    await page.locator('[data-testid="clusters-sheet"]').waitFor();
+    await page.waitForTimeout(500);
+    const clustersB = await page.locator('[data-testid="clusters-sheet"]').innerText();
+    assert.ok(clustersB.toLowerCase().includes("no manual clusters yet"));
+    assert.ok(!clustersB.includes(privateCluster));
+    await closePanel(page, "clusters-sheet");
+    const searchB = await searchWorkspace(page, privateTitle);
+    assert.ok(!searchB.includes(privateTitle));
+    // Draft storage [d] not visible in B; editor remains closed.
+    assert.equal(await page.locator('[data-testid="create-raw-thought"]').count(), 0);
+
+    // Switch back to workspace A: private data is intact and no duplicates.
+    await switchSession(page, "Avery");
+    await waitForCounts(page, baselineA);
+    await page.locator(`[data-entity-id="${thought.id}"]`).waitFor({ timeout: 10_000 });
+    const domA = await page.evaluate(() => document.body.innerText);
+    assert.ok(domA.includes(privateTitle));
+    const layoutsA = (await readStore(page, "layouts")).filter(
+      (item) => item.workspaceId === IDS.workspaceA,
+    );
+    const positionsA = (await readStore(page, "layoutPositions")).filter(
+      (item) => item.workspaceId === IDS.workspaceA,
+    );
+    const layoutsABefore = layoutsAtSwitch.filter(
+      (item) => item.workspaceId === IDS.workspaceA,
+    );
+    const positionsABefore = positionsAtSwitch.filter(
+      (item) => item.workspaceId === IDS.workspaceA,
+    );
+    assert.equal(JSON.stringify(layoutsA), JSON.stringify(layoutsABefore));
+    assert.equal(JSON.stringify(positionsA), JSON.stringify(positionsABefore));
+    assert.ok(
+      positionsA.some(
+        (item) =>
+          item.observationId === thought.id && item.workspaceId === IDS.workspaceA,
+      ),
+      "Workspace A layout position must persist across session round-trip",
+    );
+    const clustersA = await readStore(page, "clusters");
+    assert.ok(clustersA.some((item) => item.id === clusterId && item.workspaceId === IDS.workspaceA));
+    const connectionsAfter = await readStore(page, "connections");
+    assert.equal(connectionsAfter.length, beforeSwitchConnections.length);
+    await context.close();
+    log("Scenario H: Private thoughts, relationships, layouts, clusters, suggestions and draw drafts stayed isolated; switching sessions cleared the query cache and all new interaction/editor state without leaking into workspace B");
+  }
+
+  // =========================================================================
+  // Scenario I — Archival and optimistic concurrency
+  // =========================================================================
+  {
+    console.log("\n=== Scenario I: Archival and concurrency ===");
+    const { context, page } = await freshPage("scenario-I");
+    await gotoPlayground(page);
+    const keepTitle = "FE-07 Archival survivor";
+    const targetTitle = "FE-07 Archival target";
+    const target = await quickCapture(page, {
+      title: targetTitle,
+      rawThought: "Historical personal thought to archive.",
+      summary: "Target thought summary.",
+      tags: ["optics"],
+    });
+    const survivor = await quickCapture(page, {
+      title: keepTitle,
+      rawThought: "Unrelated personal thought that must remain intact.",
+      summary: "Survivor summary.",
+      tags: ["perception"],
+    });
+    await drawSelfStringViaDialog(page, {
+      sourceId: target.id,
+      targetId: survivor.id,
+      label: "Archive test thread",
+      rationale: "Temporary connection that archives with the target.",
+    });
+    const bridge = (await readStore(page, "connections")).find(
+      (item) =>
+        item.kind === "self-string" &&
+        item.memberIds.includes(target.id) &&
+        item.memberIds.includes(survivor.id),
+    );
+    assert.ok(bridge);
+
+    // Historical research entry on the target before archival.
+    await selectNode(page, target.id);
+    await page.locator(`a[href="/observations/${target.id}"]:visible`).click();
+    await page.waitForURL(new RegExp(`/observations/${target.id}$`));
+    await waitReady(page);
+    await page.getByRole("button", { name: "New question" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.waitFor();
+    await dialog.locator("#research-entry-title").fill("FE-07 Archived historical question");
+    await dialog
+      .getByRole("textbox", { name: "Paragraph 1 text", exact: true })
+      .fill("Historical research must remain after archival.");
+    await waitSaved(page);
+    await dialog.getByRole("button", { name: /^Save / }).click();
+    await dialog.waitFor({ state: "detached", timeout: 15_000 });
+    await activeWorkspace(page).getByRole("link", { name: "Playground" }).first().click();
+    await page.waitForURL(/\/playground$/);
+    await waitForGraph(page);
+    const researchBefore = (await readStore(page, "researchEntries"))
+      .filter((entry) => (entry.entityRef?.id ?? entry.entityId) === target.id)
+      .sort((a, b) => a.id.localeCompare(b.id));
+    assert.ok(researchBefore.length >= 1);
+    const countsBefore = await graphCounts(page);
+
+    // Two tabs hold the same version; one save wins, the other conflicts.
+    const page2 = await context.newPage();
+    watch(page2, "scenario-I-tab2");
+    await page2.goto(`${baseUrl}/playground`, { waitUntil: "networkidle" });
+    await waitForGraph(page2);
+    await selectNode(page, target.id);
+    await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+    await page.locator("#edit-title").waitFor({ timeout: 10_000 });
+    await selectNode(page2, target.id);
+    await page2.getByRole("button", { name: "Edit", exact: true }).first().click();
+    await page2.locator("#edit-title").waitFor({ timeout: 10_000 });
+
+    await page.locator("#edit-title").fill("FE-07 Concurrent winner");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.locator("#edit-title").waitFor({ state: "detached", timeout: 15_000 });
+    await page.waitForTimeout(600);
+    const winner = (await readStore(page, "observations")).find((item) => item.id === target.id);
+    assert.equal(winner.title, "FE-07 Concurrent winner");
+    assert.equal(winner.version, 2);
+
+    await page2.locator("#edit-title").fill("FE-07 Concurrent stale loser");
+    await page2.getByRole("button", { name: "Save changes" }).click();
+    await page2
+      .getByText("This entity changed since you opened it. Nothing was overwritten.")
+      .waitFor({ timeout: 10_000 });
+    const afterConflict = (await readStore(page2, "observations")).find(
+      (item) => item.id === target.id,
+    );
+    assert.equal(afterConflict.title, "FE-07 Concurrent winner");
+    assert.equal(afterConflict.version, 2);
+    await page2.getByRole("button", { name: "Discard my edits" }).click();
+    await page2.waitForTimeout(500);
+    await page2.getByRole("button", { name: "Cancel" }).click();
+    await page2.close();
+
+    // Archive target through the inspector panel.
+    await selectNode(page, target.id);
+    await page.getByRole("button", { name: "Archive", exact: true }).first().click();
+    const archiveDialog = page.getByRole("dialog");
+    await archiveDialog.waitFor();
+    await archiveDialog.getByRole("button", { name: "Archive…" }).click();
+    await archiveDialog.getByRole("button", { name: "Confirm archive" }).click();
+    await archiveDialog.waitFor({ state: "detached", timeout: 15_000 });
+    await page.waitForTimeout(1000);
+
+    const observationsAfter = await readStore(page, "observations");
+    const archived = observationsAfter.find((item) => item.id === target.id);
+    assert.equal(archived.status, "archived");
+    const bridgeAfter = (await readStore(page, "connections")).find((item) => item.id === bridge.id);
+    assert.equal(bridgeAfter.status, "archived");
+    const survivorAfter = observationsAfter.find((item) => item.id === survivor.id);
+    assert.equal(survivorAfter.status, "draft");
+    const researchAfter = (await readStore(page, "researchEntries"))
+      .filter((entry) => (entry.entityRef?.id ?? entry.entityId) === target.id)
+      .sort((a, b) => a.id.localeCompare(b.id));
+    assert.equal(JSON.stringify(researchAfter), JSON.stringify(researchBefore));
+    await waitForCounts(page, {
+      nodes: countsBefore.nodes - 1,
+      relationships: countsBefore.relationships - 1,
+    });
+    assert.equal(
+      await page
+        .locator(`[data-slot="graph-entity-node"][data-entity-id="${target.id}"]`)
+        .count(),
+      0,
+      "Archived observation must not remain rendered",
+    );
+    assert.ok(
+      (await page
+        .locator(`[data-slot="graph-entity-node"][data-entity-id="${survivor.id}"]`)
+        .count()) > 0,
+    );
+    assert.ok(
+      (await page.locator('aside[aria-label="Inspector"]').innerText())
+        .toLowerCase()
+        .includes("no selection"),
+      "Archived selection must be cleared",
+    );
+
+    // Reload: no resurrection, no dangling segments, research intact.
+    await page.reload({ waitUntil: "networkidle" });
+    await waitForGraph(page);
+    await waitForCounts(page, {
+      nodes: countsBefore.nodes - 1,
+      relationships: countsBefore.relationships - 1,
+    });
+    assert.equal(
+      await page
+        .locator(`[data-slot="graph-entity-node"][data-entity-id="${target.id}"]`)
+        .count(),
+      0,
+    );
+    const snapshots = (await queryCacheEntries(page))
+      .map((entry) => entry.data?.snapshot)
+      .filter(Boolean);
+    assert.ok(snapshots.length > 0);
+    for (const snapshot of snapshots) {
+      const nodeIds = new Set(snapshot.nodes.map((node) => node.id));
+      for (const relationship of snapshot.relationships) {
+        assert.ok(
+          relationship.memberIds.every((memberId) => nodeIds.has(memberId)),
+          "No dangling relationship endpoints may survive archival",
+        );
+      }
+    }
+    const researchReload = (await readStore(page, "researchEntries"))
+      .filter((entry) => (entry.entityRef?.id ?? entry.entityId) === target.id)
+      .sort((a, b) => a.id.localeCompare(b.id));
+    assert.equal(JSON.stringify(researchReload), JSON.stringify(researchBefore));
+    await context.close();
+    log("Scenario I: Optimistic conflict preserved the winning edit without overwrite; archival cleared selection, removed node/dependent edges without dangling segments, preserved historical research and survivor thoughts, and did not resurrect on reload");
+  }
+
+  // =========================================================================
+  // Scenario J — Cluster, filter, focus and suggestion integrity
+  // =========================================================================
+  {
+    console.log("\n=== Scenario J: Cluster, filter, focus and suggestion integrity ===");
+    const { context, page } = await freshPage("scenario-J");
+    await gotoPlayground(page);
+    const baseline = await graphCounts(page);
+
+    // Cluster creation, multiple memberships, one primary visual group.
+    await switchView(page, "Cluster");
+    const primaryClusterId = await createClusterViaSheet(page, "FE-07 Cluster Primary", [
+      IDS.selfLight,
+      IDS.light,
+    ]);
+    await page
+      .locator(`[data-testid="cluster-member-primary-${primaryClusterId}-${IDS.selfLight}"]`)
+      .click();
+    await page.waitForTimeout(700);
+    const secondaryClusterId = await createClusterViaSheet(page, "FE-07 Cluster Secondary", [
+      IDS.selfLight,
+    ]);
+    let clusterMembers = await readStore(page, "clusterMembers");
+    const selfLightMemberships = clusterMembers.filter(
+      (row) => row.observationId === IDS.selfLight,
+    );
+    assert.equal(selfLightMemberships.length, 2, "Multiple memberships must be supported");
+    assert.equal(
+      selfLightMemberships.filter((row) => row.isPrimary).length,
+      1,
+      "At most one primary visual group per observation",
+    );
+
+    // Rename cluster.
+    await page.locator(`[data-testid="cluster-rename-${primaryClusterId}"]`).fill("FE-07 Cluster Primary Renamed");
+    await page.locator(`[data-testid="cluster-save-${primaryClusterId}"]`).click();
+    await page.waitForTimeout(700);
+    let clusters = await readStore(page, "clusters");
+    assert.equal(
+      clusters.find((item) => item.id === primaryClusterId).name,
+      "FE-07 Cluster Primary Renamed",
+    );
+
+    // Collapse primary cluster: hides primary-visual-group members (selfLight, Light).
+    await page.locator(`[data-testid="cluster-collapse-${primaryClusterId}"]`).click();
+    await page.waitForTimeout(750);
+    await closePanel(page, "clusters-sheet");
+    const collapsedHide = await graphCounts(page);
+    assert.equal(
+      collapsedHide.nodes,
+      baseline.nodes - 2,
+      "Collapsed primary cluster must hide its primary-visual-group members",
+    );
+    const collapsedDomIds = await page
+      .locator('[data-slot="graph-entity-node"]')
+      .evaluateAll((elements) => elements.map((el) => el.getAttribute("data-entity-id")));
+    assert.ok(!collapsedDomIds.includes(IDS.selfLight));
+    assert.ok(!collapsedDomIds.includes(IDS.light));
+    await page.locator('[data-testid="list-button"]').click();
+    await page.locator('[data-testid="graph-entity-list"]').waitFor();
+    const listNodesCollapsed = await page
+      .locator('[data-testid^="graph-list-node-"]')
+      .count();
+    assert.equal(listNodesCollapsed, collapsedHide.nodes, "Accessible list must match collapsed projection");
+    const listEdgesCollapsed = await page
+      .locator('[data-testid^="graph-list-edge-"]')
+      .count();
+    assert.equal(listEdgesCollapsed, collapsedHide.relationships, "No dangling edges after collapse");
+    await closePanel(page, "graph-entity-list");
+
+    // Reload restores collapsed preference and Cluster view.
+    await page.reload({ waitUntil: "networkidle" });
+    await waitForGraph(page);
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator('[data-testid="cluster-view-bar"]').count(), 1);
+    assert.deepEqual(await graphCounts(page), { ...collapsedHide });
+    await page.locator('[data-testid="clusters-button"]').click();
+    await page.locator('[data-testid="clusters-sheet"]').waitFor();
+    assert.equal(
+      await page.locator(`[data-testid="cluster-collapse-${primaryClusterId}"]`).getAttribute("aria-pressed"),
+      "true",
+    );
+    // Expand and remove one member: observation must remain.
+    await page.locator(`[data-testid="cluster-collapse-${primaryClusterId}"]`).click();
+    await page.waitForTimeout(650);
+    await page.locator(`[data-testid="cluster-member-remove-${primaryClusterId}-${IDS.light}"]`).click();
+    await page.waitForTimeout(700);
+    clusterMembers = await readStore(page, "clusterMembers");
+    assert.ok(
+      !clusterMembers.some(
+        (row) => row.clusterId === primaryClusterId && row.observationId === IDS.light,
+      ),
+    );
+    const lightAfterRemove = (await readStore(page, "observations")).find(
+      (item) => item.id === IDS.light,
+    );
+    assert.equal(lightAfterRemove.status, "ready");
+    // Delete secondary cluster: observation and primary membership remain.
+    await page.locator(`[data-testid="cluster-delete-${secondaryClusterId}"]`).click();
+    await page.locator(`[data-testid="cluster-delete-confirm-${secondaryClusterId}"]`).click();
+    await page.waitForTimeout(750);
+    clusters = await readStore(page, "clusters");
+    assert.ok(!clusters.some((item) => item.id === secondaryClusterId));
+    clusterMembers = await readStore(page, "clusterMembers");
+    assert.ok(
+      clusterMembers.some(
+        (row) => row.clusterId === primaryClusterId && row.observationId === IDS.selfLight,
+      ),
+      "Deleting another cluster must not delete primary membership",
+    );
+    assert.equal(
+      (await readStore(page, "observations")).find((item) => item.id === IDS.selfLight).status,
+      "draft",
+    );
+    await closePanel(page, "clusters-sheet");
+
+    // Filter by cluster membership (Canvas view).
+    await switchView(page, "Canvas");
+    await page.locator('[data-testid="filters-button"]').click();
+    await page.locator('[data-testid="graph-filter-sheet"]').waitFor();
+    await page.locator(`[data-testid="filter-cluster-${primaryClusterId}"]`).check();
+    await page.locator('[data-testid="graph-filter-sheet"]').getByRole("button", { name: "Done" }).click();
+    await page.waitForTimeout(500);
+    await waitForCounts(page, { nodes: 1, relationships: 0 });
+    assert.ok(
+      (await page.locator(`[data-entity-id="${IDS.selfLight}"]`).count()) > 0,
+    );
+
+    // Kind filter removes formal nodes and any edge with a hidden endpoint.
+    await page.locator('[data-testid="filters-button"]').click();
+    await page.locator('[data-testid="graph-filter-sheet"]').waitFor();
+    await page.locator('[data-testid="filter-clear"]').click();
+    await page.locator('[data-testid="filter-kind-self-observation"]').check();
+    await page.locator('[data-testid="graph-filter-sheet"]').getByRole("button", { name: "Done" }).click();
+    await page.waitForTimeout(500);
+    await waitForCounts(page, { nodes: 4, relationships: 1 });
+    await page.locator('[data-testid="filters-button"]').click();
+    await page.locator('[data-testid="graph-filter-sheet"]').waitFor();
+    await page.locator('[data-testid="filter-clear"]').click();
+    await page.locator('[data-testid="graph-filter-sheet"]').getByRole("button", { name: "Done" }).click();
+    await page.waitForTimeout(500);
+    await waitForCounts(page, baseline);
+
+    // Focus one-hop default and explicit expansion.
+    await selectNode(page, IDS.light);
+    await switchView(page, "Focus");
+    const focusBar = page.locator('[data-testid="focus-view-bar"]');
+    await focusBar.waitFor({ timeout: 10_000 });
+    assert.ok((await focusBar.innerText()).toLowerCase().includes("1-hop"));
+    const oneHop = await graphCounts(page);
+    assert.ok(oneHop.nodes >= 2);
+    await page.locator('[data-testid="focus-expand-button"]').click();
+    await page.waitForTimeout(650);
+    assert.ok((await focusBar.innerText()).toLowerCase().includes("2-hop"));
+    const twoHop = await graphCounts(page);
+    assert.ok(twoHop.nodes >= oneHop.nodes);
+    await page
+      .locator(`[data-entity-id="${IDS.light}"]`)
+      .first()
+      .waitFor({ timeout: 8_000 });
+
+    // Suggestions: explicit generation, accept once, reject dismisses without mutation.
+    await switchView(page, "Canvas");
+    const thought = await quickCapture(page, {
+      title: "FE-07 optics perception harmony bridge",
+      rawThought: "Private raw thought for suggestion test.",
+      summary:
+        "Light through a prism reveals optics, perception, physics and music harmony sound.",
+      dimension: "physics",
+      tags: ["optics", "perception", "harmony", "sound"],
+    });
+    const suggestionsBefore = await readStore(page, "suggestions");
+    assert.equal(
+      suggestionsBefore.filter((item) => item.workspaceId === IDS.workspaceA).length,
+      0,
+      "Suggestions must never be auto-generated on capture",
+    );
+    await selectNode(page, thought.id);
+    await page.locator('[data-testid="suggestions-button"]').click();
+    await page.locator('[data-testid="suggestions-sheet"]').waitFor();
+    await page.locator('[data-testid="suggestions-generate-button"]').click();
+    await page.waitForTimeout(1400);
+    const generated = (await readStore(page, "suggestions")).filter(
+      (item) => item.workspaceId === IDS.workspaceA && item.state === "pending",
+    );
+    assert.ok(generated.length >= 2, "Expected at least two deterministic pending candidates");
+    const [toAccept, toReject] = generated.slice(0, 2);
+    const connectionsBeforeAccept = await readStore(page, "connections");
+
+    const acceptCard = page.locator(`[data-testid="suggestion-card-${toAccept.id}"]`);
+    await acceptCard.locator(`[data-testid="suggestion-rationale-${toAccept.id}"]`).fill("My accepted personal rationale for this bridge.");
+    await acceptCard.locator(`[data-testid="suggestion-title-${toAccept.id}"]`).fill("FE-07 Accepted bridge");
+    await acceptCard.locator(`[data-testid="suggestion-accept-${toAccept.id}"]`).click();
+    await page
+      .locator(`[data-testid="suggestion-card-${toAccept.id}"][data-suggestion-state="accepted"]`)
+      .waitFor({ timeout: 12_000 });
+    const acceptedRow = (await readStore(page, "suggestions")).find(
+      (item) => item.id === toAccept.id,
+    );
+    assert.equal(acceptedRow.state, "accepted");
+    assert.ok(acceptedRow.acceptedConnectionId);
+    const connectionsAfterAccept = await readStore(page, "connections");
+    assert.equal(connectionsAfterAccept.length, connectionsBeforeAccept.length + 1);
+    const acceptedConnection = connectionsAfterAccept.find(
+      (item) => item.id === acceptedRow.acceptedConnectionId,
+    );
+    assert.equal(acceptedConnection.kind, "self-string");
+    assert.deepEqual([...acceptedConnection.memberIds].sort(), [toAccept.sourceObservationId, toAccept.targetObservationId].sort());
+    assert.equal(acceptedConnection.rationale, "My accepted personal rationale for this bridge.");
+    assert.equal(acceptedConnection.title, "FE-07 Accepted bridge");
+
+    const rejectCard = page.locator(`[data-testid="suggestion-card-${toReject.id}"]`);
+    await rejectCard.locator(`[data-testid="suggestion-reject-${toReject.id}"]`).click();
+    await page
+      .locator(`[data-testid="suggestion-card-${toReject.id}"][data-suggestion-state="rejected"]`)
+      .waitFor({ timeout: 12_000 });
+    const connectionsAfterReject = await readStore(page, "connections");
+    assert.equal(connectionsAfterReject.length, connectionsAfterAccept.length, "Reject must not mutate graph data");
+    const rejectedRow = (await readStore(page, "suggestions")).find(
+      (item) => item.id === toReject.id,
+    );
+    assert.equal(rejectedRow.acceptedConnectionId, null);
+
+    // Persistence across reload.
+    await page.reload({ waitUntil: "networkidle" });
+    await waitForGraph(page);
+    await page.locator('[data-testid="suggestions-button"]').click();
+    await page.locator('[data-testid="suggestions-sheet"]').waitFor();
+    await page
+      .locator(`[data-testid="suggestion-card-${toAccept.id}"][data-suggestion-state="accepted"]`)
+      .waitFor({ timeout: 10_000 });
+    await page
+      .locator(`[data-testid="suggestion-card-${toReject.id}"][data-suggestion-state="rejected"]`)
+      .waitFor({ timeout: 10_000 });
+    await shot(page, "fe07-07-suggestions.png");
+    await closePanel(page, "suggestions-sheet");
+    await context.close();
+    log("Scenario J: Clusters supported create/rename/multi-membership/primary invariant/collapse-persist/remove/delete without entity loss; cluster, kind and focus projections preserved canonical IDs and omitted dangling edges; simulated suggestions generated explicitly, accepted exactly once with canonical endpoints, rejected without mutation and persisted across reload");
+  }
+
+  // =========================================================================
+  // Scenario K — FE-06 quota/cache compatibility
+  // =========================================================================
+  {
+    console.log("\n=== Scenario K: FE-06 compatibility under exhausted quota ===");
+    const { context, page } = await freshPage("scenario-K");
+    await gotoPlayground(page);
+    const revisions = await readStore(page, "revisions");
+    const lightRevision = revisions.find((item) => item.id === IDS.revisionLight);
+    const cacheSentinel = {
+      key: `${IDS.workspaceA}:${IDS.userA}:fe07-sentinel`,
+      workspaceId: IDS.workspaceA,
+      requestedBy: IDS.userA,
+      cacheKey: "fe07-sentinel-cache-key",
+      canonicalIdentity: "fe07-sentinel-identity",
+      entityType: "observation",
+      operation: "observation",
+      schemaVersion: 1,
+      policyVersion: "demo-1",
+      fixtureVersion: "demo-1",
+      fixtureKey: "light",
+      displayTitle: "FE-07 Sentinel cache record",
+      document: {
+        stage1: lightRevision.stage1,
+        stage2: lightRevision.stage2,
+        sources: [],
+        provenance: { source: "synthetic-demo" },
+      },
+      createdAt: "2026-12-12T09:00:00.000Z",
+      updatedAt: "2026-12-12T09:00:00.000Z",
+      lastHitAt: null,
+      hitCount: 0,
+    };
+    await putStore(page, "generationCache", cacheSentinel);
+    await page.evaluate(() => window.__SYMPOSIUM_DEMO__.quota.setAllowance(0));
+    await page.waitForTimeout(600);
+    const snapshotStores = [
+      "revisions",
+      "reveals",
+      "generationJobs",
+      "generationQuota",
+      "generationCache",
+      "researchEntries",
+    ];
+    const before = await readStores(page, snapshotStores);
+    assert.ok(before.generationCache.some((item) => item.key === cacheSentinel.key));
+
+    // Formal workspace surfaces exhausted quota and disables regeneration.
+    await selectNode(page, IDS.light);
+    await page.locator(`a[href="/observations/${IDS.light}"]:visible`).click();
+    await page.waitForURL(new RegExp(`/observations/${IDS.light}$`));
+    await waitReady(page);
+    const quotaBadge = page.locator(
+      '[data-testid="generation-quota"][data-quota-state="exhausted"]',
+    );
+    await quotaBadge.waitFor({ timeout: 15_000 });
+    const regenerate = page.getByRole("button", { name: "Regenerate research" });
+    assert.equal(
+      await regenerate.isDisabled(),
+      true,
+      "Regeneration must be blocked when the simulated quota is exhausted",
+    );
+    assert.ok(
+      (await page.getByText("Simulated demo allowance exhausted").count()) > 0,
+    );
+    await activeWorkspace(page).getByRole("link", { name: "Playground" }).first().click();
+    await page.waitForURL(/\/playground$/);
+    await waitForGraph(page);
+
+    // Personal capture, Self-String creation and Sphere navigation still work.
+    const thought = await quickCapture(page, {
+      title: "FE-07 Quota-independent thought",
+      rawThought: "Capturing thoughts must not need generation quota.",
+      summary: "Quota independent personal thought.",
+      tags: ["optics"],
+    });
+    await drawSelfStringViaDialog(page, {
+      sourceId: thought.id,
+      targetId: IDS.light,
+      rationale: "Drawing a personal connection is quota-independent.",
+    });
+    await switchView(page, "Sphere");
+    await page.locator(`[data-entity-id="${thought.id}"]`).first().waitFor({ timeout: 10_000 });
+    await selectNode(page, thought.id);
+    await page.locator(`a[href="/observations/${thought.id}"]:visible`).click();
+    await page.waitForURL(new RegExp(`/observations/${thought.id}$`));
+    await waitReady(page);
+    assert.ok(await page.getByRole("button", { name: "New question" }).isEnabled());
+
+    const after = await readStores(page, snapshotStores);
+    for (const store of snapshotStores) {
+      assert.equal(
+        JSON.stringify(after[store]),
+        JSON.stringify(before[store]),
+        `${store} must remain byte-for-byte equivalent after quota-exhausted personal operations`,
+      );
+    }
+    await context.close();
+    log("Scenario K: Exhausted simulated quota blocked formal regeneration while personal capture, Self-String drawing and Sphere navigation remained operational; revisions, reveals, pending jobs, quota accounting, cache records and research were preserved exactly");
+  }
+
+  // =========================================================================
+  // Scenario L — Populated v6 -> v7 browser migration
+  // =========================================================================
+  {
+    console.log("\n=== Scenario L: Populated v6 -> v7 migration ===");
+    const { context, page } = await freshPage("scenario-L");
+    await context.route(`${baseUrl}/__fe07_blank`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/html",
+        body: "<!doctype html><html><head><title>blank</title></head><body></body></html>",
+      }),
+    );
+    await context.route(`${baseUrl}/favicon.ico`, (route) =>
+      route.fulfill({ status: 204, body: "" }),
+    );
+    await page.goto(`${baseUrl}/__fe07_blank`, { waitUntil: "domcontentloaded" });
+    const visibleCustomId = "a1000000-0000-4000-8000-0000000000a1";
+    const secondCustomId = "a1000000-0000-4000-8000-0000000000a2";
+    const customConnectionId = "b1000000-0000-4000-8000-0000000000b1";
+    const customLayoutId = "c1000000-0000-4000-8000-0000000000c1";
+    const customResearchId = "d1000000-0000-4000-8000-0000000000d1";
+    const customAttachmentId = "e1000000-0000-4000-8000-0000000000e1";
+    const customJobId = "f1000000-0000-4000-8000-0000000000f1";
+    const customQuotaKey = `${IDS.userA}:2026-12`;
+    const customCacheKey = `${IDS.workspaceA}:migration-cache`;
+    const attachmentBytes = [0, 1, 2, 127, 128, 254, 255];
+    const T = "2026-12-15T09:30:00.000Z";
+
+    await page.evaluate(
+      async ({
+        workspaceA,
+        userA,
+        observationId,
+        secondId,
+        connectionId,
+        layoutId,
+        researchId,
+        attachmentId,
+        jobId,
+        quotaKey,
+        cacheKey,
+        bytes,
+        T,
+      }) => {
+        const open = (version, upgrade) =>
+          new Promise((resolve, reject) => {
+            const request = indexedDB.open("symposium-demo", version);
+            if (upgrade) request.onupgradeneeded = () => upgrade(request.result);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+        const db = await open(6, (database) => {
+          database.createObjectStore("meta", { keyPath: "key" });
+          database.createObjectStore("workspaces", { keyPath: "id" });
+          const observations = database.createObjectStore("observations", { keyPath: "id" });
+          observations.createIndex("by-workspace", "workspaceId");
+          observations.createIndex("by-workspace-kind", ["workspaceId", "kind"]);
+          observations.createIndex("by-workspace-updated", ["workspaceId", "updatedAt"]);
+          const connections = database.createObjectStore("connections", { keyPath: "id" });
+          connections.createIndex("by-workspace", "workspaceId");
+          connections.createIndex("by-workspace-kind", ["workspaceId", "kind"]);
+          connections.createIndex("by-workspace-updated", ["workspaceId", "updatedAt"]);
+          const members = database.createObjectStore("connectionMembers", { keyPath: "key" });
+          members.createIndex("by-workspace", "workspaceId");
+          members.createIndex("by-connection", ["workspaceId", "connectionId"]);
+          members.createIndex("by-observation", ["workspaceId", "observationId"]);
+          const layouts = database.createObjectStore("layouts", { keyPath: "id" });
+          layouts.createIndex("by-workspace", "workspaceId");
+          layouts.createIndex("by-workspace-user-view", ["workspaceId", "userId", "viewKey"], { unique: true });
+          const positions = database.createObjectStore("layoutPositions", { keyPath: "key" });
+          positions.createIndex("by-layout", ["workspaceId", "layoutId"]);
+          positions.createIndex("by-observation", ["workspaceId", "observationId"]);
+          const revisions = database.createObjectStore("revisions", { keyPath: "id" });
+          revisions.createIndex("by-entity", ["workspaceId", "entityType", "entityId"]);
+          revisions.createIndex("by-entity-revision", ["workspaceId", "entityType", "entityId", "revisionNo"], { unique: true });
+          const reveals = database.createObjectStore("reveals", { keyPath: "key" });
+          reveals.createIndex("by-entity", ["workspaceId", "userId", "entityType", "entityId"]);
+          const sources = database.createObjectStore("sources", { keyPath: "id" });
+          sources.createIndex("by-workspace", "workspaceId");
+          const links = database.createObjectStore("sourceLinks", { keyPath: "key" });
+          links.createIndex("by-entity", ["workspaceId", "entityType", "entityId"]);
+          const research = database.createObjectStore("researchEntries", { keyPath: "id" });
+          research.createIndex("by-entity", ["workspaceId", "entityType", "entityId"]);
+          research.createIndex("by-workspace-updated", ["workspaceId", "updatedAt"]);
+          const idempotency = database.createObjectStore("idempotency", { keyPath: "scopeKey" });
+          idempotency.createIndex("by-workspace", "workspaceId");
+          idempotency.createIndex("by-created", "createdAt");
+          const attachments = database.createObjectStore("attachments", { keyPath: "id" });
+          attachments.createIndex("by-workspace", "workspaceId");
+          attachments.createIndex("by-entity", ["workspaceId", "entityType", "entityId"]);
+          const jobs = database.createObjectStore("generationJobs", { keyPath: "id" });
+          jobs.createIndex("by-workspace-actor", ["workspaceId", "requestedBy"]);
+          jobs.createIndex("by-target", ["workspaceId", "target.type", "target.id"]);
+          jobs.createIndex("by-actor-target", ["workspaceId", "requestedBy", "target.type", "target.id"]);
+          const quota = database.createObjectStore("generationQuota", { keyPath: "key" });
+          quota.createIndex("by-user", "userId");
+          quota.createIndex("by-user-period", ["userId", "periodKey"]);
+          const cache = database.createObjectStore("generationCache", { keyPath: "key" });
+          cache.createIndex("by-scope", ["workspaceId", "requestedBy"]);
+          cache.createIndex("by-scope-fixture", ["workspaceId", "requestedBy", "fixtureKey"]);
+        });
+
+        const observationBase = {
+          workspaceId: workspaceA,
+          createdBy: userA,
+          kind: "self-observation",
+          origin: "self_observation",
+          title: "FE-07 Migrated personal thought",
+          safeSummary: "Migrated safe summary.",
+          dimension: "physics",
+          tags: ["optics"],
+          status: "draft",
+          activeRevisionId: null,
+          rawContext: {
+            schemaVersion: 1,
+            doc: {
+              type: "doc",
+              content: [
+                { type: "paragraph", content: [{ type: "text", text: "Migrated private thought." }] },
+              ],
+            },
+          },
+          version: 1,
+          createdAt: T,
+          updatedAt: T,
+        };
+        const tx = db.transaction(
+          [
+            "observations",
+            "connections",
+            "connectionMembers",
+            "layouts",
+            "layoutPositions",
+            "researchEntries",
+            "attachments",
+            "generationJobs",
+            "generationQuota",
+            "generationCache",
+          ],
+          "readwrite",
+        );
+        tx.objectStore("observations").put({ ...observationBase, id: observationId });
+        tx.objectStore("observations").put({
+          ...observationBase,
+          id: secondId,
+          title: "FE-07 Migrated second thought",
+        });
+        const connection = {
+          id: connectionId,
+          workspaceId: workspaceA,
+          createdBy: userA,
+          kind: "self-string",
+          title: "Migrated personal thread",
+          safeSummary: "Migrated thread summary.",
+          rationale: "Migrated rationale.",
+          style: { tone: "normal", weight: 2, dash: "dashed" },
+          memberIds: [observationId, secondId],
+          status: "ready",
+          activeRevisionId: null,
+          version: 1,
+          createdAt: T,
+          updatedAt: T,
+        };
+        tx.objectStore("connections").put(connection);
+        tx.objectStore("connectionMembers").put({
+          key: `${connectionId}:${observationId}`,
+          workspaceId: workspaceA,
+          connectionId,
+          observationId,
+          ordinal: 0,
+        });
+        tx.objectStore("connectionMembers").put({
+          key: `${connectionId}:${secondId}`,
+          workspaceId: workspaceA,
+          connectionId,
+          observationId: secondId,
+          ordinal: 1,
+        });
+        tx.objectStore("layouts").put({
+          id: layoutId,
+          workspaceId: workspaceA,
+          userId: userA,
+          viewKey: "sphere",
+          viewport: { x: 15, y: -12, zoom: 0.8 },
+          version: 3,
+          updatedAt: T,
+        });
+        tx.objectStore("layoutPositions").put({
+          key: `${layoutId}:${observationId}`,
+          workspaceId: workspaceA,
+          layoutId,
+          observationId,
+          x: 222,
+          y: 333,
+          pinned: false,
+        });
+        tx.objectStore("researchEntries").put({
+          id: researchId,
+          workspaceId: workspaceA,
+          createdBy: userA,
+          entityRef: { type: "observation", id: observationId },
+          entityType: "observation",
+          entityId: observationId,
+          type: "question",
+          title: "Migrated research question",
+          content: {
+            schemaVersion: 1,
+            doc: {
+              type: "doc",
+              content: [
+                { type: "paragraph", content: [{ type: "text", text: "Migrated nested research." }] },
+              ],
+            },
+          },
+          sourceIds: [],
+          revisionId: null,
+          status: "draft",
+          createdAt: T,
+          updatedAt: T,
+        });
+        tx.objectStore("attachments").put({
+          id: attachmentId,
+          workspaceId: workspaceA,
+          createdBy: userA,
+          entityType: "observation",
+          entityId: observationId,
+          entityRef: { type: "observation", id: observationId },
+          filename: "migrated-bytes.bin",
+          mime: "application/octet-stream",
+          bytes: bytes.length,
+          state: "ready",
+          createdAt: T,
+          updatedAt: T,
+          data: new Uint8Array(bytes).buffer,
+        });
+        tx.objectStore("generationJobs").put({
+          id: jobId,
+          workspaceId: workspaceA,
+          requestedBy: userA,
+          operation: "observation",
+          target: { type: "observation", id: observationId },
+          targetVersion: 1,
+          memberSnapshot: null,
+          fixtureKey: "light",
+          state: "running",
+          attempt: 1,
+          maxAttempts: 3,
+          safeErrorCode: null,
+          retryable: true,
+          result: null,
+          revisionId: null,
+          cacheStatus: null,
+          cacheKey: null,
+          cacheIdentity: null,
+          quotaUnits: 1,
+          quotaState: "reserved",
+          quotaPeriodKey: "2026-12",
+          createdAt: T,
+          updatedAt: T,
+          startedAt: T,
+          completedAt: null,
+        });
+        tx.objectStore("generationQuota").put({
+          key: quotaKey,
+          userId: userA,
+          periodKey: "2026-12",
+          allowance: 20,
+          used: 4,
+          reserved: 1,
+          workspaceUsage: { [workspaceA]: { used: 4, reserved: 1 } },
+          createdAt: T,
+          updatedAt: T,
+          resetsAt: "2027-01-01T00:00:00.000Z",
+        });
+        tx.objectStore("generationCache").put({
+          key: cacheKey,
+          workspaceId: workspaceA,
+          requestedBy: userA,
+          cacheKey: "migrated-cache-key",
+          canonicalIdentity: "migrated-cache-identity",
+          entityType: "observation",
+          operation: "observation",
+          schemaVersion: 1,
+          policyVersion: "demo-1",
+          fixtureVersion: "demo-1",
+          fixtureKey: "light",
+          displayTitle: "Migrated cache record",
+          document: {
+            stage1: {
+              schemaVersion: 1,
+              blocks: [
+                { type: "paragraph", inlines: [{ type: "text", text: "Stage one" }] },
+              ],
+            },
+            stage2: {
+              schemaVersion: 1,
+              coreSolution: {
+                schemaVersion: 1,
+                blocks: [
+                  { type: "paragraph", inlines: [{ type: "text", text: "Stage two" }] },
+                ],
+              },
+              development: {
+                schemaVersion: 1,
+                blocks: [],
+              },
+              membership: { schemaVersion: 1, observations: [] },
+            },
+            sources: [],
+            provenance: { source: "synthetic-demo" },
+          },
+          createdAt: T,
+          updatedAt: T,
+          lastHitAt: null,
+          hitCount: 0,
+        });
+        await new Promise((resolve, reject) => {
+          tx.oncomplete = () => resolve(undefined);
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
+        });
+        db.close();
+      },
+      {
+        workspaceA: IDS.workspaceA,
+        workspaceB: IDS.workspaceB,
+        userA: IDS.userA,
+        lightId: IDS.light,
+        observationId: visibleCustomId,
+        secondId: secondCustomId,
+        connectionId: customConnectionId,
+        layoutId: customLayoutId,
+        researchId: customResearchId,
+        attachmentId: customAttachmentId,
+        jobId: customJobId,
+        quotaKey: customQuotaKey,
+        cacheKey: customCacheKey,
+        bytes: attachmentBytes,
+        T,
+      },
+    );
+
+    await gotoPlayground(page);
+    const info = await databaseInfo(page);
+    assert.equal(info.version, 7);
+    assert.ok(info.stores.includes("clusters"));
+    assert.ok(info.stores.includes("clusterMembers"));
+    assert.ok(info.stores.includes("suggestions"));
+
+    const stores = await readStores(page, [
+      "observations",
+      "connections",
+      "layouts",
+      "layoutPositions",
+      "researchEntries",
+      "attachments",
+      "generationJobs",
+      "generationQuota",
+      "generationCache",
+    ]);
+    assert.equal(
+      stores.observations.find((item) => item.id === visibleCustomId).title,
+      "FE-07 Migrated personal thought",
+    );
+    assert.equal(
+      stores.connections.find((item) => item.id === customConnectionId).rationale,
+      "Migrated rationale.",
+    );
+    assert.equal(
+      stores.layouts.find((item) => item.id === customLayoutId).viewport.zoom,
+      0.8,
+    );
+    assert.equal(
+      stores.layoutPositions.find((item) => item.key === `${customLayoutId}:${visibleCustomId}`).x,
+      222,
+    );
+    assert.equal(
+      stores.researchEntries.find((item) => item.id === customResearchId).title,
+      "Migrated research question",
+    );
+    const storedAttachment = stores.attachments.find((item) => item.id === customAttachmentId);
+    assert.equal(storedAttachment.bytes, attachmentBytes.length);
+    const migratedBytes = await readAttachmentBytes(page, customAttachmentId);
+    assert.deepEqual(migratedBytes, attachmentBytes);
+    const storedJob = stores.generationJobs.find((item) => item.id === customJobId);
+    assert.ok(storedJob, "Pending generation job must survive migration");
+    assert.equal(storedJob.quotaState, "reserved");
+    assert.equal(storedJob.id, customJobId);
+    assert.equal(
+      stores.generationQuota.find((item) => item.key === customQuotaKey).used,
+      4,
+    );
+    assert.equal(
+      stores.generationCache.find((item) => item.key === customCacheKey).displayTitle,
+      "Migrated cache record",
+    );
+    await context.close();
+    log("Scenario L: Actual populated v6 IndexedDB migrated to v7 in the browser, preserving attachment bytes, research, layouts, connections, pending generation job, quota and cache records and creating the new cluster/suggestion stores");
+  }
+
+  // =========================================================================
+  // Themes, mobile, keyboard, reduced motion and performance
+  // =========================================================================
+  {
+    console.log("\n=== Themes, mobile, keyboard and reduced motion ===");
+    const { context, page } = await freshPage("themes-mobile");
+    await gotoPlayground(page);
+    await switchView(page, "Sphere");
+    for (const theme of [
+      ["Obsidian", "fe07-08-sphere-obsidian.png"],
+      ["Pearl", "fe07-09-sphere-pearl.png"],
+      ["Sand", "fe07-10-sphere-sand.png"],
+    ]) {
+      await setTheme(page, theme[0]);
+      assert.equal(
+        await page.evaluate(() => document.documentElement.dataset.theme),
+        theme[0].toLowerCase(),
+      );
+      const distinction = await page.evaluate(() => {
+        const selfNode = document.querySelector('[data-entity-kind="self-observation"]');
+        const formalNode = document.querySelector('[data-entity-kind="observation"]');
+        if (!selfNode || !formalNode) return null;
+        return {
+          selfBorder: getComputedStyle(selfNode).borderStyle,
+          formalBorder: getComputedStyle(formalNode).borderStyle,
+          spherePresent: Boolean(document.querySelector(".knowledge-sphere")),
+        };
+      });
+      assert.ok(distinction, "Sphere should contain personal and formal nodes");
+      assert.notEqual(distinction.selfBorder, distinction.formalBorder);
+      assert.equal(distinction.spherePresent, true);
+      await shot(page, theme[1]);
+    }
+    // Edge kind distinction does not rely on color alone: self-strings use curved
+    // dashed personal styling, Connections use stepped structured styling.
+    await switchView(page, "Canvas");
+    await page.waitForTimeout(400);
+    const edgeClasses = await page.evaluate(() => ({
+      selfStrings: document.querySelectorAll(".react-flow__edge-self-string").length,
+      connections: document.querySelectorAll(".react-flow__edge-connection").length,
+    }));
+    assert.ok(edgeClasses.selfStrings > 0);
+    assert.ok(edgeClasses.connections > 0);
+
+    // Keyboard accessibility via accessible list and native dialog controls.
+    await page.locator('[data-testid="list-button"]').focus();
+    await page.keyboard.press("Enter");
+    await page.locator('[data-testid="graph-entity-list"]').waitFor();
+    const firstListButton = page.locator('[data-testid^="graph-list-node-"]').first();
+    await firstListButton.focus();
+    const focusOutline = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el) return "";
+      return getComputedStyle(el).outlineStyle;
+    });
+    assert.notEqual(focusOutline, "none", "Keyboard focused control must show a visible focus outline");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+    assert.ok(
+      await page.locator(`aside[aria-label="Inspector"]`).innerText().then((t) => t.length > 0),
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('[data-testid="graph-entity-list"]').count(), 0);
+    await context.close();
+
+    // Touch/mobile view switching, capture and Self-String dialog alternative.
+    const mobile = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const mobilePage = await mobile.newPage();
+    watch(mobilePage, "mobile");
+    await gotoPlayground(mobilePage);
+    await switchMobileView(mobilePage, "Sphere");
+    assert.equal(await mobilePage.locator('[data-testid="sphere-view-bar"]').count(), 1);
+    const noOverflow = await mobilePage.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+    );
+    assert.ok(noOverflow, "Mobile Sphere must not overflow horizontally");
+    await shot(mobilePage, "fe07-11-mobile-sphere.png");
+    await mobilePage.locator('[data-testid="quick-capture-button"]').tap();
+    await mobilePage.locator('[data-testid="create-raw-thought"]').waitFor({ timeout: 10_000 });
+    assert.equal(
+      await mobilePage.locator('[data-testid="create-sensory-context"]').count(),
+      1,
+    );
+    await mobilePage
+      .locator('[role="dialog"]')
+      .getByRole("button", { name: "Close panel" })
+      .tap();
+    await mobilePage.locator('[data-testid="create-raw-thought"]').waitFor({ state: "detached" });
+    await mobilePage.waitForTimeout(300);
+    await mobilePage.locator('[data-testid="draw-self-string-button"]').tap();
+    await mobilePage.locator('[data-testid="self-string-draw-bar"]').waitFor();
+    await mobilePage.locator('[data-testid="self-string-open-dialog"]').tap();
+    await mobilePage.locator('[data-testid="self-string-draw-dialog"]').waitFor();
+    await mobilePage.locator('[data-testid="self-string-source"]').selectOption(IDS.selfLight);
+    await mobilePage.locator('[data-testid="self-string-target"]').selectOption(IDS.light);
+    assert.equal(
+      await mobilePage.locator('[data-testid="self-string-confirm"]').isDisabled(),
+      true,
+    );
+    await mobilePage.locator('[data-testid="self-string-cancel"]').tap();
+    await mobilePage.locator('[data-testid="self-string-draw-dialog"]').waitFor({ state: "detached" });
+    await mobile.close();
+
+    // Reduced motion disables orbital animation.
+    const reduced = await browser.newContext({
+      viewport: { width: 1440, height: 1000 },
+      reducedMotion: "reduce",
+    });
+    const reducedPage = await reduced.newPage();
+    watch(reducedPage, "reduced-motion");
+    await gotoPlayground(reducedPage);
+    await switchView(reducedPage, "Sphere");
+    const animation = await reducedPage.evaluate(() => {
+      const orbit = document.querySelector(".sphere-orbit");
+      return orbit ? getComputedStyle(orbit).animationName : "missing";
+    });
+    assert.equal(animation, "none", "Reduced-motion must disable orbital animation");
+    await reduced.close();
+    log("Visual/a11y: Obsidian, Pearl and Sand Sphere screenshots captured; personal/formal and Self-String/Connection styling remained structurally distinct; mobile touch view switching/capture/draw alternative had no horizontal overflow; keyboard focus and accessible list worked; reduced motion disabled orbital animation");
+  }
+
+  {
+    console.log("\n=== Performance: synthetic 100 / 500 / 1000 node graphs ===");
+    const measurePerf = async (size) => {
+      const { context, page } = await freshPage(`perf-${size}`);
+      await gotoPlayground(page);
+      await page.evaluate(
+        async ({ size, workspaceB, userB }) => {
+          const names = (await indexedDB.databases())
+            .map((item) => item.name)
+            .filter((name) => name && name.startsWith("symposium-demo"));
+          const db = await new Promise((resolve, reject) => {
+            const request = indexedDB.open(names[0]);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+          const now = "2026-12-12T09:00:00.000Z";
+          const tx = db.transaction(
+            ["observations", "connections", "connectionMembers"],
+            "readwrite",
+          );
+          const ids = [];
+          for (let index = 0; index < size; index += 1) {
+            const id = crypto.randomUUID();
+            ids.push(id);
+            tx.objectStore("observations").put({
+              id,
+              workspaceId: workspaceB,
+              createdBy: userB,
+              kind: "observation",
+              origin: "manual",
+              title: `Synthetic observation ${index}`,
+              safeSummary: `Synthetic summary ${index}`,
+              dimension: "synthetic",
+              tags: ["performance"],
+              status: "ready",
+              activeRevisionId: null,
+              version: 1,
+              createdAt: now,
+              updatedAt: now,
+            });
+          }
+          for (let index = 0; index < size - 1; index += 1) {
+            const connectionId = crypto.randomUUID();
+            const connection = {
+              id: connectionId,
+              workspaceId: workspaceB,
+              createdBy: userB,
+              kind: "connection",
+              title: `Synthetic link ${index}`,
+              safeSummary: "Synthetic relationship",
+              memberIds: [ids[index], ids[index + 1]],
+              status: "ready",
+              activeRevisionId: null,
+              version: 1,
+              createdAt: now,
+              updatedAt: now,
+            };
+            tx.objectStore("connections").put(connection);
+            tx.objectStore("connectionMembers").put({
+              key: `${connectionId}:${ids[index]}`,
+              workspaceId: workspaceB,
+              connectionId,
+              observationId: ids[index],
+              ordinal: 0,
+            });
+            tx.objectStore("connectionMembers").put({
+              key: `${connectionId}:${ids[index + 1]}`,
+              workspaceId: workspaceB,
+              connectionId,
+              observationId: ids[index + 1],
+              ordinal: 1,
+            });
+          }
+          await new Promise((resolve, reject) => {
+            tx.oncomplete = () => resolve(undefined);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+          });
+          db.close();
+        },
+        { size, workspaceB: IDS.workspaceB, userB: IDS.userB },
+      );
+
+      await openDemoControls(page);
+      const start = Date.now();
+      await page.getByRole("button", { name: /Rowan/ }).first().click();
+      await waitForCounts(page, { nodes: size, relationships: size - 1 }, 60_000);
+      const paintMs = Date.now() - start;
+      const fit = page.getByRole("button", { name: "Fit graph to screen" });
+      if ((await fit.count()) > 0) {
+        await fit.click();
+        await page.waitForTimeout(650);
+      }
+      const paneBox = await page.locator(".react-flow__pane").first().boundingBox();
+      let fps = 0;
+      if (paneBox) {
+        const framePromise = page.evaluate(
+          () =>
+            new Promise((resolve) => {
+              let frames = 0;
+              const started = performance.now();
+              const tick = (time) => {
+                frames += 1;
+                if (time - started < 750) requestAnimationFrame(tick);
+                else resolve({ frames, elapsed: time - started });
+              };
+              requestAnimationFrame(tick);
+            }),
+        );
+        await page.mouse.move(paneBox.x + paneBox.width / 2, paneBox.y + paneBox.height / 2);
+        await page.mouse.down();
+        for (let step = 0; step < 8; step += 1) {
+          await page.mouse.move(
+            paneBox.x + paneBox.width / 2 - step * 16,
+            paneBox.y + paneBox.height / 2 - step * 8,
+          );
+          await page.waitForTimeout(70);
+        }
+        await page.mouse.up();
+        const frameData = await framePromise;
+        fps = frameData.frames / (frameData.elapsed / 1000);
+      }
+      const focusStart = Date.now();
+      await page.locator('[aria-label="Graph view"]').getByRole("button", { name: "Focus", exact: true }).click();
+      await page.locator('[data-testid="focus-view-bar"]').waitFor({ timeout: 30_000 });
+      const focusMs = Date.now() - focusStart;
+      await context.close();
+      return { nodes: size, paintMs, focusMs, fps: Number(fps.toFixed(1)) };
+    };
+
+    for (const size of [100, 500, 1000]) {
+      const result = await measurePerf(size);
+      perfResults[String(size)] = result;
+      console.log(`PERF ${size}: ${JSON.stringify(result)}`);
+      assert.ok(result.paintMs < 20_000, `${size}-node switch/paint took ${result.paintMs}ms`);
+      assert.ok(result.focusMs < 5_000, `${size}-node focus projection took ${result.focusMs}ms`);
+      assert.ok(result.fps >= 15, `${size}-node pan FPS ${result.fps} below 15`);
+    }
+    perfResults.hardware = PERF_HARDWARE;
+    log(`Performance: 100/500/1000-node synthetic graphs measured (${JSON.stringify(perfResults)})`);
+  }
+
+  assert.equal(
+    consoleErrors.length,
+    0,
+    `Console/page errors were captured:\n${consoleErrors.join("\n")}`,
+  );
+  console.log(`PERF_JSON ${JSON.stringify(perfResults)}`);
+  console.log(`\nFE-07 browser verification completed (${results.length} groups).`);
+} catch (error) {
+  if (consoleErrors.length > 0) {
+    console.error("Captured console/page errors:\n" + consoleErrors.join("\n"));
+  }
+  throw error;
 } finally {
   await browser.close();
 }
