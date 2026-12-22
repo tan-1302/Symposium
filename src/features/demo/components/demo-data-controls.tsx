@@ -96,7 +96,10 @@ export function DemoDataControls() {
 
   return (
     <details className="pointer-events-auto group w-full max-w-[300px]">
-      <summary className="glass flex h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-full px-3.5">
+      <summary
+        className="glass flex h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-full px-3.5"
+        data-testid="demo-controls-summary"
+      >
         <span className="label-mono text-subtle-foreground">
           Demo · IndexedDB
         </span>

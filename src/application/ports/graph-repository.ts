@@ -25,6 +25,12 @@ import type {
   UpdateObservationInput,
 } from "@/domain/graph";
 
+/**
+ * Bounded graph query. `cursor` is an opaque adapter-issued keyset cursor
+ * scoped to the authorized workspace, actor and view; invalid or foreign
+ * cursors are rejected with a typed validation error. `limit` defaults to
+ * `GRAPH_PAGE_DEFAULT_LIMIT` and is capped at `GRAPH_PAGE_MAX_LIMIT`.
+ */
 export interface GraphQuery {
   readonly viewKey?: GraphViewKey;
   readonly focusId?: UUID | null;

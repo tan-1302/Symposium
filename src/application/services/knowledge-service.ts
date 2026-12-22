@@ -97,6 +97,10 @@ export interface PlaygroundData {
 
 export interface PlaygroundDataOptions extends GraphProjectionOptions {
   readonly viewKey?: GraphViewKey;
+  /** Opaque keyset continuation cursor scoped to workspace/actor/view. */
+  readonly cursor?: string | null;
+  /** Bounded page size; defaults to 50 and is capped at 100. */
+  readonly limit?: number;
   readonly signal?: AbortSignal;
 }
 
@@ -284,9 +288,14 @@ export class KnowledgeService implements KnowledgeServiceApi {
     const {
       signal,
       viewKey = "canvas",
+      cursor,
+      limit,
       ...projectionOptions
     } = options;
-    const snapshot = await this.ports.graph.getGraph({ viewKey }, signal);
+    const snapshot = await this.ports.graph.getGraph(
+      { viewKey, cursor, limit },
+      signal,
+    );
 
     return {
       snapshot,

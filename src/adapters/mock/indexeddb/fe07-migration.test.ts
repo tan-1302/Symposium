@@ -23,8 +23,8 @@ afterAll(async () => {
 const T = "2026-12-15T09:30:00.000Z";
 const ATTACHMENT_BYTES = new Uint8Array([0, 1, 2, 127, 128, 254, 255]);
 
-describe("FE-07 v6 -> v7 populated migration", () => {
-  it("preserves byte-for-byte attachments, research, quota/cache records and pending generation jobs", async () => {
+describe("FE-07-R1 v6 -> v8 populated migration", () => {
+  it("preserves byte-for-byte attachments, research, layouts, quota/cache records and pending generation jobs and adds v8 keyset indexes", async () => {
     const name = `symposium-fe07-migration-${crypto.randomUUID()}`;
     const observationId = demoIds.observations.selfLight;
 
@@ -234,10 +234,25 @@ describe("FE-07 v6 -> v7 populated migration", () => {
     const database = new DemoDatabase(name);
     databases.push(database);
     const upgraded = await database.open();
-    expect(upgraded.version).toBe(7);
+    expect(upgraded.version).toBe(8);
     expect(upgraded.objectStoreNames.contains("clusters")).toBe(true);
     expect(upgraded.objectStoreNames.contains("clusterMembers")).toBe(true);
     expect(upgraded.objectStoreNames.contains("suggestions")).toBe(true);
+    const observationsTx = upgraded.transaction("observations", "readonly");
+    expect(
+      observationsTx.store.indexNames.contains("by-workspace-status-updated"),
+    ).toBe(true);
+    expect(
+      observationsTx.store.indexNames.contains(
+        "by-workspace-status-kind-updated",
+      ),
+    ).toBe(true);
+    await observationsTx.done;
+    const connectionsTx = upgraded.transaction("connections", "readonly");
+    expect(
+      connectionsTx.store.indexNames.contains("by-workspace-status-updated"),
+    ).toBe(true);
+    await connectionsTx.done;
 
     expect(await upgraded.get("observations", observationId)).toEqual(observation);
     expect(await upgraded.get("connections", connection.id)).toEqual(connection);

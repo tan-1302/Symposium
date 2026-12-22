@@ -179,6 +179,13 @@ function PlaygroundSurface({
   edges: initialEdges,
   nodeCount,
   relationshipCount,
+  pageInfo,
+  loadedCounts,
+  totalCounts,
+  hasNextPage,
+  isFetchingNextPage,
+  isFetchNextPageError,
+  onLoadMore,
   viewport,
   onOpenClusters,
   onOpenSuggestions,
@@ -189,6 +196,13 @@ function PlaygroundSurface({
   edges: RelationshipFlowEdge[];
   nodeCount: number;
   relationshipCount: number;
+  pageInfo?: GraphSnapshot["page"];
+  loadedCounts: { readonly nodes: number; readonly relationships: number };
+  totalCounts: { readonly nodes: number; readonly relationships: number };
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
+  onLoadMore: () => void;
   viewport: GraphSnapshot["layout"]["viewport"];
   onOpenClusters: () => void;
   onOpenSuggestions: () => void;
@@ -543,8 +557,91 @@ function PlaygroundSurface({
           aria-label="Graph counts"
           className="glass-float numeric w-fit rounded-full px-4 py-2 text-ui-sm text-muted-foreground"
         >
-          {nodeCount} nodes · {relationshipCount} relationships
+          {nodeCount} nodes Â· {relationshipCount} relationships
         </p>
+        <div
+          className="glass-float pointer-events-auto flex max-w-[min(560px,calc(100vw-2rem))] flex-wrap items-center gap-2 rounded-2xl px-3 py-2 text-ui-sm text-muted-foreground"
+          data-testid="graph-page-status"
+          data-loaded-nodes={loadedCounts.nodes}
+          data-total-nodes={totalCounts.nodes}
+          data-loaded-relationships={loadedCounts.relationships}
+          data-total-relationships={totalCounts.relationships}
+          data-partial={String(Boolean(pageInfo?.partial || hasNextPage))}
+          data-has-next-page={String(hasNextPage)}
+          data-scope={pageInfo?.scope ?? "workspace"}
+          aria-live="polite"
+        >
+          {pageInfo?.partial || hasNextPage ? (
+            <Badge tone="outline" className="shrink-0">
+              Partial graph
+            </Badge>
+          ) : null}
+          <span className="min-w-0">
+            {pageInfo?.partial || hasNextPage
+              ? `Loaded ${loadedCounts.nodes} of ${totalCounts.nodes} ${
+                  pageInfo?.scope === "sphere" ? "workspace " : ""
+                }nodes Â· ${loadedCounts.relationships} of ${
+                  totalCounts.relationships
+                } relationships`
+              : `All ${totalCounts.nodes} nodes Â· ${totalCounts.relationships} relationships loaded`}
+          </span>
+          {hasNextPage ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="h-9 shrink-0 gap-1.5 px-3"
+              data-testid="graph-load-more"
+              disabled={isFetchingNextPage}
+              aria-busy={isFetchingNextPage}
+              onClick={onLoadMore}
+            >
+              {isFetchingNextPage ? (
+                <LoaderCircle
+                  className="size-4 animate-spin motion-reduce:animate-none"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              ) : (
+                <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
+              )}
+              {isFetchingNextPage
+                ? "Loading more graph data"
+                : `Load more (${loadedCounts.nodes}/${totalCounts.nodes})`}
+            </Button>
+          ) : (
+            <span
+              className="label-mono shrink-0 text-subtle-foreground"
+              data-testid="graph-end-of-results"
+            >
+              {pageInfo?.partial
+                ? "No more pages for this view"
+                : "End of results"}
+            </span>
+          )}
+        </div>
+        {isFetchNextPageError ? (
+          <div
+            role="alert"
+            className="glass-floating pointer-events-auto flex w-fit max-w-[380px] items-center gap-3 rounded-2xl px-4 py-3 text-ui-sm text-foreground"
+            data-testid="graph-load-more-error"
+          >
+            <span className="min-w-0 flex-1">
+              Could not load the next graph page. Existing loaded nodes are
+              unchanged.
+            </span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="h-10 shrink-0 px-3.5 text-ui-sm"
+              data-testid="graph-load-more-retry"
+              onClick={onLoadMore}
+            >
+              Retry page
+            </Button>
+          </div>
+        ) : null}
         {failure ? (
           <div
             role="alert"
@@ -739,7 +836,7 @@ function PlaygroundViewBar({
     const formalCount = projected.snapshot.nodes.length - selfCount;
     return (
       <div
-        className="glass-float pointer-events-none absolute top-4 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 [&_button]:pointer-events-auto"
+        className="glass-float pointer-events-none absolute top-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 [&_button]:pointer-events-auto min-[1400px]:top-4"
         role="region"
         aria-label="Personal Thinking Sphere view controls"
         data-testid="sphere-view-bar"
@@ -775,7 +872,7 @@ function PlaygroundViewBar({
       : undefined;
     return (
       <div
-        className="glass-float pointer-events-none absolute top-4 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 [&_button]:pointer-events-auto"
+        className="glass-float pointer-events-none absolute top-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 [&_button]:pointer-events-auto min-[1400px]:top-4"
         role="region"
         aria-label="Focus view controls"
         data-testid="focus-view-bar"
@@ -819,7 +916,7 @@ function PlaygroundViewBar({
   ).length;
   return (
     <div
-      className="glass-float pointer-events-none absolute top-4 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 [&_button]:pointer-events-auto"
+      className="glass-float pointer-events-none absolute top-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 [&_button]:pointer-events-auto min-[1400px]:top-4"
       role="region"
       aria-label="Cluster view controls"
       data-testid="cluster-view-bar"
@@ -861,6 +958,12 @@ function PlaygroundQueryView() {
   const setView = shell.setView;
   const { query, data, raw, clusters, view: projectedView } =
     usePlaygroundProjection(view);
+  const {
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  } = query;
   const selection = useGraphSelectionStore((state) => state.selection);
   const clearSelection = useGraphSelectionStore((state) => state.clearSelection);
   const openCreate = useKnowledgeEditorStore((state) => state.openCreate);
@@ -918,9 +1021,36 @@ function PlaygroundQueryView() {
   ]);
 
   // Selection invalidation uses the actual projected destination view: hidden
-  // or filtered entities never remain as invisible interaction state.
+  // or filtered entities never remain as invisible interaction state. A
+  // workspace-wide search selection outside the loaded page is kept while
+  // bounded pages load until the target appears in Canvas.
   React.useEffect(() => {
     if (!data || !selection) return;
+    const selectedId =
+      selection.type === "node"
+        ? selection.entityId
+        : selection.relationshipId;
+    const loadedInRaw =
+      selection.type === "node"
+        ? Boolean(raw?.snapshot.nodes.some((node) => node.id === selectedId))
+        : Boolean(
+            raw?.snapshot.relationships.some((link) => link.id === selectedId),
+          );
+    if (!loadedInRaw) {
+      if (focusRequest?.entityId === selectedId) {
+        if (
+          view === "canvas" &&
+          hasNextPage &&
+          !isFetchingNextPage &&
+          !isFetchNextPageError
+        ) {
+          fetchNextPage();
+        }
+        return;
+      }
+      clearSelection();
+      return;
+    }
     const exists =
       selection.type === "node"
         ? data.snapshot.nodes.some((node) => node.id === selection.entityId)
@@ -928,7 +1058,18 @@ function PlaygroundQueryView() {
             (link) => link.id === selection.relationshipId,
           );
     if (!exists) clearSelection();
-  }, [data, selection, clearSelection]);
+  }, [
+    data,
+    raw,
+    selection,
+    clearSelection,
+    focusRequest,
+    view,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  ]);
 
   // A draw draft must not silently keep hidden endpoints after view/filter change.
   React.useEffect(() => {
@@ -943,23 +1084,63 @@ function PlaygroundQueryView() {
   }, [drawingActive, drawSourceId, drawTargetId, data, cancelDrawing]);
 
   // Command palette selection/focus: if the requested entity belongs to the
-  // graph but is excluded by the current lens, switch to the full Canvas view
-  // so the canonical entity is located instead of leaving a hidden selection.
+  // graph but is excluded by the current lens, switch to Canvas. For authorized
+  // search results outside the loaded bounded page, incrementally load pages
+  // until the canonical entity is located (or pagination ends).
   React.useEffect(() => {
     if (!focusRequest || !raw) return;
-    const inRaw = raw.snapshot.nodes.some(
-      (node) => node.id === focusRequest.entityId,
+    const requestedId = focusRequest.entityId;
+    const inRawNode = raw.snapshot.nodes.some(
+      (node) => node.id === requestedId,
     );
+    const inRawRelationship = raw.snapshot.relationships.some(
+      (link) => link.id === requestedId,
+    );
+    const inRaw = inRawNode || inRawRelationship;
     if (!inRaw) {
+      if (view !== "canvas") {
+        setView("canvas");
+        return;
+      }
+      if (hasNextPage) {
+        if (!isFetchingNextPage && !isFetchNextPageError) {
+          fetchNextPage();
+        }
+        return;
+      }
       clearFocusRequest(focusRequest.token);
       return;
     }
-    if (view === "canvas") return;
-    const visible = data?.snapshot.nodes.some(
-      (node) => node.id === focusRequest.entityId,
-    );
-    if (!visible) setView("canvas");
-  }, [focusRequest, raw, data, view, setView, clearFocusRequest]);
+    if (view !== "canvas") {
+      const visible = inRawRelationship
+        ? data?.snapshot.relationships.some((link) => link.id === requestedId)
+        : data?.snapshot.nodes.some((node) => node.id === requestedId);
+      if (!visible) setView("canvas");
+      return;
+    }
+    if (inRawRelationship) {
+      clearFocusRequest(focusRequest.token);
+      return;
+    }
+    if (
+      data &&
+      !data.snapshot.nodes.some((node) => node.id === requestedId)
+    ) {
+      // Loaded but excluded by the active filter/lens.
+      clearFocusRequest(focusRequest.token);
+    }
+  }, [
+    focusRequest,
+    raw,
+    data,
+    view,
+    setView,
+    clearFocusRequest,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  ]);
 
   const elements = React.useMemo(
     () =>
@@ -969,8 +1150,8 @@ function PlaygroundQueryView() {
 
   let content: React.ReactNode;
   if (query.isPending) {
-    content = <CanvasStatus loading message="Loading the demo graph…" />;
-  } else if (query.isError) {
+    content = <CanvasStatus loading message="Loading the demo graphâ€¦" />;
+  } else if (query.isError && !data) {
     content = (
       <CanvasStatus
         loading={false}
@@ -980,7 +1161,11 @@ function PlaygroundQueryView() {
     );
   } else if (data && elements) {
     const { snapshot, projection } = data;
-    const rawNodeCount = raw?.snapshot.nodes.length ?? 0;
+    const loadedNodes = raw?.snapshot.nodes.length ?? 0;
+    const loadedRelationships = raw?.snapshot.relationships.length ?? 0;
+    const totalNodes = raw?.snapshot.counts.nodes ?? 0;
+    const totalRelationships =
+      raw?.snapshot.counts.relationships ?? 0;
     const filtersActive = activeGraphFilterCount(filters) > 0;
     content = (
       <div className="relative h-full w-full">
@@ -991,6 +1176,19 @@ function PlaygroundQueryView() {
           edges={elements.edges}
           nodeCount={projection.nodes.length}
           relationshipCount={snapshot.counts.relationships}
+          pageInfo={raw?.snapshot.page}
+          loadedCounts={{
+            nodes: loadedNodes,
+            relationships: loadedRelationships,
+          }}
+          totalCounts={{
+            nodes: totalNodes,
+            relationships: totalRelationships,
+          }}
+          hasNextPage={query.hasNextPage}
+          isFetchingNextPage={query.isFetchingNextPage}
+          isFetchNextPageError={query.isFetchNextPageError}
+          onLoadMore={query.fetchNextPage}
           viewport={snapshot.layout.viewport}
           onOpenClusters={() => setPanel("clusters")}
           onOpenSuggestions={() => setPanel("suggestions")}
@@ -999,7 +1197,7 @@ function PlaygroundQueryView() {
         {projection.nodes.length === 0 ? (
           <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-4">
             <p className="glass-float rounded-full px-4 py-2 text-ui-sm text-muted-foreground">
-              {rawNodeCount === 0
+              {totalNodes === 0
                 ? "This workspace is empty. Nothing is re-seeded automatically."
                 : view === "sphere"
                   ? "Capture a thought to begin your Personal Thinking Sphere."
@@ -1008,7 +1206,7 @@ function PlaygroundQueryView() {
                     : "Nothing is visible in this view."}
             </p>
             <div className="pointer-events-auto flex flex-wrap justify-center gap-2">
-              {rawNodeCount === 0 ? (
+              {totalNodes === 0 ? (
                 <Button
                   variant="secondary"
                   size="sm"
@@ -1067,7 +1265,7 @@ function PlaygroundQueryView() {
           onOpenFilters={() => setFilterSheetOpen(true)}
         />
       ) : null}
-      <div className="pointer-events-none absolute top-4 left-4 z-20 w-[320px]">
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 sm:top-4 sm:right-auto sm:left-4 sm:w-[320px]">
         <DemoDataControls />
       </div>
 
@@ -1081,9 +1279,13 @@ function PlaygroundQueryView() {
         nodes={raw?.snapshot.nodes ?? []}
         clusters={clusters.data ?? []}
         projectedNodeCount={data?.projection.nodes.length ?? 0}
-        totalNodeCount={raw?.snapshot.nodes.length ?? 0}
+        totalNodeCount={projectedView?.totalCounts.nodes ?? raw?.snapshot.nodes.length ?? 0}
         projectedRelationshipCount={data?.snapshot.counts.relationships ?? 0}
-        totalRelationshipCount={raw?.snapshot.counts.relationships ?? 0}
+        totalRelationshipCount={
+          projectedView?.totalCounts.relationships ??
+          raw?.snapshot.counts.relationships ??
+          0
+        }
       />
       <ClustersSheet
         open={panel === "clusters"}

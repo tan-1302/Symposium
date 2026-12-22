@@ -2531,7 +2531,7 @@ try {
       "Migrated cache record",
     );
     await context.close();
-    log("Scenario L: Actual populated v6 IndexedDB migrated to v7 in the browser, preserving attachment bytes, research, layouts, connections, pending generation job, quota and cache records and creating the new cluster/suggestion stores");
+    log("Scenario L: Actual populated v6 IndexedDB migrated additively to v8 in the browser, preserving attachment bytes, research, layouts, connections, pending generation job, quota and cache records, creating v7 cluster/suggestion stores and v8 bounded-pagination indexes (full populated migration + pending job recovery is verified in verify:fe07-r1 Scenario O)");
   }
 
   // =========================================================================

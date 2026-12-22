@@ -411,6 +411,15 @@ export function projectClusterCollapse(
  * positions for hidden nodes are omitted from the projected snapshot without
  * ever touching persisted layout rows.
  */
+function isLoadedPartial(snapshot: GraphSnapshot): boolean {
+  return (
+    Boolean(snapshot.page?.partial) ||
+    snapshot.nextCursor !== null ||
+    snapshot.nodes.length < snapshot.counts.nodes ||
+    snapshot.relationships.length < snapshot.counts.relationships
+  );
+}
+
 export function projectGraphSnapshot(
   snapshot: GraphSnapshot,
   options: GraphViewProjectionOptions,
@@ -424,10 +433,14 @@ export function projectGraphSnapshot(
     clusters,
   );
 
+  // Authorized workspace totals from the repository page contract. Never
+  // replace these with the loaded page size: a partial page must not look like
+  // a complete workspace result.
   const totalCounts = {
-    nodes: snapshot.nodes.length,
-    relationships: snapshot.relationships.length,
+    nodes: snapshot.counts.nodes,
+    relationships: snapshot.counts.relationships,
   };
+  const loadedPartial = isLoadedPartial(snapshot);
 
   if (options.viewKey === "sphere") {
     const sphere = projectSphere(
@@ -440,6 +453,7 @@ export function projectGraphSnapshot(
       clusterAssignments,
       totalCounts,
       isPartial:
+        loadedPartial ||
         sphere.nodes.length !== snapshot.nodes.length ||
         sphere.relationships.length !== snapshot.relationships.length,
       focusRootId: null,
@@ -461,6 +475,7 @@ export function projectGraphSnapshot(
       clusterAssignments,
       totalCounts,
       isPartial:
+        loadedPartial ||
         focus.nodes.length !== snapshot.nodes.length ||
         focus.relationships.length !== snapshot.relationships.length,
       focusRootId: focus.focusRootId,
@@ -482,6 +497,7 @@ export function projectGraphSnapshot(
       clusterAssignments,
       totalCounts,
       isPartial:
+        loadedPartial ||
         collapsed.nodes.length !== snapshot.nodes.length ||
         collapsed.relationships.length !== snapshot.relationships.length,
       focusRootId: null,
@@ -496,6 +512,7 @@ export function projectGraphSnapshot(
     clusterAssignments,
     totalCounts,
     isPartial:
+      loadedPartial ||
       filtered.nodes.length !== snapshot.nodes.length ||
       filtered.relationships.length !== snapshot.relationships.length,
     focusRootId: null,
@@ -546,10 +563,13 @@ export function emptyProjectedView(snapshot: GraphSnapshot): ProjectedGraphView 
     snapshot: emptySnapshot(snapshot),
     clusterAssignments: new Map(),
     totalCounts: {
-      nodes: snapshot.nodes.length,
-      relationships: snapshot.relationships.length,
+      nodes: snapshot.counts.nodes,
+      relationships: snapshot.counts.relationships,
     },
-    isPartial: snapshot.nodes.length > 0 || snapshot.relationships.length > 0,
+    isPartial:
+      isLoadedPartial(snapshot) ||
+      snapshot.nodes.length > 0 ||
+      snapshot.relationships.length > 0,
     focusRootId: null,
     focusDepth: 1,
     sphereExpanded: false,

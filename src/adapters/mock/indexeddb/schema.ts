@@ -33,11 +33,12 @@ import type { SimulatedFixtureSource } from "@/adapters/mock/fixtures/generation
 
 export const DEFAULT_DEMO_DB_NAME = "symposium-demo";
 /**
- * v7 adds manual graph clusters and deterministic simulated suggestions
- * (FE-07). v6 added quota buckets/cache entries; v5 added generation jobs;
- * v4 attachments; v3 idempotency. All upgrades are additive-only.
+ * v8 adds additive status/kind keyset indexes used for bounded graph pages
+ * (FE-07-R1). v7 added manual graph clusters and deterministic simulated
+ * suggestions (FE-07). v6 added quota buckets/cache entries; v5 added
+ * generation jobs; v4 attachments; v3 idempotency. All upgrades are additive.
  */
-export const DEMO_DB_VERSION = 7;
+export const DEMO_DB_VERSION = 8;
 export const DEMO_FIXTURE_VERSION = 1;
 
 export type ObservationRecord = Observation & {
@@ -285,6 +286,19 @@ export interface DemoDB extends DBSchema {
       "by-workspace": string;
       "by-workspace-kind": [string, string];
       "by-workspace-updated": [string, string];
+      "by-workspace-status-updated": [
+        string,
+        string,
+        string,
+        string,
+      ];
+      "by-workspace-status-kind-updated": [
+        string,
+        string,
+        string,
+        string,
+        string,
+      ];
     };
   };
   connections: {
@@ -294,6 +308,12 @@ export interface DemoDB extends DBSchema {
       "by-workspace": string;
       "by-workspace-kind": [string, string];
       "by-workspace-updated": [string, string];
+      "by-workspace-status-updated": [
+        string,
+        string,
+        string,
+        string,
+      ];
     };
   };
   connectionMembers: {
@@ -513,8 +533,9 @@ export function migrateDemoDatabase(
   transaction?: {
     objectStore(name: string): unknown;
   },
+  newVersion: number = DEMO_DB_VERSION,
 ): void {
-  if (oldVersion < 1) {
+  if (oldVersion < 1 && newVersion >= 1) {
     db.createObjectStore("meta", { keyPath: "key" });
     db.createObjectStore("workspaces", { keyPath: "id" });
     createIndexesV1(db);
@@ -523,7 +544,7 @@ export function migrateDemoDatabase(
   // v2: layouts become unique per workspace + user + view. Existing layout
   // rows are preserved; only the index is replaced inside the upgrade
   // transaction (a second versionchange transaction would abort).
-  if (oldVersion > 0 && oldVersion < 2 && transaction) {
+  if (oldVersion > 0 && oldVersion < 2 && newVersion >= 2 && transaction) {
     const store = transaction.objectStore("layouts") as {
       readonly indexNames: DOMStringList;
       deleteIndex(name: string): void;
@@ -548,7 +569,7 @@ export function migrateDemoDatabase(
 
   // v3: persistent idempotency records. Existing entity/research/layout data
   // is untouched; only a new store is added.
-  if (!db.objectStoreNames.contains("idempotency")) {
+  if (newVersion >= 3 && !db.objectStoreNames.contains("idempotency")) {
     const idempotency = db.createObjectStore("idempotency", {
       keyPath: "scopeKey",
     });
@@ -558,7 +579,7 @@ export function migrateDemoDatabase(
 
   // v4: local-only attachment lifecycle (metadata + binary content). Existing
   // entity, research, source and idempotency data is untouched.
-  if (!db.objectStoreNames.contains("attachments")) {
+  if (newVersion >= 4 && !db.objectStoreNames.contains("attachments")) {
     const attachments = db.createObjectStore("attachments", { keyPath: "id" });
     attachments.createIndex("by-workspace", "workspaceId");
     attachments.createIndex("by-entity", [
@@ -570,7 +591,7 @@ export function migrateDemoDatabase(
 
   // v5: persistent simulated generation job checkpoints. Existing entity,
   // research, source, reveal, attachment and idempotency data is untouched.
-  if (!db.objectStoreNames.contains("generationJobs")) {
+  if (newVersion >= 5 && !db.objectStoreNames.contains("generationJobs")) {
     const jobs = db.createObjectStore("generationJobs", { keyPath: "id" });
     jobs.createIndex("by-workspace-actor", ["workspaceId", "requestedBy"]);
     jobs.createIndex("by-target", ["workspaceId", "target.type", "target.id"]);
@@ -584,12 +605,12 @@ export function migrateDemoDatabase(
 
   // v6: persistent simulated quota buckets and workspace/actor scoped
   // generation cache entries. Existing jobs and all user data are untouched.
-  if (!db.objectStoreNames.contains("generationQuota")) {
+  if (newVersion >= 6 && !db.objectStoreNames.contains("generationQuota")) {
     const quota = db.createObjectStore("generationQuota", { keyPath: "key" });
     quota.createIndex("by-user", "userId");
     quota.createIndex("by-user-period", ["userId", "periodKey"]);
   }
-  if (!db.objectStoreNames.contains("generationCache")) {
+  if (newVersion >= 6 && !db.objectStoreNames.contains("generationCache")) {
     const cache = db.createObjectStore("generationCache", { keyPath: "key" });
     cache.createIndex("by-scope", ["workspaceId", "requestedBy"]);
     cache.createIndex("by-scope-fixture", [
@@ -602,18 +623,18 @@ export function migrateDemoDatabase(
   // v7: FE-07 manual clusters and simulated lexical suggestions. All prior
   // stores, quota/cache records, pending generation jobs, attachment bytes,
   // research docs, layouts and reveal records remain untouched.
-  if (!db.objectStoreNames.contains("clusters")) {
+  if (newVersion >= 7 && !db.objectStoreNames.contains("clusters")) {
     const clusters = db.createObjectStore("clusters", { keyPath: "id" });
     clusters.createIndex("by-workspace", "workspaceId");
     clusters.createIndex("by-workspace-name", ["workspaceId", "name"]);
   }
-  if (!db.objectStoreNames.contains("clusterMembers")) {
+  if (newVersion >= 7 && !db.objectStoreNames.contains("clusterMembers")) {
     const members = db.createObjectStore("clusterMembers", { keyPath: "key" });
     members.createIndex("by-workspace", "workspaceId");
     members.createIndex("by-cluster", ["workspaceId", "clusterId"]);
     members.createIndex("by-observation", ["workspaceId", "observationId"]);
   }
-  if (!db.objectStoreNames.contains("suggestions")) {
+  if (newVersion >= 7 && !db.objectStoreNames.contains("suggestions")) {
     const suggestions = db.createObjectStore("suggestions", { keyPath: "id" });
     suggestions.createIndex("by-workspace", "workspaceId");
     suggestions.createIndex("by-workspace-state", ["workspaceId", "state"]);
@@ -624,5 +645,50 @@ export function migrateDemoDatabase(
     suggestions.createIndex("by-fingerprint", ["workspaceId", "fingerprint"], {
       unique: true,
     });
+  }
+
+  // v8: additive keyset indexes for bounded graph retrieval. Index creation
+  // backfills existing records inside the upgrade transaction; no records are
+  // rewritten or deleted and all v1-v7 stores remain intact.
+  if (newVersion >= 8 && transaction) {
+    if (db.objectStoreNames.contains("observations")) {
+      const observations = transaction.objectStore("observations") as {
+        readonly indexNames: DOMStringList;
+        createIndex(name: string, keyPath: string[]): unknown;
+      };
+      if (!observations.indexNames.contains("by-workspace-status-updated")) {
+        observations.createIndex("by-workspace-status-updated", [
+          "workspaceId",
+          "status",
+          "updatedAt",
+          "id",
+        ]);
+      }
+      if (
+        !observations.indexNames.contains("by-workspace-status-kind-updated")
+      ) {
+        observations.createIndex("by-workspace-status-kind-updated", [
+          "workspaceId",
+          "status",
+          "kind",
+          "updatedAt",
+          "id",
+        ]);
+      }
+    }
+    if (db.objectStoreNames.contains("connections")) {
+      const connections = transaction.objectStore("connections") as {
+        readonly indexNames: DOMStringList;
+        createIndex(name: string, keyPath: string[]): unknown;
+      };
+      if (!connections.indexNames.contains("by-workspace-status-updated")) {
+        connections.createIndex("by-workspace-status-updated", [
+          "workspaceId",
+          "status",
+          "updatedAt",
+          "id",
+        ]);
+      }
+    }
   }
 }

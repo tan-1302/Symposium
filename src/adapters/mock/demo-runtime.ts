@@ -43,6 +43,11 @@ export class DemoRuntime implements IdentityPort {
   private activeSessionId: string | null = null;
   private initPromise: Promise<void> | null = null;
   private failNextGraphRead = false;
+  private graphReadHold: {
+    promise: Promise<void>;
+    release: () => void;
+    consumed: boolean;
+  } | null = null;
   private failNextLayoutWrite = false;
   private failNextResearchWrite = false;
   private readonly generationSimulator = new GenerationSimulator();
@@ -95,6 +100,7 @@ export class DemoRuntime implements IdentityPort {
           "Simulated demo read failure. Retry to recover.",
         );
       },
+      beforeReadWait: () => this.waitForGraphReadGate(),
       beforeWrite: () => {
         if (!this.failNextLayoutWrite) return;
         this.failNextLayoutWrite = false;
@@ -157,6 +163,31 @@ export class DemoRuntime implements IdentityPort {
 
   failNextRead(): void {
     this.failNextGraphRead = true;
+  }
+
+  /** Delay exactly one graph page read until releaseHeldGraphRead(). */
+  holdNextGraphReadOnce(): void {
+    if (this.graphReadHold) return;
+    let release: () => void = () => undefined;
+    const promise = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.graphReadHold = { promise, release, consumed: false };
+  }
+
+  releaseHeldGraphRead(): void {
+    const hold = this.graphReadHold;
+    if (!hold) return;
+    this.graphReadHold = null;
+    hold.release();
+  }
+
+  private async waitForGraphReadGate(): Promise<void> {
+    const hold = this.graphReadHold;
+    if (!hold || hold.consumed) return;
+    hold.consumed = true;
+    await hold.promise;
+    if (this.graphReadHold === hold) this.graphReadHold = null;
   }
 
   failNextLayoutWriteOnce(): void {

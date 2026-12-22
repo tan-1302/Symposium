@@ -1,7 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import {
+  useQueryClient,
+  type InfiniteData,
+} from "@tanstack/react-query";
 
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import type { PlaygroundData } from "@/application/services/knowledge-service";
@@ -19,29 +22,54 @@ export interface LayoutFailureState {
   readonly retryable: boolean;
 }
 
+type CachedGraphData = PlaygroundData | InfiniteData<PlaygroundData, string | null>;
+
+function withLayout(data: PlaygroundData, layout: GraphLayout): PlaygroundData {
+  return {
+    ...data,
+    snapshot: { ...data.snapshot, layout },
+    projection: {
+      ...data.projection,
+      nodes: data.projection.nodes.map((node) => {
+        const position = layout.positions[node.id];
+        return position ? { ...node, position } : node;
+      }),
+    },
+  };
+}
+
+function cachedGraphData(
+  queryClient: ReturnType<typeof useQueryClient>,
+  key: readonly unknown[],
+): PlaygroundData | undefined {
+  const cached = queryClient.getQueryData<CachedGraphData>(key);
+  if (!cached) return undefined;
+  if ("pages" in cached) {
+    return cached.pages[cached.pages.length - 1];
+  }
+  return cached;
+}
+
 /**
- * Writes a committed layout into the graph cache, keeping the renderer-neutral
- * projection positions aligned. No refetch is triggered, so a drag is not
- * undone by a stale projection arriving after the save.
+ * Writes a committed layout into the graph cache, keeping every loaded page
+ * and the renderer-neutral projection positions aligned. No refetch is
+ * triggered, so a drag is not undone by a stale projection arriving after the
+ * save.
  */
 export function applyLayoutToCache(
   queryClient: ReturnType<typeof useQueryClient>,
   key: readonly unknown[],
   layout: GraphLayout,
 ): void {
-  queryClient.setQueryData<PlaygroundData>(key, (old) => {
+  queryClient.setQueryData<CachedGraphData>(key, (old) => {
     if (!old) return old;
-    return {
-      ...old,
-      snapshot: { ...old.snapshot, layout },
-      projection: {
-        ...old.projection,
-        nodes: old.projection.nodes.map((node) => {
-          const position = layout.positions[node.id];
-          return position ? { ...node, position } : node;
-        }),
-      },
-    };
+    if ("pages" in old) {
+      return {
+        ...old,
+        pages: old.pages.map((page) => withLayout(page, layout)),
+      };
+    }
+    return withLayout(old, layout);
   });
 }
 
@@ -75,7 +103,7 @@ export function useLayoutPersistence(viewKey: GraphViewKey) {
 
   const commit = React.useCallback(
     async (write: LayoutWrite): Promise<boolean> => {
-      const data = queryClient.getQueryData<PlaygroundData>(key);
+      const data = cachedGraphData(queryClient, key);
       if (!data) return false;
 
       const expectedVersion = data.snapshot.layout.version;
@@ -177,7 +205,7 @@ export function useLayoutPersistence(viewKey: GraphViewKey) {
   const retry = React.useCallback(async (): Promise<void> => {
     if (chain.current) return;
 
-    const data = queryClient.getQueryData<PlaygroundData>(key);
+    const data = cachedGraphData(queryClient, key);
     if (!data) return;
 
     const write = queue.takeRetry(data.snapshot.layout.version);

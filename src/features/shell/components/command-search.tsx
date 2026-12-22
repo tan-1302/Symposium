@@ -86,6 +86,7 @@ export function CommandSearch() {
         relationshipId: result.id,
         relationshipKind: result.kind as "connection" | "self-string",
       });
+      requestFocus(result.id);
     }
     setOpen(false);
     router.push("/playground");

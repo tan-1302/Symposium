@@ -588,6 +588,46 @@ export const graphCountsSchema = z
 
 export type GraphCounts = z.infer<typeof graphCountsSchema>;
 
+/**
+ * Bounded graph pagination contract (FE-07-R1).
+ *
+ * Ordering is the approved stable `(updatedAt desc, id desc)` cursor key used
+ * by the PostgreSQL snapshot projection. `counts` on the snapshot are the
+ * authorized workspace totals; `page.loaded` records how many entities this
+ * response materialized. `page` is optional so existing adapter snapshots
+ * that only return complete first pages remain schema compatible.
+ */
+export const GRAPH_PAGE_DEFAULT_LIMIT = LIMITS.pageSizeDefault;
+export const GRAPH_PAGE_MAX_LIMIT = LIMITS.pageSizeMax;
+
+export const graphQuerySchema = z
+  .object({
+    viewKey: z.enum(graphViewKeys).optional(),
+    focusId: uuidSchema.nullable().optional(),
+    cursor: z.string().max(LIMITS.cursor).nullable().optional(),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(GRAPH_PAGE_MAX_LIMIT)
+      .optional(),
+  })
+  .strict();
+
+export const graphPageInfoSchema = z
+  .object({
+    limit: z.number().int().min(1).max(GRAPH_PAGE_MAX_LIMIT),
+    loaded: graphCountsSchema,
+    total: graphCountsSchema,
+    hasMore: z.boolean(),
+    partial: z.boolean(),
+    scope: z.enum(["workspace", "sphere"]),
+    consistency: z.literal("read-committed-keyset"),
+  })
+  .strict();
+
+export type GraphPageInfo = z.infer<typeof graphPageInfoSchema>;
+
 export const graphSnapshotSchema = z
   .object({
     nodes: z.array(graphNodeDtoSchema),
@@ -595,6 +635,7 @@ export const graphSnapshotSchema = z
     layout: graphLayoutSchema,
     counts: graphCountsSchema,
     nextCursor: z.string().nullable(),
+    page: graphPageInfoSchema.optional(),
   })
   .strict();
 
