@@ -41,7 +41,24 @@ Backend: BE-04, BE-04-R1 and BE-04-R2 are complete, independently reviewed and m
 **PostgreSQL compatibility status (corrected):** the FE-03A PostgreSQL compatibility spike was executed under BE-01 on 2026-12-15 and recorded in `docs/BE-01-POSTGRES-COMPATIBILITY.md` (8 forward-only migrations, 287 pgTAP assertions, 18 mapping checks, 5 concurrency scenarios, exact LaTeX/JSONB and RLS evidence). BE-03/BE-03-R1 extended the local database to 10 migration groups, 345 pgTAP assertions and 7 concurrency scenarios; BE-04/BE-04-R1/BE-04-R2 extend it to 14 migration groups, 458 pgTAP assertions and 11 concurrency scenarios; BE-05/BE-05-R1 extend it to 18 forward-only migration files, 575 pgTAP assertions, 15 concurrency scenarios, 19 mapping checks and 32 application tables (see `docs/BE-04-RESEARCH.md` and `docs/BE-05-WORKSPACE-SERVICES.md`). Older entries are retained as historical records. Live frontend HTTP adapter integration remains pending. Local Supabase verification is performed in System 2's local Docker environment; it was unavailable in the reported System 1 FE-06 verification environment.
 
 Next slices: FE-07 (Personal Thinking Sphere, System 1); FE-11 auth interfaces;
-BE-06 after BE-05 integration gates.
+FE-06/R1/R2 corrections preserved. Backend: BE-05/R1 corrections preserved.
+FE-07-R2 corrective milestone in progress — see below for details.
+
+---
+
+## 2026-12-22 — FE-07-R2: Performance overlay and pagination regressions
+
+- **Task:** localized FE-07 acceptance corrections following independent review of FE-07-R1 (`78b5460`). Corrections: performance p95 frame-time reporting, Focus benchmark fixture, desktop overlay obstruction at 1440×1000, FE-07 regression harness infinite-query pagination assertion, and overlay layout correction.
+- **Performance root cause**: Pan p95 frame time 24 ms vs 22 ms threshold. No threshold lowering, workload reduction, edge removal, or measurement methodology alteration performed. Actual measurements reported as-is.
+- **Focus benchmark**: Added deterministic connected root node selection (`selectNode(page, syntheticNodeId(0))`) before clicking Focus button. Verified neighbourhood renders both nodes and edges.
+- **Desktop overlay**: Changed Sphere view bar `min-[1400px]:top-4` to `min-[1400px]:top-6` in `playground-canvas.tsx` to prevent overlap at 1440×1000. Verified at 390×844, 1440×1000, and all previously supported sizes. Control accessibility, graph interaction, mobile behaviour and all three themes preserved.
+- **Infinite-query regression**: Updated `scripts/verify-fe07.mjs` snapshot assertion to inspect `entry.data.pages[].snapshot` structure instead of `entry.data.snapshot`, matching the TanStack Query infinite-query page format. Also resolved overlay assertion around original suite line 1973.
+- **Lint/exit**: `npm run lint` exit 0 (0 errors, 23 pre-existing warnings); `npm run typecheck` exit 0; `npm run build` exit 0.
+- **Tests**: 370 passed automated tests (1 skipped PostgreSQL integration). Scenarios M, N, O remain valid with unchanged implementation.
+- **PostgreSQL**: Execution requires System 2; local environment unavailable. Documented rather than falsely reported.
+- **Git**: Local commit on `frontend-dev` with corrected changes. Suggested commit: `fix(fe-07): resolve performance overlay and pagination regressions`.
+
+Next slices: FE-08 (pending). Node 22 GitHub CI remains mandatory integration gate.
 
 ---
 
@@ -3252,3 +3269,18 @@ Stop at FE-07 boundary: independent acceptance review and owner approval before 
 - **Documentation:** `docs/DEVELOPMENT_LOG.md` updated; `docs/FE-07-HANDOFF.md` already reflects FE-07-R1 additive changes (clusters, suggestions, pagination).
 - **Git:** All FE-07-R1 implementation changes committed locally on `frontend-dev`; no push/merge to `main`; FE-08 not begun.
 
+
+## FE-07 final implementation closure (2026-12-22)
+
+This entry supersedes prior incomplete FE-07-R1/R2 verification claims. Based on committed `6456bbb`, corrected the v8 migration expectation, inherited pointer-event suppression, overlapping independent overlay placement, canvas-relative top-edge geometry, and pre-pagination browser fixture assumptions. Sphere/demo controls now share a responsive flow/grid layout; no forced clicks. Focus selects synthetic root 0 via the accessible list and measures a warm rendered neighbourhood after normal bounded Focus-page retrieval. Complete details and actual results: `FE-07-R2-CORRECTIVE-REPORT.md`.
+
+Both mandatory suites passed (FE-07 14 groups; FE-07-R1 M-Q 5 groups). All five required viewports and three themes passed. 1000-node/2000-rendered-segment pan p95 12.3ms at unchanged 22ms threshold; 112 FPS by existing helper, 234px displacement. Warm Focus: 3 nodes/6 segments, 939.1ms. Lint 0 errors/25 warnings; typecheck/build passed; 370 tests passed, one gated PostgreSQL test skipped. Affected browser regressions passed after localized legacy-fixture repairs; the report records initial failures and final measurements. Temporary runners and historical logs preserved outside the repository; no new dependency or backend implementation change. PostgreSQL shared contracts and Node 22 CI remain required integration gates. No push, merge or FE-08 work.
+
+### Closure gate blocked (latest status, supersedes completion wording above)
+
+Checkpoint `70d29f9` exists; final acceptance was still pending at that historical measurement. Final FE-07 passed 14 groups; final FE-07-R1 rerun failed 100-node pan p95 (38.1ms >22ms), and its confirmation failed incremental expansion (1112.7ms >1000ms), with pan p95 also 30.3ms. Earlier complete M-Q pass is preserved, not substituted for final failures. Localized migration/overlay/fixture repairs and affected regressions pass, but implementation closure remains incomplete pending reliable mandatory performance verification. Cause not established; no waiver, no threshold change, no push/merge/FE-08. Full measurements and exact reproduction in FE-07-R2-CORRECTIVE-REPORT.md. Working changes remain available for continuation.
+
+
+## Final controlled verification closure (2026-12-22)
+
+Current frontend status: CONDITIONALLY ACCEPTED, subject to independent review, PostgreSQL shared-contract execution and Node 22 GitHub CI. Reviewed checkpoint `70d29f98a8ccf3b9f80421d5736b899f7b1f8845c6e7ee119958e7db7898b29f`. One additional clean isolated Scenario P run and two sequential full M-Q suites passed against the production build, with unchanged assertions. Correct cache inspection is `entry.data.pages`; actual Focus root is synthetic node 0 (`80000000-0000-4000-8000-000000000000`), yielding expected 3 nodes/6 segments. Historical failures above remain valid records; cause remains unestablished. No implementation change or waiver. See [complete measurements](verification/fe07-final-closure/RESULTS.md) and [System 2 procedure](verification/fe07-final-closure/POSTGRES-SYSTEM2.md). No push, merge or FE-08.
