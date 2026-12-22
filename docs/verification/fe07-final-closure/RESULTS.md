@@ -2,7 +2,7 @@
 
 Reviewed implementation: `70d29f98a8ccf3b9f80421d5736b899f7b1f8845c6e7ee119958e7db7898b29f`, frontend-dev. Accepted BE-05/R1 remains an ancestor. No implementation changes.
 
-Current status: CONDITIONALLY ACCEPTED, subject to independent review, PostgreSQL shared-contract execution on System 2 and passing Node 22 GitHub CI. No waiver. No push, merge or FE-08.
+Current status: ACCEPTED for frontend closure at commit `42fe7e0a58774cd555ff508e5910247b36466e9da13385bb696db4d4334e044c` (independent review completed 2026-12-22), subject to PostgreSQL shared-contract execution on System 2 and passing Node 22 GitHub CI. No waiver. No push, merge or FE-08.
 
 ## Fresh controlled execution
 
@@ -28,6 +28,6 @@ All nine measurements passed. Full-suite performance follows M/N/O; isolated per
 
 Earlier complete M-Q pass remains historical. Subsequent 100-node failures remain: p95 38.1 ms, FPS 70.8, incremental 921.3 ms; confirmation p95 30.3 ms, FPS 77.2, incremental 1112.7 ms. Both displaced 234 px and rendered Focus 3/6. No failed results deleted or reclassified as passes.
 
-The preceding session ran three isolated sets: all nine measurements passed, but set 1 overlapped lint/typecheck and is excluded from clean evidence. Sets 2 and 3 plus this additional clean isolated set supply three clean sets. Prior session terminal results are summarized in its report; raw logs for this closure are adjacent. Fresh full suites here supply the missing post-M/N/O comparison.
+The preceding session reported three isolated sets: all nine measurements passed, but set 1 overlapped lint/typecheck and is excluded from clean evidence. Sets 2 and 3 plus this closure's committed isolated run supply three reported clean sets. Raw logs for preceding-session sets 2 and 3 were not retained (only the prior-session terminal summary is available); the prior-session full-suite and failure logs are preserved outside the repository in `../Symposium-verification-evidence/fe07-closure/`. The raw logs for this closure are adjacent (`isolated.log`, `full-1.log`, `full-2.log`). Fresh full suites here supply the missing post-M/N/O comparison.
 
-Prior session fresh lint: 0 errors/25 warnings; typecheck/build passed; tests 370 passed/1 gated skip. Original FE-07 14 groups and affected regression passes remain historical evidence against unchanged implementation. This is fresh execution verification, not independent review of earlier authored code. Nemotron's earlier completion claim was unsupported by the checkpoint and latest logs; this new execution supports frontend closure now.
+Prior session fresh lint: 0 errors/25 warnings; typecheck/build passed; tests 370 passed/1 gated skip. Original FE-07 14 groups and affected regression passes remain historical evidence against unchanged implementation. Independent review of commit `42fe7e0` confirmed these results, unchanged thresholds, preserved historical failures and documentation accuracy; frontend closure is **ACCEPTED**, subject to PostgreSQL shared-contract execution on System 2 and passing Node 22 GitHub CI. Nemotron's earlier completion claim was unsupported by the checkpoint and latest logs; the controlled execution above supports frontend closure.
