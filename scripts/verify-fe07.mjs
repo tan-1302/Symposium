@@ -1772,7 +1772,16 @@ try {
       0,
     );
     const snapshots = (await queryCacheEntries(page))
-      .map((entry) => entry.data?.snapshot)
+      .map((entry) => {
+        if (entry.data?.pages && Array.isArray(entry.data.pages)) {
+          return entry.data.pages.map((page) => page.snapshot);
+        }
+        if (entry.state?.data?.snapshot) {
+          return entry.state.data.snapshot;
+        }
+        return entry.data?.snapshot;
+      })
+      .flat()
       .filter(Boolean);
     assert.ok(snapshots.length > 0);
     for (const snapshot of snapshots) {

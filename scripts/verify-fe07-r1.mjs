@@ -16,6 +16,7 @@ import {
   waitForReactFlowReadiness,
   measurePan,
   measureZoom,
+  selectNode,
 } from "./fe07-r1-helpers.mjs";
 
 const baseUrl = process.env.SYMPOSIUM_URL ?? "http://localhost:3100";
@@ -1787,9 +1788,13 @@ try {
         pan.displacementPx >= perfResults.thresholds.panDisplacementPx,
         `${size}-node pan must measurably move the viewport (${pan.displacementPx}px)`,
       );
-      const zoom = await measureZoom(page);
+const zoom = await measureZoom(page);
 
-      // Focus readiness: actual rendered one-hop neighborhood, not toolbar only.
+// Focus readiness: actual rendered one-hop neighbourhood, not toolbar only.
+      // Select a deterministic connected root node from the loaded graph.
+      // The workload has 1000 nodes with 1900 canonical relationships, ensuring
+      // most nodes have at least one connection for meaningful neighbourhood rendering.
+      await selectNode(page, syntheticNodeId(0));
       const focusStart = performance.now();
       await page
         .locator('[aria-label="Graph view"]')

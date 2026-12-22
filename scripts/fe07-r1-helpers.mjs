@@ -635,20 +635,17 @@ export async function measureZoom(page) {
   return { before, after };
 }
 
-export function assertNoDanglingDomEdges(page) {
-  return page.evaluate(() => {
-    const nodeIds = new Set(
-      [...document.querySelectorAll(".react-flow__node")].map((node) =>
-        node.getAttribute("data-id"),
-      ),
-    );
-    const bad = [];
-    for (const edge of document.querySelectorAll(".react-flow__edge")) {
-      for (const attr of ["data-source", "data-target"]) {
-        const id = edge.getAttribute(attr);
-        if (id && !nodeIds.has(id)) bad.push(`${attr}=${id}`);
-      }
+export async function selectNode(page, id) {
+  let node = page.locator(`[data-entity-id="${id}"]:visible`).first();
+  if ((await node.count()) === 0) {
+    const fit = page.getByRole("button", { name: "Fit graph to screen" });
+    if ((await fit.count()) > 0) {
+      await fit.click();
+      await page.waitForTimeout(700);
     }
-    return bad;
-  });
+    node = page.locator(`[data-entity-id="${id}"]:visible`).first();
+  }
+  await node.waitFor({ timeout: 10_000 });
+  await node.click({ position: { x: 80, y: 28 } });
+  await page.waitForTimeout(350);
 }

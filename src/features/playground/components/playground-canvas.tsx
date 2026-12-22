@@ -836,7 +836,7 @@ function PlaygroundViewBar({
     const formalCount = projected.snapshot.nodes.length - selfCount;
     return (
       <div
-        className="glass-float pointer-events-none absolute top-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 [&_button]:pointer-events-auto min-[1400px]:top-4"
+        className="glass-float pointer-events-none absolute top-6 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 flex-wrap"
         role="region"
         aria-label="Personal Thinking Sphere view controls"
         data-testid="sphere-view-bar"
