@@ -405,7 +405,7 @@ export function mergeCachedPages(pages) {
   };
 }
 
-export function computeExpectedFocusProjection(snapshot, depth = 1) {
+export function computeExpectedFocusProjection(snapshot, depth = 1, selectedRootId = null) {
   const nodes = snapshot.nodes;
   const relationships = snapshot.relationships;
   if (nodes.length === 0) {
@@ -419,7 +419,7 @@ export function computeExpectedFocusProjection(snapshot, depth = 1) {
       }
     }
   }
-  const rootId = [...nodes].sort(
+  const rootId = selectedRootId ?? [...nodes].sort(
     (left, right) =>
       (degree.get(right.id) ?? 0) - (degree.get(left.id) ?? 0) ||
       left.id.localeCompare(right.id),
@@ -636,16 +636,9 @@ export async function measureZoom(page) {
 }
 
 export async function selectNode(page, id) {
-  let node = page.locator(`[data-entity-id="${id}"]:visible`).first();
-  if ((await node.count()) === 0) {
-    const fit = page.getByRole("button", { name: "Fit graph to screen" });
-    if ((await fit.count()) > 0) {
-      await fit.click();
-      await page.waitForTimeout(700);
-    }
-    node = page.locator(`[data-entity-id="${id}"]:visible`).first();
-  }
-  await node.waitFor({ timeout: 10_000 });
-  await node.click({ position: { x: 80, y: 28 } });
+  // The accessible list reaches canonical nodes outside the virtualized viewport.
+  await page.getByRole("button", { name: "Open accessible graph list" }).click();
+  await page.getByTestId(`graph-list-node-${id}`).click();
+  await page.keyboard.press("Escape");
   await page.waitForTimeout(350);
 }

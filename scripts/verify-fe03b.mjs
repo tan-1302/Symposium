@@ -144,7 +144,9 @@ try {
   await dialog
     .locator("#create-connection-title")
     .fill(`Browser connection ${Date.now()}`);
-  const adders = dialog.getByRole("button", { name: /^Add / });
+  // Keep these independent relationships off the later archive target. Candidate
+  // ordering may place the newly created observation first.
+  const adders = dialog.getByRole("button", { name: /^Add / }).filter({ hasNotText: observationTitle });
   await adders.nth(0).click();
   await adders.nth(0).click();
   await saveCreate(dialog, "Create Connection");
@@ -158,7 +160,7 @@ try {
   await dialog
     .getByLabel("Personal rationale")
     .fill("A personal browser rationale");
-  const stringAdders = dialog.getByRole("button", { name: /^Add / });
+  const stringAdders = dialog.getByRole("button", { name: /^Add / }).filter({ hasNotText: observationTitle });
   await stringAdders.nth(0).click();
   await stringAdders.nth(0).click();
   await saveCreate(dialog, "Create Self-String");
@@ -655,6 +657,10 @@ try {
 
   console.log(`\n${results.length} browser checks passed.`);
 
+} catch (error) {
+  console.error("Graph state at failure:", await page.getByLabel("Graph counts").textContent());
+  console.error("Page state at failure:", await page.getByTestId("graph-page-status").textContent());
+  throw error;
 } finally {
   await browser.close();
 }

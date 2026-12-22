@@ -557,7 +557,7 @@ function PlaygroundSurface({
           aria-label="Graph counts"
           className="glass-float numeric w-fit rounded-full px-4 py-2 text-ui-sm text-muted-foreground"
         >
-          {nodeCount} nodes Â· {relationshipCount} relationships
+          {nodeCount} nodes · {relationshipCount} relationships
         </p>
         <div
           className="glass-float pointer-events-auto flex max-w-[min(560px,calc(100vw-2rem))] flex-wrap items-center gap-2 rounded-2xl px-3 py-2 text-ui-sm text-muted-foreground"
@@ -836,7 +836,7 @@ function PlaygroundViewBar({
     const formalCount = projected.snapshot.nodes.length - selfCount;
     return (
       <div
-        className="glass-float pointer-events-none absolute top-6 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 flex-wrap"
+        className="glass-float pointer-events-none flex w-fit max-w-full flex-wrap items-center justify-center gap-2 justify-self-center self-center rounded-2xl px-3.5 py-2.5 [&_button]:pointer-events-auto"
         role="region"
         aria-label="Personal Thinking Sphere view controls"
         data-testid="sphere-view-bar"
@@ -1256,7 +1256,7 @@ function PlaygroundQueryView() {
       data-view={view}
     >
       {content}
-      {projectedView && !query.isPending && !query.isError ? (
+      {view !== "sphere" && projectedView && !query.isPending && !query.isError ? (
         <PlaygroundViewBar
           view={view}
           projected={projectedView}
@@ -1265,8 +1265,19 @@ function PlaygroundQueryView() {
           onOpenFilters={() => setFilterSheetOpen(true)}
         />
       ) : null}
-      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 sm:top-4 sm:right-auto sm:left-4 sm:w-[320px]">
-        <DemoDataControls />
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 flex flex-col items-start gap-3 sm:top-4 sm:right-4 sm:left-4 min-[1400px]:grid min-[1400px]:grid-cols-[300px_minmax(0,1fr)] min-[1400px]:items-start">
+        <div className="w-full max-w-[300px]">
+          <DemoDataControls />
+        </div>
+        {view === "sphere" && projectedView && !query.isPending && !query.isError ? (
+          <PlaygroundViewBar
+            view={view}
+            projected={projectedView}
+            clusters={clusters.data ?? []}
+            onOpenClusters={() => setPanel("clusters")}
+            onOpenFilters={() => setFilterSheetOpen(true)}
+          />
+        ) : null}
       </div>
 
       {data ? (

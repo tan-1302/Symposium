@@ -2487,7 +2487,7 @@ try {
 
     await gotoPlayground(page);
     const info = await databaseInfo(page);
-    assert.equal(info.version, 7);
+    assert.equal(info.version, 8);
     assert.ok(info.stores.includes("clusters"));
     assert.ok(info.stores.includes("clusterMembers"));
     assert.ok(info.stores.includes("suggestions"));
@@ -2755,6 +2755,19 @@ try {
       await openDemoControls(page);
       const start = Date.now();
       await page.getByRole("button", { name: /Rowan/ }).first().click();
+      await page.waitForFunction((size) => document.querySelector('[data-testid="graph-page-status"]')?.getAttribute("data-total-nodes") === String(size), size);
+      // Load the original benchmark fixture through bounded continuation UI.
+      for (let continuation = 0; continuation < 80; continuation += 1) {
+        const status = page.getByTestId("graph-page-status");
+        if ((await status.getAttribute("data-has-next-page")) !== "true") break;
+        const loadedNodes = await status.getAttribute("data-loaded-nodes");
+        const loadedRelationships = await status.getAttribute("data-loaded-relationships");
+        await page.getByTestId("graph-load-more").click();
+        await page.waitForFunction(({ loadedNodes, loadedRelationships }) => {
+          const status = document.querySelector('[data-testid="graph-page-status"]');
+          return status?.getAttribute("data-loaded-nodes") !== loadedNodes || status?.getAttribute("data-loaded-relationships") !== loadedRelationships;
+        }, { loadedNodes, loadedRelationships });
+      }
       await waitForCounts(page, { nodes: size, relationships: size - 1 }, 60_000);
       const paintMs = Date.now() - start;
       const fit = page.getByRole("button", { name: "Fit graph to screen" });

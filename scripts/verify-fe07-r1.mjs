@@ -1788,12 +1788,22 @@ try {
         pan.displacementPx >= perfResults.thresholds.panDisplacementPx,
         `${size}-node pan must measurably move the viewport (${pan.displacementPx}px)`,
       );
-const zoom = await measureZoom(page);
+      const zoom = await measureZoom(page);
 
-// Focus readiness: actual rendered one-hop neighbourhood, not toolbar only.
+      // Focus readiness: actual rendered one-hop neighbourhood, not toolbar only.
       // Select a deterministic connected root node from the loaded graph.
       // The workload has 1000 nodes with 1900 canonical relationships, ensuring
       // most nodes have at least one connection for meaningful neighbourhood rendering.
+      // Warm the independently keyed Focus pages before measuring its warm view
+      // readiness. Page retrieval remains bounded; no cache/store injection.
+      await switchView(page, "Focus");
+      for (let pageNumber = 0; (await pageStatus(page)).hasNextPage; pageNumber += 1) {
+        assert.ok(pageNumber < 80, "Focus pagination must terminate");
+        const previous = (await graphCacheEntry(page, IDS.workspaceB, IDS.userB, "focus")).data.pages.length;
+        await page.getByTestId("graph-load-more").click();
+        await page.waitForFunction((previous) => window.__SYMPOSIUM_DEMO__.queryCache().some((entry) => entry.queryKey[0] === "graph" && entry.queryKey[3] === "focus" && entry.data?.pages?.length > previous), previous);
+      }
+      await switchView(page, "Canvas");
       await selectNode(page, syntheticNodeId(0));
       const focusStart = performance.now();
       await page
@@ -1814,8 +1824,9 @@ const zoom = await measureZoom(page);
         "focus",
       );
       assert.ok(focusEntry?.data?.pages?.length);
-      const focusSnapshot = focusEntry.data.pages[0].snapshot;
-      const focusExpected = computeExpectedFocusProjection(focusSnapshot, 1);
+      const focusSnapshot = mergeCachedPages(focusEntry.data.pages).snapshot;
+      const focusExpected = computeExpectedFocusProjection(focusSnapshot, 1, syntheticNodeId(0));
+      assert.ok(focusExpected.nodeIds.length > 1 && focusExpected.edgeCount > 0, "Connected Focus root must have a nonempty neighbourhood");
       assert.ok(focusExpected.rootId);
       const includedFocusIds = new Set(focusExpected.nodeIds);
       const focusExpectedSnapshot = {
@@ -1959,6 +1970,7 @@ const zoom = await measureZoom(page);
         const summary = document
           .querySelector('[data-testid="demo-controls-summary"]')
           .getBoundingClientRect();
+        const canvasTop = document.querySelector('[data-testid="playground-canvas"]').getBoundingClientRect().top;
         const sphereText = document.querySelector('[data-testid="sphere-view-bar"]')
           .textContent ?? "";
         const overlaps = !(
@@ -1971,6 +1983,7 @@ const zoom = await measureZoom(page);
           sphereBar: { x: sphereBar.x, y: sphereBar.y, width: sphereBar.width, height: sphereBar.height },
           summary: { x: summary.x, y: summary.y, width: summary.width, height: summary.height },
           overlaps,
+          canvasTop,
           sphereText: sphereText.replace(/\s+/g, " ").trim(),
           overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
         };
@@ -1985,7 +1998,7 @@ const zoom = await measureZoom(page);
       assert.ok(geometry.sphereText.includes("thoughts"), "Sphere summary counts must remain visible");
       if (viewport.width >= 1400) {
         assert.ok(
-          geometry.sphereBar.y < 30 && geometry.summary.y < 30,
+          geometry.sphereBar.y - geometry.canvasTop < 30 && geometry.summary.y - geometry.canvasTop < 30,
           "Desktop layout should keep both top overlays at the top edge",
         );
       } else {
