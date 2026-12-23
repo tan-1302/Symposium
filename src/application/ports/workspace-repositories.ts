@@ -110,4 +110,16 @@ export interface AttachmentService {
     failed: number;
   }>;
   listCleanup(limit?: number): Promise<AttachmentCleanupItem[]>;
+  /**
+   * Optional direct-upload seam. The mock adapter stores the bytes behind the
+   * issued ticket; a future HTTP adapter uploads to the signed ticket URL or
+   * implements this method. Finalization still performs authoritative
+   * validation of size, MIME signature and lifecycle state.
+   */
+  upload?(ticket: AttachmentUploadTicket, blob: Blob): Promise<void>;
+  /**
+   * Optional binary read for local previews. Production reads content through
+   * the short-lived authorized ticket returned by `content`.
+   */
+  readBytes?(id: UUID): Promise<Blob>;
 }

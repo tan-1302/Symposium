@@ -16,6 +16,13 @@ import type {
 import type { RichDoc } from "@/domain/content";
 import type { AttachmentMimeType, AttachmentState } from "@/domain/attachments";
 import type {
+  AttachmentParentType,
+  AttachmentCleanupItem,
+} from "@/domain/workspace-attachments";
+import type { Note } from "@/domain/notes";
+import type { Checklist, ChecklistItem } from "@/domain/checklist";
+import type { ActivityEvent, Collection } from "@/domain/collections";
+import type {
   Connection,
   GraphViewKey,
   GraphViewport,
@@ -33,12 +40,14 @@ import type { SimulatedFixtureSource } from "@/adapters/mock/fixtures/generation
 
 export const DEFAULT_DEMO_DB_NAME = "symposium-demo";
 /**
- * v8 adds additive status/kind keyset indexes used for bounded graph pages
+ * v9 adds additive workspace productivity stores (notes, checklist items,
+ * collections, activity and attachment cleanup) for FE-08/FE-09. v8 added
+ * additive status/kind keyset indexes used for bounded graph pages
  * (FE-07-R1). v7 added manual graph clusters and deterministic simulated
  * suggestions (FE-07). v6 added quota buckets/cache entries; v5 added
  * generation jobs; v4 attachments; v3 idempotency. All upgrades are additive.
  */
-export const DEMO_DB_VERSION = 8;
+export const DEMO_DB_VERSION = 9;
 export const DEMO_FIXTURE_VERSION = 1;
 
 export type ObservationRecord = Observation & {
@@ -147,16 +156,79 @@ export interface AttachmentRecord {
   readonly id: UUID;
   readonly workspaceId: UUID;
   readonly createdBy: UUID;
-  readonly entityType: EntityRef["type"];
+  readonly entityType: AttachmentParentType;
   readonly entityId: UUID;
-  readonly entityRef: EntityRef;
+  /** Present for observation/connection parents (FE-04 shared DTO parity). */
+  readonly entityRef?: EntityRef;
   readonly filename: string;
   readonly mime: AttachmentMimeType;
   readonly bytes: number;
-  readonly state: AttachmentState;
+  readonly state: AttachmentState | "deleting";
   readonly createdAt: ISODate;
   readonly updatedAt: ISODate;
   readonly data?: ArrayBuffer;
+  readonly storagePath?: string;
+  readonly expiresAt?: ISODate;
+}
+
+export interface AttachmentCleanupRecord extends AttachmentCleanupItem {
+  readonly workspaceId: UUID;
+  readonly createdAt: ISODate;
+  readonly updatedAt: ISODate;
+}
+
+export interface NoteRecord
+  extends Omit<Note, "entities"> {
+  readonly workspaceId: UUID;
+  readonly createdBy: UUID;
+  readonly plainText: string;
+}
+
+export interface NoteEntityRecord {
+  readonly key: string;
+  readonly workspaceId: UUID;
+  readonly noteId: UUID;
+  readonly entityType: EntityRef["type"];
+  readonly entityId: UUID;
+}
+
+export interface ChecklistRecord
+  extends Omit<Checklist, "items"> {
+  readonly workspaceId: UUID;
+  readonly createdBy: UUID;
+}
+
+export interface ChecklistItemRecord
+  extends Omit<ChecklistItem, "entities"> {
+  readonly workspaceId: UUID;
+  readonly createdBy: UUID;
+}
+
+export interface ChecklistItemEntityRecord {
+  readonly key: string;
+  readonly workspaceId: UUID;
+  readonly itemId: UUID;
+  readonly entityType: EntityRef["type"];
+  readonly entityId: UUID;
+}
+
+export interface CollectionRecord
+  extends Omit<Collection, "members"> {
+  readonly workspaceId: UUID;
+  readonly createdBy: UUID;
+}
+
+export interface CollectionMemberRecord {
+  readonly key: string;
+  readonly workspaceId: UUID;
+  readonly collectionId: UUID;
+  readonly entityType: EntityRef["type"];
+  readonly entityId: UUID;
+  readonly ordinal: number;
+}
+
+export interface ActivityEventRecord extends ActivityEvent {
+  readonly workspaceId: UUID;
 }
 
 export interface ResearchEntryRecord extends ResearchEntry {
@@ -444,6 +516,82 @@ export interface DemoDB extends DBSchema {
       "by-fingerprint": [string, string];
     };
   };
+  attachmentCleanup: {
+    key: string;
+    value: AttachmentCleanupRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-attachment": [string, string];
+    };
+  };
+  notes: {
+    key: string;
+    value: NoteRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-workspace-updated": [string, string];
+    };
+  };
+  noteEntities: {
+    key: string;
+    value: NoteEntityRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-note": [string, string];
+      "by-entity": [string, string, string];
+    };
+  };
+  checklists: {
+    key: string;
+    value: ChecklistRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-workspace-updated": [string, string];
+    };
+  };
+  checklistItems: {
+    key: string;
+    value: ChecklistItemRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-checklist": [string, string];
+      "by-checklist-sort": [string, string, number];
+    };
+  };
+  checklistItemEntities: {
+    key: string;
+    value: ChecklistItemEntityRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-item": [string, string];
+      "by-entity": [string, string, string];
+    };
+  };
+  collections: {
+    key: string;
+    value: CollectionRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-workspace-updated": [string, string];
+    };
+  };
+  collectionMembers: {
+    key: string;
+    value: CollectionMemberRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-collection": [string, string];
+      "by-entity": [string, string, string];
+    };
+  };
+  activityEvents: {
+    key: string;
+    value: ActivityEventRecord;
+    indexes: {
+      "by-workspace": string;
+      "by-entity": [string, string, string];
+    };
+  };
 }
 
 export function createIndexesV1(db: IDBPDatabase<DemoDB>): void {
@@ -645,6 +793,98 @@ export function migrateDemoDatabase(
     suggestions.createIndex("by-fingerprint", ["workspaceId", "fingerprint"], {
       unique: true,
     });
+  }
+
+  // v9: FE-08/FE-09 workspace productivity stores. Purely additive: every
+  // existing v1-v8 store, record, attachment byte and pending job is untouched.
+  if (newVersion >= 9) {
+    if (!db.objectStoreNames.contains("notes")) {
+      const notes = db.createObjectStore("notes", { keyPath: "id" });
+      notes.createIndex("by-workspace", "workspaceId");
+      notes.createIndex("by-workspace-updated", ["workspaceId", "updatedAt"]);
+    }
+    if (!db.objectStoreNames.contains("noteEntities")) {
+      const entities = db.createObjectStore("noteEntities", { keyPath: "key" });
+      entities.createIndex("by-workspace", "workspaceId");
+      entities.createIndex("by-note", ["workspaceId", "noteId"]);
+      entities.createIndex("by-entity", [
+        "workspaceId",
+        "entityType",
+        "entityId",
+      ]);
+    }
+    if (!db.objectStoreNames.contains("checklists")) {
+      const checklists = db.createObjectStore("checklists", {
+        keyPath: "id",
+      });
+      checklists.createIndex("by-workspace", "workspaceId");
+      checklists.createIndex("by-workspace-updated", [
+        "workspaceId",
+        "updatedAt",
+      ]);
+    }
+    if (!db.objectStoreNames.contains("checklistItems")) {
+      const items = db.createObjectStore("checklistItems", { keyPath: "id" });
+      items.createIndex("by-workspace", "workspaceId");
+      items.createIndex("by-checklist", ["workspaceId", "checklistId"]);
+      items.createIndex("by-checklist-sort", [
+        "workspaceId",
+        "checklistId",
+        "sortOrder",
+      ]);
+    }
+    if (!db.objectStoreNames.contains("checklistItemEntities")) {
+      const entities = db.createObjectStore("checklistItemEntities", {
+        keyPath: "key",
+      });
+      entities.createIndex("by-workspace", "workspaceId");
+      entities.createIndex("by-item", ["workspaceId", "itemId"]);
+      entities.createIndex("by-entity", [
+        "workspaceId",
+        "entityType",
+        "entityId",
+      ]);
+    }
+    if (!db.objectStoreNames.contains("collections")) {
+      const collections = db.createObjectStore("collections", {
+        keyPath: "id",
+      });
+      collections.createIndex("by-workspace", "workspaceId");
+      collections.createIndex("by-workspace-updated", [
+        "workspaceId",
+        "updatedAt",
+      ]);
+    }
+    if (!db.objectStoreNames.contains("collectionMembers")) {
+      const members = db.createObjectStore("collectionMembers", {
+        keyPath: "key",
+      });
+      members.createIndex("by-workspace", "workspaceId");
+      members.createIndex("by-collection", ["workspaceId", "collectionId"]);
+      members.createIndex("by-entity", [
+        "workspaceId",
+        "entityType",
+        "entityId",
+      ]);
+    }
+    if (!db.objectStoreNames.contains("activityEvents")) {
+      const events = db.createObjectStore("activityEvents", {
+        keyPath: "id",
+      });
+      events.createIndex("by-workspace", "workspaceId");
+      events.createIndex("by-entity", [
+        "workspaceId",
+        "entityType",
+        "entityId",
+      ]);
+    }
+    if (!db.objectStoreNames.contains("attachmentCleanup")) {
+      const cleanup = db.createObjectStore("attachmentCleanup", {
+        keyPath: "id",
+      });
+      cleanup.createIndex("by-workspace", "workspaceId");
+      cleanup.createIndex("by-attachment", ["workspaceId", "attachmentId"]);
+    }
   }
 
   // v8: additive keyset indexes for bounded graph retrieval. Index creation

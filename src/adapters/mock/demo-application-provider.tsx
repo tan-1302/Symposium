@@ -46,6 +46,7 @@ export function DemoApplicationProvider({
       mode: "demo",
       session: asAppSession(session),
       knowledge: demoRuntime.createKnowledgeService(session),
+      workspace: demoRuntime.createWorkspaceService(session),
       relationshipAliases: demoRuntime.getRelationshipAliases(),
       initialize: () => demoRuntime.initialize(),
       capabilities: {
@@ -60,6 +61,10 @@ export function DemoApplicationProvider({
             demoRuntime.failNextLayoutWriteOnce(),
           simulateResearchWriteFailure: () =>
             demoRuntime.failNextResearchWriteOnce(),
+          simulateWorkspaceWriteFailure: () =>
+            demoRuntime.failNextWorkspaceWriteOnce(),
+          simulateWorkspaceReadFailure: () =>
+            demoRuntime.failNextWorkspaceReadOnce(),
           generation: {
             holdBeforePublish: () =>
               demoRuntime.holdGenerationBeforePublish(),
@@ -111,6 +116,10 @@ export function DemoApplicationProvider({
         holdNextRead: () => demoRuntime.holdNextGraphReadOnce(),
         releaseRead: () => demoRuntime.releaseHeldGraphRead(),
         failNextRead: () => demoRuntime.failNextRead(),
+      },
+      workspace: {
+        failNextWrite: () => demoRuntime.failNextWorkspaceWriteOnce(),
+        failNextRead: () => demoRuntime.failNextWorkspaceReadOnce(),
       },
       queryCache: () =>
         queryClient.getQueryCache().getAll().map((query) => ({

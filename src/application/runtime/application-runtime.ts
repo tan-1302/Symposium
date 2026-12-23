@@ -1,5 +1,6 @@
 import type { AppSession } from "@/domain/identity";
 import type { KnowledgeServiceApi } from "@/application/services/knowledge-service";
+import type { WorkspaceServiceApi } from "@/application/services/workspace-service";
 import type { DataMode } from "@/config/runtime";
 
 export interface DemoSessionOption {
@@ -40,6 +41,9 @@ export interface DemoCapabilities {
   simulateReadFailure(): void;
   simulateLayoutWriteFailure(): void;
   simulateResearchWriteFailure(): void;
+  /** Demo-only fault injection for FE-08/FE-09 save/error recovery. */
+  simulateWorkspaceWriteFailure?(): void;
+  simulateWorkspaceReadFailure?(): void;
   readonly generation?: DemoGenerationControls;
 }
 
@@ -56,6 +60,8 @@ export interface ApplicationRuntime {
   readonly mode: DataMode;
   readonly session: AppSession;
   readonly knowledge: KnowledgeServiceApi;
+  /** FE-08/FE-09 Notes, Checklist, Collections, activity and attachment service. */
+  readonly workspace: WorkspaceServiceApi;
   readonly relationshipAliases: Readonly<Record<string, string>>;
   initialize(): Promise<void>;
   readonly capabilities: ApplicationCapabilities;

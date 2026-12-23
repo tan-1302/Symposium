@@ -234,7 +234,7 @@ describe("FE-07-R1 v6 -> v8 populated migration", () => {
     const database = new DemoDatabase(name);
     databases.push(database);
     const upgraded = await database.open();
-    expect(upgraded.version).toBe(8);
+    expect(upgraded.version).toBe(9);
     expect(upgraded.objectStoreNames.contains("clusters")).toBe(true);
     expect(upgraded.objectStoreNames.contains("clusterMembers")).toBe(true);
     expect(upgraded.objectStoreNames.contains("suggestions")).toBe(true);

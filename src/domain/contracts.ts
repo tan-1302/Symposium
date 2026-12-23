@@ -57,6 +57,11 @@ export const idempotencyOperations = [
   "generate:refresh",
   // FE-07 additive cluster creation operation.
   "create:cluster",
+  // BE-05 workspace creation operations (shared with Notes/Checklist/Collections).
+  "create:note",
+  "create:checklist",
+  "create:checklist-item",
+  "create:collection",
 ] as const;
 
 export type IdempotencyOperation = (typeof idempotencyOperations)[number];

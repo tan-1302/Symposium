@@ -258,7 +258,7 @@ describe("IndexedDB implementation specifics", () => {
     const database = new DemoDatabase(name);
     databases.push(database);
     const upgraded = await database.open();
-    expect(upgraded.version).toBe(8);
+    expect(upgraded.version).toBe(9);
     expect(upgraded.objectStoreNames.contains("generationQuota")).toBe(true);
     expect(upgraded.objectStoreNames.contains("generationCache")).toBe(true);
     expect(upgraded.objectStoreNames.contains("clusters")).toBe(true);
@@ -455,7 +455,7 @@ describe("IndexedDB implementation specifics", () => {
     const database = new DemoDatabase(name);
     databases.push(database);
     const upgraded = await database.open();
-    expect(upgraded.version).toBe(8);
+    expect(upgraded.version).toBe(9);
     expect(upgraded.objectStoreNames.contains("generationQuota")).toBe(true);
     expect(upgraded.objectStoreNames.contains("generationCache")).toBe(true);
     expect(upgraded.objectStoreNames.contains("clusters")).toBe(true);

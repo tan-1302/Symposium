@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   BookOpen,
@@ -25,6 +26,8 @@ import { Button } from "@/components/ui/button";
 import { ContentRenderer, hasRichBlocksContent } from "@/components/content/content-renderer";
 import { RichDocRenderer, richDocHasContent } from "@/components/content/rich-doc-renderer";
 import { ScrollReveal } from "@/components/motion/scroll-reveal";
+import { useApplicationRuntime } from "@/application/runtime/application-provider";
+import type { EntityRef } from "@/domain/contracts";
 import type { RichBlocks } from "@/domain/content";
 import {
   getObservationKindLabel,
@@ -56,6 +59,7 @@ import { safeProvenanceLabel } from "@/features/generation/generation-model";
 import {
   researchEntryTypeLabel,
 } from "@/features/research/document-model";
+import { stage2ToNoteDraft } from "@/features/notes/notes-model";
 
 export function CollapsiblePanel({
   title,
@@ -687,18 +691,103 @@ function Stage2RevealedContent({
   );
 }
 
+function CopyStage2ToNoteButton({
+  stage2,
+  sources,
+  entityRef,
+  entityTitle,
+  revisionNo,
+}: {
+  stage2: Stage2;
+  sources: readonly SourceDTO[];
+  entityRef: EntityRef;
+  entityTitle: string;
+  revisionNo: number | null;
+}) {
+  const runtime = useApplicationRuntime();
+  const router = useRouter();
+  const [pending, setPending] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const idempotencyRef = React.useRef<string | null>(null);
+
+  async function copyToNote() {
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    try {
+      const draft = stage2ToNoteDraft({
+        stage2,
+        sources,
+        entityRef,
+        entityTitle: entityTitle || "Research",
+        revisionNo,
+        copiedAt: new Date().toISOString(),
+      });
+      const key =
+        idempotencyRef.current ?? (idempotencyRef.current = crypto.randomUUID());
+      const note = await runtime.workspace.createNote(
+        {
+          title: draft.title,
+          content: draft.content,
+          tags: [...draft.tags],
+          entities: [...draft.entities],
+        },
+        { idempotencyKey: key },
+      );
+      idempotencyRef.current = null;
+      router.push(`/notes/${note.id}`);
+    } catch (cause) {
+      setError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "The revealed research could not be copied to a note.",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-hairline pt-4">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={pending}
+        onClick={() => void copyToNote()}
+      >
+        <Copy className="size-4" strokeWidth={1.75} aria-hidden="true" />
+        {pending ? "Preparing note…" : "Copy revealed research to note"}
+      </Button>
+      <span className="text-caption text-subtle-foreground">
+        Creates a new note with attribution, source links and exact LaTeX from
+        this revealed revision.
+      </span>
+      {error ? (
+        <p role="alert" className="w-full text-caption text-foreground">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function Stage2ResearchView({
   stage2,
   sources,
   revisionNo,
   isSelf,
   onReveal,
+  entityRef,
+  entityTitle,
 }: {
   stage2: Stage2Projection;
   sources: readonly SourceDTO[];
   revisionNo: number | null;
   isSelf: boolean;
   onReveal: () => void;
+  entityRef?: EntityRef;
+  entityTitle?: string;
 }) {
   if (stage2.state === "not_generated") {
     return (
@@ -755,6 +844,15 @@ export function Stage2ResearchView({
         </p>
       </div>
       <Stage2RevealedContent content={stage2.content} sources={sources} />
+      {entityRef ? (
+        <CopyStage2ToNoteButton
+          stage2={stage2.content}
+          sources={sources}
+          entityRef={entityRef}
+          entityTitle={entityTitle ?? "Research"}
+          revisionNo={revisionNo}
+        />
+      ) : null}
     </div>
   );
 }

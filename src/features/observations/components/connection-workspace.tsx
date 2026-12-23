@@ -40,6 +40,7 @@ import {
 import { ConnectionVisualization } from "@/features/observations/components/connection-visualization";
 import { RevealStage2Dialog } from "@/features/observations/components/reveal-stage2-dialog";
 import { ManualSourcesPanel } from "@/features/observations/components/manual-sources-panel";
+import { WorkspaceBacklinks } from "@/features/workspace/components/workspace-backlinks";
 import { GenerationPanel } from "@/features/generation/components/generation-panel";
 import { AttachmentsPanel } from "@/features/observations/components/attachments-panel";
 import {
@@ -1083,6 +1084,8 @@ export function ConnectionWorkspace({ id }: { id: string }) {
                       setRevealError(null);
                       setRevealOpen(true);
                     }}
+                    entityRef={entityRef}
+                    entityTitle={entity?.title ?? "Connection"}
                   />
                 )}
               </WorkspaceSection>
@@ -1125,6 +1128,8 @@ export function ConnectionWorkspace({ id }: { id: string }) {
                           setRevealError(null);
                           setRevealOpen(true);
                         }}
+                        entityRef={entityRef}
+                        entityTitle={entity?.title ?? "Connection"}
                       />
                     </div>
                   </div>
@@ -1255,15 +1260,10 @@ export function ConnectionWorkspace({ id }: { id: string }) {
             <WorkspaceSection
               id="notes-activity"
               eyebrow="Notes & activity"
-              title="Notes and activity"
-              description="An honest integration state: the complete Notes application belongs to a later milestone."
+              title="Notes and tasks"
+              description="Backlinks use the real local workspace contracts. Only safe note metadata and checklist task fields are shown; private note bodies stay in the notebook."
             >
-              <EmptyPanel title="Notes and activity are not implemented in FE-05">
-                Dedicated Notes (including the full editor and note backlinks)
-                arrive in FE-08. No activity feed exists yet. Research revisions
-                and reveal metadata are recorded in the Research log above, and
-                no note records are fabricated here.
-              </EmptyPanel>
+              <WorkspaceBacklinks entityRef={entityRef} />
             </WorkspaceSection>
 
             <WorkspaceSection

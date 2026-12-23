@@ -4,6 +4,10 @@ import { SymposiumError } from "@/domain/contracts";
 import type { IdentityPort } from "@/application/ports/identity-port";
 import { KnowledgeService } from "@/application/services/knowledge-service";
 import {
+  createWorkspaceService,
+  type WorkspaceServiceApi,
+} from "@/application/services/workspace-service";
+import {
   defaultDemoSession,
   demoSessionList,
   findDemoSession,
@@ -18,6 +22,13 @@ import { MockAttachmentRepository } from "@/adapters/mock/indexeddb/mock-attachm
 import { MockGenerationRepository } from "@/adapters/mock/indexeddb/mock-generation-repository";
 import { MockClusterRepository } from "@/adapters/mock/indexeddb/mock-cluster-repository";
 import { MockSuggestionRepository } from "@/adapters/mock/indexeddb/mock-suggestion-repository";
+import { MockNotesRepository } from "@/adapters/mock/indexeddb/mock-notes-repository";
+import { MockChecklistRepository } from "@/adapters/mock/indexeddb/mock-checklist-repository";
+import {
+  MockActivityRepository,
+  MockCollectionRepository,
+} from "@/adapters/mock/indexeddb/mock-collection-repository";
+import { MockAttachmentService } from "@/adapters/mock/indexeddb/mock-workspace-attachment-service";
 import {
   GenerationSimulator,
   type GenerationSimulatorSnapshot,
@@ -50,6 +61,8 @@ export class DemoRuntime implements IdentityPort {
   } | null = null;
   private failNextLayoutWrite = false;
   private failNextResearchWrite = false;
+  private failNextWorkspaceWrite = false;
+  private failNextWorkspaceRead = false;
   private readonly generationSimulator = new GenerationSimulator();
 
   getSnapshot = (): DemoSession => {
@@ -161,8 +174,74 @@ export class DemoRuntime implements IdentityPort {
     });
   }
 
+  createWorkspaceService(sessionOverride?: DemoSession): WorkspaceServiceApi {
+    const session = sessionOverride ?? this.getSnapshot();
+    const common = {
+      database: this.database,
+      workspaceId: session.workspaceId,
+      userId: session.userId,
+    };
+    const beforeRead = () => {
+      if (!this.failNextWorkspaceRead) return;
+      this.failNextWorkspaceRead = false;
+      throw new SymposiumError(
+        "transient",
+        "Simulated demo read failure. Retry to recover.",
+      );
+    };
+    const beforeWrite = () => {
+      if (!this.failNextWorkspaceWrite) return;
+      this.failNextWorkspaceWrite = false;
+      throw new SymposiumError(
+        "transient",
+        "Simulated save failure. Your draft is preserved; retry to save.",
+      );
+    };
+    return createWorkspaceService({
+      session: asAppSession(session),
+      notes: new MockNotesRepository({
+        ...common,
+        beforeRead,
+        beforeWrite,
+      }),
+      checklists: new MockChecklistRepository({
+        ...common,
+        beforeRead,
+        beforeWrite,
+      }),
+      collections: new MockCollectionRepository({
+        ...common,
+        beforeRead,
+        beforeWrite,
+      }),
+      activity: new MockActivityRepository({
+        ...common,
+        beforeRead,
+      }),
+      attachments: new MockAttachmentService({
+        ...common,
+        beforeWrite: () => {
+          if (!this.failNextWorkspaceWrite) return;
+          this.failNextWorkspaceWrite = false;
+          throw new SymposiumError(
+            "transient",
+            "Simulated attachment save failure. Retry to recover.",
+          );
+        },
+      }),
+    });
+  }
+
   failNextRead(): void {
     this.failNextGraphRead = true;
+  }
+
+  failNextWorkspaceWriteOnce(): void {
+    this.failNextWorkspaceWrite = true;
+  }
+
+  failNextWorkspaceReadOnce(): void {
+    this.failNextWorkspaceRead = true;
   }
 
   /** Delay exactly one graph page read until releaseHeldGraphRead(). */
@@ -257,6 +336,8 @@ export class DemoRuntime implements IdentityPort {
     await this.database.delete();
     this.initPromise = null;
     this.generationSimulator.reset();
+    this.failNextWorkspaceWrite = false;
+    this.failNextWorkspaceRead = false;
     await this.initialize();
   }
 

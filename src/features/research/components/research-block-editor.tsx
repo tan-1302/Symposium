@@ -3,8 +3,20 @@
 import * as React from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 
+import type { EntityRef } from "@/domain/contracts";
 import type { TipTapNode } from "@/domain/content";
-import type { AttachmentDTO } from "@/domain/attachments";
+
+export interface EditorImageAttachment {
+  readonly id: string;
+  readonly filename: string;
+  readonly state: string;
+  readonly mime: string;
+}
+
+export interface EditorEntityReferenceOption {
+  readonly entityRef: EntityRef;
+  readonly label: string;
+}
 
 import { MathRenderer } from "@/components/content/math-renderer";
 import { Button } from "@/components/ui/button";
@@ -768,13 +780,16 @@ export function ResearchBlockEditor({
   onChange,
   disabled = false,
   imageAttachments = [],
+  entityReferenceOptions = [],
 }: {
   blocks: readonly TipTapNode[];
   onChange: (next: TipTapNode[]) => void;
   disabled?: boolean;
-  imageAttachments?: readonly AttachmentDTO[];
+  imageAttachments?: readonly EditorImageAttachment[];
+  entityReferenceOptions?: readonly EditorEntityReferenceOption[];
 }) {
   const [selectedImageId, setSelectedImageId] = React.useState("");
+  const [selectedEntityKey, setSelectedEntityKey] = React.useState("");
   const readyImages = imageAttachments.filter(
     (item) => item.state === "ready" && item.mime.startsWith("image/"),
   );
@@ -890,6 +905,52 @@ export function ResearchBlockEditor({
                   },
                 });
                 setSelectedImageId("");
+              }}
+            />
+          </div>
+        ) : null}
+        {entityReferenceOptions.length > 0 ? (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <select
+              aria-label="Entity for reference block"
+              value={selectedEntityKey}
+              disabled={disabled}
+              onChange={(event) => setSelectedEntityKey(event.target.value)}
+              className="glass-inset h-8 max-w-64 rounded-full px-3 text-caption text-foreground outline-none focus-ring"
+            >
+              <option value="">Choose entity reference…</option>
+              {entityReferenceOptions.map((option) => {
+                const key = `${option.entityRef.type}:${option.entityRef.id}`;
+                return (
+                  <option key={key} value={key}>
+                    {option.label}
+                  </option>
+                );
+              })}
+            </select>
+            <AddBlockButton
+              label="Reference"
+              ariaLabel="Add entity reference block"
+              disabled={disabled || !selectedEntityKey}
+              onClick={() => {
+                const option = entityReferenceOptions.find(
+                  ({ entityRef }) =>
+                    `${entityRef.type}:${entityRef.id}` === selectedEntityKey,
+                );
+                if (!option) return;
+                append({
+                  type: "paragraph",
+                  content: [
+                    {
+                      type: "entityReference",
+                      attrs: {
+                        entityRef: option.entityRef,
+                        label: option.label,
+                      },
+                    },
+                  ],
+                });
+                setSelectedEntityKey("");
               }}
             />
           </div>

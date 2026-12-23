@@ -40,6 +40,9 @@ describe("adapter-neutral application composition", () => {
       mode: "api",
       session,
       knowledge: fakeKnowledge,
+      workspace: {
+        session,
+      } as unknown as ApplicationRuntime["workspace"],
       relationshipAliases: {},
       initialize: async () => {},
       capabilities: {},

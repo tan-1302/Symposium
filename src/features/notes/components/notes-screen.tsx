@@ -1,0 +1,585 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  ArchiveRestore,
+  FilePlus2,
+  NotebookPen,
+  Search,
+} from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Separator } from "@/components/ui/separator";
+import type { NoteSummary } from "@/domain/notes";
+import { CollectionsPanel } from "@/features/notes/components/collections-panel";
+import {
+  useArchiveNote,
+  useCreateNote,
+  useNotesList,
+  useUpdateNote,
+} from "@/features/notes/queries/notes-queries";
+import {
+  emptyRichDoc,
+  formatTagsInput,
+  noteErrorMessage,
+  noteUpdatedLabel,
+  parseTagsInput,
+} from "@/features/notes/notes-model";
+
+type NotesTab = "notes" | "collections";
+
+function NoteCard({
+  note,
+  onArchive,
+  onRestore,
+  restoring,
+}: {
+  note: NoteSummary;
+  onArchive: (note: NoteSummary) => void;
+  onRestore: (note: NoteSummary) => void;
+  restoring: boolean;
+}) {
+  const archived = note.status === "archived";
+  return (
+    <li
+      data-testid="note-card"
+      className="surface-card rounded-2xl p-4 transition-colors sm:p-5"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <Link
+            href={`/notes/${note.id}`}
+            className="text-title-md font-medium tracking-[-0.01em] text-foreground underline-offset-4 hover:underline focus-ring"
+          >
+            {note.title}
+          </Link>
+          <p className="mt-1.5 line-clamp-2 text-ui-sm leading-relaxed text-muted-foreground">
+            {note.plainTextPreview || "No text content yet."}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {archived ? <Badge tone="neutral">Archived</Badge> : null}
+          {archived ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={restoring}
+              aria-label={`Restore ${note.title}`}
+              onClick={() => onRestore(note)}
+            >
+              Restore
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={`Archive ${note.title}`}
+              onClick={() => onArchive(note)}
+            >
+              <ArchiveRestore className="size-4" aria-hidden="true" />
+              Archive
+            </Button>
+          )}
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        {note.tags.map((tag) => (
+          <Badge key={tag} tone="outline">
+            {tag}
+          </Badge>
+        ))}
+        {note.entities.length > 0 ? (
+          <span className="text-caption text-subtle-foreground">
+            {note.entities.length} linked{" "}
+            {note.entities.length === 1 ? "entity" : "entities"}
+          </span>
+        ) : null}
+        <span className="ml-auto text-caption text-subtle-foreground">
+          Updated {noteUpdatedLabel(note.updatedAt)} · v{note.version}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+export function NotesScreen() {
+  const router = useRouter();
+  const [tab, setTab] = React.useState<NotesTab>("notes");
+  const [search, setSearch] = React.useState("");
+  const [status, setStatus] = React.useState<"active" | "archived" | "all">(
+    "active",
+  );
+  const [tag, setTag] = React.useState("");
+  const deferredSearch = React.useDeferredValue(search.trim());
+
+  const listQuery = React.useMemo(
+    () => ({
+      q: deferredSearch || undefined,
+      tag: tag || undefined,
+      status,
+      limit: 50,
+    }),
+    [deferredSearch, tag, status],
+  );
+  const notes = useNotesList(listQuery);
+  const allNotes = useNotesList({ status: "all", limit: 100 });
+  const createNote = useCreateNote();
+  const updateNote = useUpdateNote();
+  const archiveNote = useArchiveNote();
+
+  const [createOpen, setCreateOpen] = React.useState(false);
+  const [title, setTitle] = React.useState("");
+  const [tagsInput, setTagsInput] = React.useState("");
+  const [createError, setCreateError] = React.useState<string | null>(null);
+  const [createPending, setCreatePending] = React.useState(false);
+  const createKeyRef = React.useRef<string | null>(null);
+
+  React.useEffect(() => {
+    createKeyRef.current = null;
+  }, [title, tagsInput]);
+
+  const [archiveTarget, setArchiveTarget] = React.useState<NoteSummary | null>(
+    null,
+  );
+  const [archiveError, setArchiveError] = React.useState<string | null>(null);
+  const [archivePending, setArchivePending] = React.useState(false);
+  const [restoringId, setRestoringId] = React.useState<string | null>(null);
+  const [actionError, setActionError] = React.useState<string | null>(null);
+
+  const availableTags = React.useMemo(() => {
+    const tags = new Set<string>();
+    for (const note of allNotes.data?.items ?? []) {
+      for (const candidate of note.tags) tags.add(candidate);
+    }
+    return [...tags].sort((a, b) => a.localeCompare(b));
+  }, [allNotes.data]);
+
+  async function handleCreate(event: React.FormEvent) {
+    event.preventDefault();
+    if (!title.trim()) {
+      setCreateError("Enter a title for the note.");
+      return;
+    }
+    setCreatePending(true);
+    setCreateError(null);
+    try {
+      const key =
+        createKeyRef.current ?? (createKeyRef.current = crypto.randomUUID());
+      const created = await createNote.mutateAsync({
+        input: {
+          title: title.trim(),
+          content: emptyRichDoc(),
+          tags: parseTagsInput(tagsInput),
+        },
+        idempotencyKey: key,
+      });
+      setCreateOpen(false);
+      setTitle("");
+      setTagsInput("");
+      setCreateError(null);
+      createKeyRef.current = null;
+      router.push(`/notes/${created.id}`);
+    } catch (error) {
+      setCreateError(noteErrorMessage(error));
+    } finally {
+      setCreatePending(false);
+    }
+  }
+
+  async function handleArchive() {
+    if (!archiveTarget) return;
+    setArchivePending(true);
+    setArchiveError(null);
+    try {
+      await archiveNote.mutateAsync({
+        id: archiveTarget.id,
+        input: { expectedVersion: archiveTarget.version },
+      });
+      setArchiveTarget(null);
+    } catch (error) {
+      setArchiveError(noteErrorMessage(error));
+    } finally {
+      setArchivePending(false);
+    }
+  }
+
+  async function handleRestore(note: NoteSummary) {
+    setRestoringId(note.id);
+    setActionError(null);
+    try {
+      await updateNote.mutateAsync({
+        id: note.id,
+        input: { expectedVersion: note.version, status: "active" },
+      });
+    } catch (error) {
+      setActionError(noteErrorMessage(error));
+    } finally {
+      setRestoringId(null);
+    }
+  }
+
+  function clearFilters() {
+    setSearch("");
+    setTag("");
+    setStatus("active");
+  }
+
+  const hasFilters = Boolean(deferredSearch || tag || status !== "active");
+  const items = notes.data?.items ?? [];
+
+  return (
+    <div className="scrollbar-subtle h-full overflow-y-auto">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-7 px-5 py-8 sm:px-8 sm:py-12">
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="label-mono text-subtle-foreground">Notes</p>
+            <h1 className="mt-3 text-display leading-tight font-semibold tracking-[-0.025em] text-foreground">
+              Research notebook
+            </h1>
+            <p className="mt-3 max-w-2xl font-serif text-[18px] leading-relaxed text-muted-foreground">
+              Write hypotheses, derivations and source notes with structured
+              rich text, exact LaTeX, private attachments and links to the
+              knowledge graph.
+            </p>
+          </div>
+          {tab === "notes" ? (
+            <Button
+              type="button"
+              onClick={() => {
+                setCreateError(null);
+                setCreateOpen(true);
+              }}
+            >
+              <FilePlus2 className="size-4" aria-hidden="true" />
+              New note
+            </Button>
+          ) : null}
+        </header>
+
+        <div
+          role="tablist"
+          aria-label="Notes workspace sections"
+          className="flex gap-1 border-b border-hairline"
+        >
+          {(
+            [
+              ["notes", "Notes"],
+              ["collections", "Collections"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={tab === value}
+              onClick={() => setTab(value)}
+              className={`-mb-px border-b-2 px-4 py-2.5 text-ui-sm transition-colors focus-ring ${
+                tab === value
+                  ? "border-foreground text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === "collections" ? (
+          <CollectionsPanel />
+        ) : (
+          <>
+            <section
+              aria-label="Note filters"
+              className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
+            >
+              <label className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <span className="label-mono text-subtle-foreground">
+                  Search notes
+                </span>
+                <span className="relative">
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle-foreground"
+                  />
+                  <Input
+                    type="search"
+                    value={search}
+                    aria-label="Search notes"
+                    placeholder="Search titles, text and tags…"
+                    maxLength={160}
+                    onChange={(event) => setSearch(event.target.value)}
+                    className="pl-9"
+                  />
+                </span>
+              </label>
+              <label className="flex flex-col gap-1.5 sm:w-40">
+                <span className="label-mono text-subtle-foreground">
+                  Status
+                </span>
+                <select
+                  aria-label="Note status"
+                  value={status}
+                  onChange={(event) =>
+                    setStatus(
+                      event.target.value as "active" | "archived" | "all",
+                    )
+                  }
+                  className="h-12 rounded-2xl glass-inset px-3 text-ui text-foreground outline-none focus-ring"
+                >
+                  <option value="active">Active</option>
+                  <option value="archived">Archived</option>
+                  <option value="all">All notes</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1.5 sm:w-44">
+                <span className="label-mono text-subtle-foreground">Tag</span>
+                <select
+                  aria-label="Filter by tag"
+                  value={tag}
+                  onChange={(event) => setTag(event.target.value)}
+                  className="h-12 rounded-2xl glass-inset px-3 text-ui text-foreground outline-none focus-ring"
+                >
+                  <option value="">All tags</option>
+                  {availableTags.map((candidate) => (
+                    <option key={candidate} value={candidate}>
+                      {candidate}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </section>
+
+            {actionError ? (
+              <p role="alert" className="text-ui-sm text-foreground">
+                {actionError}
+              </p>
+            ) : null}
+
+            {notes.isPending ? (
+              <div role="status" className="flex flex-col gap-3">
+                <p className="text-caption text-subtle-foreground">
+                  Loading notes…
+                </p>
+                {[0, 1].map((index) => (
+                  <div
+                    key={index}
+                    className="h-28 animate-pulse rounded-2xl border border-hairline bg-surface/60"
+                  />
+                ))}
+              </div>
+            ) : notes.isError ? (
+              <div
+                role="alert"
+                className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-5"
+              >
+                <div>
+                  <h2 className="text-title-md font-medium text-foreground">
+                    Notes could not be loaded
+                  </h2>
+                  <p className="mt-1 text-ui-sm text-muted-foreground">
+                    {noteErrorMessage(notes.error)}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void notes.refetch()}
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : items.length === 0 ? (
+              hasFilters ? (
+                <EmptyState
+                  icon={Search}
+                  label="No matches"
+                  title="No notes match these filters"
+                  description="Try a different search term, status or tag."
+                >
+                  <Button type="button" variant="outline" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                </EmptyState>
+              ) : (
+                <EmptyState
+                  icon={NotebookPen}
+                  label="Notes"
+                  title="No notes yet"
+                  description="Create your first note to capture hypotheses, derivations and source notes connected to your research."
+                >
+                  <Button type="button" onClick={() => setCreateOpen(true)}>
+                    <FilePlus2 className="size-4" aria-hidden="true" />
+                    Create your first note
+                  </Button>
+                </EmptyState>
+              )
+            ) : (
+              <div>
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <p className="text-caption text-subtle-foreground">
+                    {notes.data?.total ?? 0}{" "}
+                    {notes.data?.total === 1 ? "note" : "notes"}
+                  </p>
+                  {hasFilters ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={clearFilters}
+                    >
+                      Clear filters
+                    </Button>
+                  ) : null}
+                </div>
+                <ul className="flex flex-col gap-3">
+                  {items.map((note) => (
+                    <NoteCard
+                      key={note.id}
+                      note={note}
+                      onArchive={(target) => {
+                        setArchiveError(null);
+                        setArchiveTarget(target);
+                      }}
+                      onRestore={(target) => void handleRestore(target)}
+                      restoring={restoringId === note.id}
+                    />
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
+
+        <Separator className="mt-2" />
+        <p className="text-caption text-subtle-foreground">
+          Notes are private to your active workspace session. Rich text is
+          persisted as versioned structured content, never raw HTML.
+        </p>
+      </div>
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent>
+          <DialogTitle>New note</DialogTitle>
+          <DialogDescription>
+            Start with a title and optional tags. You can add structured
+            content, mathematics, attachments and graph links in the editor.
+          </DialogDescription>
+          <form onSubmit={(event) => void handleCreate(event)} className="mt-5 flex flex-col gap-4">
+            <label className="flex flex-col gap-1.5">
+              <span className="label-mono text-subtle-foreground">Title</span>
+              <Input
+                value={title}
+                required
+                autoFocus
+                maxLength={160}
+                aria-label="Note title"
+                placeholder="e.g. Fourier convolution derivation"
+                onChange={(event) => setTitle(event.target.value)}
+              />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="label-mono text-subtle-foreground">
+                Tags (comma separated)
+              </span>
+              <Input
+                value={tagsInput}
+                maxLength={300}
+                aria-label="Note tags"
+                placeholder="analysis, signals"
+                onChange={(event) => setTagsInput(event.target.value)}
+              />
+              {tagsInput.trim() ? (
+                <span className="text-caption text-subtle-foreground">
+                  Preview: {formatTagsInput(parseTagsInput(tagsInput))}
+                </span>
+              ) : null}
+            </label>
+            {createError ? (
+              <p role="alert" className="text-ui-sm text-foreground">
+                {createError}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setCreateOpen(false)}
+                disabled={createPending}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={createPending}>
+                {createPending ? "Creating…" : "Create note"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={archiveTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setArchiveTarget(null);
+            setArchiveError(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>Archive this note?</DialogTitle>
+          <DialogDescription>
+            {archiveTarget?.title} will leave active lists. Its structured
+            content, attachments and entity links are preserved and the note can
+            be restored later.
+          </DialogDescription>
+          {archiveTarget && archiveTarget.entities.length > 0 ? (
+            <p className="mt-2 text-caption text-subtle-foreground">
+              {archiveTarget.entities.length} linked{" "}
+              {archiveTarget.entities.length === 1 ? "entity remains" : "entities remain"}{" "}
+              intact.
+            </p>
+          ) : null}
+          {archiveError ? (
+            <p role="alert" className="mt-3 text-ui-sm text-foreground">
+              {archiveError}
+            </p>
+          ) : null}
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setArchiveTarget(null)}
+              disabled={archivePending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => void handleArchive()}
+              disabled={archivePending}
+            >
+              {archivePending ? "Archiving…" : "Archive note"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

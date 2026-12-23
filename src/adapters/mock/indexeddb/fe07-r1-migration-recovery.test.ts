@@ -426,7 +426,7 @@ describe("FE-07-R1 populated v6 -> v8 migration and pending generation recovery"
     const upgradedDatabase = new DemoDatabase(name);
     databases.push(upgradedDatabase);
     const v8 = await upgradedDatabase.open();
-    expect(v8.version).toBe(8);
+    expect(v8.version).toBe(9);
     expect(v8.objectStoreNames.contains("clusters")).toBe(true);
     expect(v8.objectStoreNames.contains("clusterMembers")).toBe(true);
     expect(v8.objectStoreNames.contains("suggestions")).toBe(true);
@@ -801,7 +801,7 @@ describe("FE-07-R1 populated v6 -> v8 migration and pending generation recovery"
     const upgradedDatabase = new DemoDatabase(name);
     databases.push(upgradedDatabase);
     const v8 = await upgradedDatabase.open();
-    expect(v8.version).toBe(8);
+    expect(v8.version).toBe(9);
     expect(normalizeValue(await v8.getAll("observations"))).toEqual(
       before.observations,
     );

@@ -1330,8 +1330,13 @@ try {
   await page.waitForTimeout(500);
   assert.ok(page.url().endsWith("#notes-activity"));
   assert.equal(await page.evaluate(() => document.activeElement?.id), "notes-activity-heading");
-  assert.ok((await ws(page).locator("#notes-activity").innerText()).includes("Notes and activity are not implemented in FE-04"));
-  log("Section navigation updates hash, scrolls to the target and moves keyboard focus to the section heading; Notes/activity state is accurately labelled");
+  const notesActivityText = await ws(page).locator("#notes-activity").innerText();
+  // FE-08 replaces the historical placeholder with real linked-notes and
+  // checklist-task backlinks; keep the section navigation/focus assertions.
+  assert.ok(notesActivityText.includes("Notes and tasks"));
+  assert.ok(notesActivityText.includes("Linked notes"));
+  assert.ok(notesActivityText.includes("Linked checklist tasks"));
+  log("Section navigation updates hash, scrolls to the target and moves keyboard focus to the section heading; Notes/tasks backlinks are rendered from local workspace contracts");
 
   // Native scrolling remains untouched.
   await page.evaluate(() => {
