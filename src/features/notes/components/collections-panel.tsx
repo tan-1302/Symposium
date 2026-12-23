@@ -419,12 +419,8 @@ export function CollectionsPanel() {
     }
   }
 
-  const active = (list.data?.items ?? []).filter(
-    (item) => item.status === "active",
-  );
-  const archived = (list.data?.items ?? []).filter(
-    (item) => item.status === "archived",
-  );
+  const active = list.items.filter((item) => item.status === "active");
+  const archived = list.items.filter((item) => item.status === "archived");
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
@@ -513,6 +509,46 @@ export function CollectionsPanel() {
                 onSelect={setSelectedId}
                 empty=""
               />
+            ) : null}
+            {list.isFetchNextPageError ? (
+              <div role="alert" className="flex flex-wrap items-center gap-2">
+                <p className="text-caption text-foreground">
+                  More collections could not be loaded.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => list.fetchNextPage()}
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : list.hasNextPage ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={list.isFetchingNextPage}
+                  onClick={() => list.fetchNextPage()}
+                >
+                  Load more collections
+                </Button>
+                <span className="text-caption text-subtle-foreground">
+                  {list.isFetchingNextPage
+                    ? "Loading more collections..."
+                    : `Showing ${list.items.length} of ${list.total}`}
+                </span>
+              </div>
+            ) : list.total > 0 ? (
+              <p
+                className="text-caption text-subtle-foreground"
+                data-testid="collections-end"
+              >
+                All {list.total}{" "}
+                {list.total === 1 ? "collection" : "collections"} loaded.
+              </p>
             ) : null}
           </>
         )}

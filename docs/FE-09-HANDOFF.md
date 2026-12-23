@@ -1,6 +1,6 @@
 # FE-09 — Checklist: Handoff
 
-Branch: `frontend-dev` · Starting baseline: `419eb40` · Implementation checkpoint commit: `4872303` · Status: implementation and targeted verification complete; independent acceptance pending. No push or merge.
+Branch: `frontend-dev` · Starting baseline: `419eb40` · Implementation checkpoint commit: `4872303` · Reviewed closure baseline: `64de968` · Status: implementation complete, R1 populated-boundary corrections implemented and verified; independent re-acceptance pending. No push or merge.
 
 ## 1. Summary
 
@@ -21,7 +21,7 @@ Delivered capabilities:
 - Shared data layer (introduced in FE-08 checkpoint `4760962` for the combined workspace service/migration): `src/adapters/mock/indexeddb/mock-checklist-repository.ts`, `schema.ts`, `workspace-service.ts`, `application-runtime.ts`, query cache integration.
 - FE-09 feature: `src/features/checklist/checklist-model.ts` (+ test), `queries/checklist-queries.ts`, `components/checklist-screen.tsx`, `components/checklist-detail.tsx`.
 - Routes: `src/app/(workstation)/checklist/page.tsx`, `src/app/(workstation)/checklist/[id]/page.tsx`.
-- Tests/verification: `src/adapters/mock/indexeddb/mock-checklist-repository.test.ts`, `src/features/checklist/checklist-model.test.ts`, `src/adapters/mock/indexeddb/fe08-fe09-migration.test.ts`, `scripts/verify-fe09.mjs`.
+- Tests/verification: `src/adapters/mock/indexeddb/mock-checklist-repository.test.ts`, `src/adapters/mock/indexeddb/fe08-fe09-r1-boundary.test.ts` (101-checklist pagination, indexed/service-fallback backlinks, 115-entity search boundaries), `src/features/checklist/checklist-model.test.ts`, `src/adapters/mock/indexeddb/fe08-fe09-migration.test.ts`, `scripts/verify-fe09.mjs` (Scenario G R1 boundary assertions).
 - Screenshots: `docs/screenshots/fe-09/fe09-01` … `fe09-11`.
 
 ## 3. Architecture and contract decisions
@@ -52,18 +52,29 @@ Shared additive v9 migration (documented in `FE-08-HANDOFF.md`): `checklists`, `
 |---|---|
 | `npm run lint` | 0 errors, 25 pre-existing warnings (no new warnings) |
 | `npm run typecheck` | Passed |
-| `npm test` | 392 passed / 67 files; 1 gated PostgreSQL test skipped (393 tests / 68 files) |
-| `npm run build` | Passed production build, 39 routes |
-| `npm run verify:fe09` | 12 groups passed, 0 console/page errors |
-| `npm run verify:fe04-r1` | 18 checks passed |
-| `npm run verify:fe05` | 21 groups passed |
-| `npm run verify:regression` | 18 checks passed across all themes |
+| `npm test` | 396 passed / 68 files; 1 gated PostgreSQL test skipped (397 tests / 69 files) |
+| `npm run build` | Passed production build, 39 static-generation units |
+| `npm run verify:fe09` | 13 groups passed, 0 console/page errors (includes Scenario G R1 boundaries) |
+| `node scripts/verify-fe04-r1.mjs` | 18 checks passed |
+| `node scripts/verify-fe05.mjs` | 21 groups passed |
+| `node scripts/verify-fe06.mjs` | 16 groups passed |
+| `node scripts/verify-regression.mjs` | 18 checks passed across all themes |
 
-FE-09 browser groups: empty state; checklist + 3 items with derived progress, priorities/status/overdue labels, entity links and local->UTC due dates; complete/undo/reopen/re-complete; edit + reorder persistence across reload; all filters; removal progress 100% + link preservation + reopen 50% across reload; header edit; create failure + idempotent retry; two-tab item edit and reorder conflict protection; workspace backlinks + archive previews + detail/list archive/restore; isolation/cache/read recovery; themes, 390px layout, keyboard and reduced motion.
+FE-09 browser groups: empty state; checklist + 3 items with derived progress, priorities/status/overdue labels, entity links and local->UTC due dates; complete/undo/reopen/re-complete; edit + reorder persistence across reload; all filters; removal progress 100% + link preservation + reopen 50% across reload; header edit; create failure + idempotent retry; two-tab item edit and reorder conflict protection; workspace backlinks + archive previews + detail/list archive/restore; isolation/cache/read recovery; themes, 390px layout, keyboard and reduced motion; **R1 Scenario G** (101-checklist pagination/lifecycle grouping, backlinks beyond the old prefix with archived/unrelated exclusions, 115-entity picker task association across reload, isolation).
+
+## 6.1 R1 corrective update (populated boundary defects)
+
+The independent combined review at `64de968` found first-page-only retrieval. Corrections and full evidence are in `FE-08-FE-09-R1-CORRECTIVE-REPORT.md`.
+
+- Checklist list active/archived views now use bounded offset pagination (`useChecklistsList`, `limit: 50`) with canonical UUID dedupe, per-section load-more, loading/retry/end states and full-total headings. Reload remains bounded; all 101 records are reachable by ordinary interaction and archived records remain reachable in their lifecycle group.
+- Entity-scoped checklist backlinks are no longer sliced from the first 50 of a 100-checklist page. `MockChecklistRepository.listItemBacklinks` uses the existing `checklistItemEntities.by-entity` index; `WorkspaceService.listEntityChecklistBacklinks` falls back to bounded paged list/detail retrieval on adapters without the optional method and propagates errors instead of showing a false empty state. Archived items are excluded; archived checklists and navigation to the exact item are preserved.
+- The shared entity picker now paginates bounded graph pages and uses the existing workspace-wide safe search contract, so a checklist task can associate with an entity beyond the first graph page and the association survives reload. Query keys remain workspace/actor scoped.
+- No BE-05 migration, RLS or backend service changed; no IndexedDB schema migration was added. Postgres shared-contract execution and Node 22 CI remain outstanding integration gates.
 
 ## 7. Known limitations and integration gates
 
 - Mock adapter implements the accepted BE-05 Checklist contracts; HTTP adapter wiring is reserved for the later integration milestone.
 - Checklist groups are lifecycle groups; no BE-05 group entity exists, and none was invented.
 - Browser verification exercises persistence through IndexedDB; no live PostgreSQL connection or backend migration change was made.
-- PostgreSQL shared-contract execution on System 2, Node 22 GitHub CI, independent acceptance and owner-authorized push/merge remain outstanding.
+- R1 limitations: BE-05/R1 has no entity-scoped checklist backlink RPC, so non-indexed adapters use the documented bounded paged fallback; the existing safe entity search is capped at 20 active results and requires two characters, while archived entities remain reachable via paginated browsing.
+- PostgreSQL shared-contract execution on System 2, Node 22 GitHub CI, independent re-acceptance and owner-authorized push/merge remain outstanding.

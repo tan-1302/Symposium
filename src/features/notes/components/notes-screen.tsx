@@ -24,9 +24,10 @@ import { Separator } from "@/components/ui/separator";
 import type { NoteSummary } from "@/domain/notes";
 import { CollectionsPanel } from "@/features/notes/components/collections-panel";
 import {
+  useAllNoteTags,
   useArchiveNote,
   useCreateNote,
-  useNotesList,
+  useNotesInfiniteList,
   useUpdateNote,
 } from "@/features/notes/queries/notes-queries";
 import {
@@ -130,12 +131,11 @@ export function NotesScreen() {
       q: deferredSearch || undefined,
       tag: tag || undefined,
       status,
-      limit: 50,
     }),
     [deferredSearch, tag, status],
   );
-  const notes = useNotesList(listQuery);
-  const allNotes = useNotesList({ status: "all", limit: 100 });
+  const notes = useNotesInfiniteList(listQuery);
+  const allTags = useAllNoteTags();
   const createNote = useCreateNote();
   const updateNote = useUpdateNote();
   const archiveNote = useArchiveNote();
@@ -160,12 +160,12 @@ export function NotesScreen() {
   const [actionError, setActionError] = React.useState<string | null>(null);
 
   const availableTags = React.useMemo(() => {
-    const tags = new Set<string>();
-    for (const note of allNotes.data?.items ?? []) {
+    const tags = new Set<string>(allTags.data ?? []);
+    for (const note of notes.items) {
       for (const candidate of note.tags) tags.add(candidate);
     }
     return [...tags].sort((a, b) => a.localeCompare(b));
-  }, [allNotes.data]);
+  }, [allTags.data, notes.items]);
 
   async function handleCreate(event: React.FormEvent) {
     event.preventDefault();
@@ -238,7 +238,7 @@ export function NotesScreen() {
   }
 
   const hasFilters = Boolean(deferredSearch || tag || status !== "active");
-  const items = notes.data?.items ?? [];
+  const items = notes.items;
 
   return (
     <div className="scrollbar-subtle h-full overflow-y-auto">
@@ -431,8 +431,8 @@ export function NotesScreen() {
               <div>
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <p className="text-caption text-subtle-foreground">
-                    {notes.data?.total ?? 0}{" "}
-                    {notes.data?.total === 1 ? "note" : "notes"}
+                    {notes.total}{" "}
+                    {notes.total === 1 ? "note" : "notes"}
                   </p>
                   {hasFilters ? (
                     <Button
@@ -459,6 +459,49 @@ export function NotesScreen() {
                     />
                   ))}
                 </ul>
+                {notes.isFetchNextPageError ? (
+                  <div
+                    role="alert"
+                    className="mt-4 flex flex-wrap items-center gap-2"
+                  >
+                    <p className="text-ui-sm text-foreground">
+                      More notes could not be loaded.
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => notes.fetchNextPage()}
+                    >
+                      Retry
+                    </Button>
+                  </div>
+                ) : notes.hasNextPage ? (
+                  <div className="mt-4 flex flex-wrap items-center gap-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={notes.isFetchingNextPage}
+                      onClick={() => notes.fetchNextPage()}
+                    >
+                      Load more notes
+                    </Button>
+                    <span className="text-caption text-subtle-foreground">
+                      {notes.isFetchingNextPage
+                        ? "Loading more notes…"
+                        : `Showing ${items.length} of ${notes.total}`}
+                    </span>
+                  </div>
+                ) : (
+                  <p
+                    className="mt-4 text-caption text-subtle-foreground"
+                    data-testid="notes-end"
+                  >
+                    All {notes.total} {notes.total === 1 ? "note" : "notes"}{" "}
+                    loaded.
+                  </p>
+                )}
               </div>
             )}
           </>

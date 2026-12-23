@@ -1,6 +1,7 @@
 import type { IDBPDatabase } from "idb";
 
 import {
+  entityRefSchema,
   idempotencyKeySchema,
   idempotencyScopeKey,
   parseContract,
@@ -23,6 +24,7 @@ import {
   updateChecklistItemInputSchema,
   type Checklist,
   type ChecklistItem,
+  type ChecklistItemBacklink,
   type ChecklistList,
   type CreateChecklistInput,
   type CreateChecklistItemInput,
@@ -241,6 +243,64 @@ export class MockChecklistRepository implements ChecklistRepository {
       },
       "checklist",
     );
+  }
+
+  async listItemBacklinks(
+    entityRef: EntityRef,
+    signal?: AbortSignal,
+  ): Promise<ChecklistItemBacklink[]> {
+    abortIfAborted(signal);
+    this.options.beforeRead?.();
+    const ref = parseContract(
+      entityRefSchema,
+      entityRef,
+      "entity backlink reference",
+    );
+    const db = await this.open();
+    const links = await db.getAllFromIndex(
+      "checklistItemEntities",
+      "by-entity",
+      [this.options.workspaceId, ref.type, ref.id],
+    );
+    const backlinks: ChecklistItemBacklink[] = [];
+    const seenItems = new Set<UUID>();
+    for (const link of links) {
+      if (
+        link.workspaceId !== this.options.workspaceId ||
+        link.entityType !== ref.type ||
+        link.entityId !== ref.id
+      ) {
+        continue;
+      }
+      if (seenItems.has(link.itemId)) continue;
+      seenItems.add(link.itemId);
+      const itemRecord = await db.get("checklistItems", link.itemId);
+      if (!itemRecord || itemRecord.workspaceId !== this.options.workspaceId) {
+        throw new SymposiumError(
+          "internal",
+          "A linked checklist task could not be loaded.",
+        );
+      }
+      if (itemRecord.archivedAt !== null) continue;
+      const checklist = await db.get("checklists", itemRecord.checklistId);
+      if (!checklist || checklist.workspaceId !== this.options.workspaceId) {
+        throw new SymposiumError(
+          "internal",
+          "A linked checklist could not be loaded.",
+        );
+      }
+      backlinks.push({
+        checklistId: checklist.id,
+        checklistTitle: checklist.title,
+        checklistStatus: checklist.status,
+        checklistVersion: checklist.version,
+        item: toItem(itemRecord, await this.itemEntitiesFor(db, itemRecord.id)),
+      });
+    }
+    return backlinks.sort((a, b) => {
+      const byUpdated = b.item.updatedAt.localeCompare(a.item.updatedAt);
+      return byUpdated !== 0 ? byUpdated : a.item.id.localeCompare(b.item.id);
+    });
   }
 
   async create(

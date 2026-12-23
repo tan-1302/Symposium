@@ -5,6 +5,7 @@ import {
   isoDateSchema,
   uuidSchema,
   versionSchema,
+  type UUID,
 } from "@/domain/contracts";
 
 export const taskStatusSchema = z.enum(["todo", "in_progress", "done"]);
@@ -71,6 +72,18 @@ export const checklistListSchema = z
   })
   .strict();
 export type ChecklistList = z.infer<typeof checklistListSchema>;
+
+/**
+ * Additive entity-scoped backlink DTO. Only active (non-archived) checklist
+ * items are surfaced, matching `getChecklist` visibility.
+ */
+export interface ChecklistItemBacklink {
+  readonly checklistId: UUID;
+  readonly checklistTitle: string;
+  readonly checklistStatus: "active" | "archived";
+  readonly checklistVersion: number;
+  readonly item: ChecklistItem;
+}
 
 export const createChecklistInputSchema = z
   .object({

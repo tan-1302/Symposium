@@ -26,10 +26,159 @@ const IDS = {
   observationFourier: "10000000-0000-4000-8000-000000000005",
   observationWave: "10000000-0000-4000-8000-000000000003",
   connectionWaveFourier: "20000000-0000-4000-8000-000000000003",
+  boundaryChecklist: "95000000-0000-4000-8000-000000000000",
+  boundaryObservation: "93000000-0000-4000-8000-000000000000",
 };
+
+function cachedListItems(entry) {
+  if (Array.isArray(entry?.data?.items)) return entry.data.items;
+  if (Array.isArray(entry?.data?.pages)) {
+    return entry.data.pages.flatMap((page) =>
+      Array.isArray(page?.items) ? page.items : [],
+    );
+  }
+  return [];
+}
 
 function pad(value) {
   return String(value).padStart(2, "0");
+}
+
+async function seedBoundaryChecklistsAndEntities(page) {
+  await page.evaluate(async () => {
+    const names = (await indexedDB.databases())
+      .map((item) => item.name)
+      .filter((name) => name && name.startsWith("symposium-demo"));
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(names[0]);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const tx = db.transaction(
+      [
+        "checklists",
+        "checklistItems",
+        "checklistItemEntities",
+        "observations",
+      ],
+      "readwrite",
+    );
+    const base = Date.parse("2026-12-20T09:00:00.000Z");
+    const padId = (index) => String(index).padStart(12, "0");
+    const stamp = (offsetSeconds) =>
+      new Date(base + offsetSeconds * 1000).toISOString();
+    const workspaceId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const userId = "11111111-1111-4111-8111-111111111111";
+    for (let index = 0; index < 101; index += 1) {
+      tx.objectStore("checklists").put({
+        id: `95000000-0000-4000-8000-${padId(index)}`,
+        workspaceId,
+        createdBy: userId,
+        title: `Boundary checklist ${String(index).padStart(3, "0")}`,
+        description: `Boundary checklist description ${index}`,
+        status: "active",
+        version: 1,
+        createdAt: stamp(index + 1),
+        updatedAt: stamp(index + 1),
+      });
+    }
+    tx.objectStore("checklists").put({
+      id: "95000000-0000-4000-8000-000000000101",
+      workspaceId,
+      createdBy: userId,
+      title: "Archived boundary checklist",
+      description: "Archived checklist beyond the active pages",
+      status: "archived",
+      version: 1,
+      createdAt: stamp(0),
+      updatedAt: stamp(0),
+    });
+    const itemStamp = stamp(500);
+    const putItem = (
+      id,
+      checklistId,
+      title,
+      archivedAt,
+      entityType,
+      entityId,
+    ) => {
+      tx.objectStore("checklistItems").put({
+        id,
+        workspaceId,
+        checklistId,
+        createdBy: userId,
+        title,
+        description: `Boundary item ${title}`,
+        status: "todo",
+        priority: "normal",
+        dueAt: null,
+        sortOrder: 1,
+        completedAt: null,
+        archivedAt,
+        version: archivedAt ? 2 : 1,
+        createdAt: itemStamp,
+        updatedAt: itemStamp,
+      });
+      tx.objectStore("checklistItemEntities").put({
+        key: `${id}:${entityType}:${entityId}`,
+        workspaceId,
+        itemId: id,
+        entityType,
+        entityId,
+      });
+    };
+    putItem(
+      "96000000-0000-4000-8000-000000000001",
+      "95000000-0000-4000-8000-000000000000",
+      "Boundary linked task",
+      null,
+      "observation",
+      "10000000-0000-4000-8000-000000000005",
+    );
+    putItem(
+      "96000000-0000-4000-8000-000000000002",
+      "95000000-0000-4000-8000-000000000001",
+      "Archived linked task",
+      itemStamp,
+      "observation",
+      "10000000-0000-4000-8000-000000000005",
+    );
+    putItem(
+      "96000000-0000-4000-8000-000000000003",
+      "95000000-0000-4000-8000-000000000100",
+      "Unrelated wave task",
+      null,
+      "observation",
+      "10000000-0000-4000-8000-000000000003",
+    );
+    for (let index = 0; index < 115; index += 1) {
+      const id = `93000000-0000-4000-8000-${padId(index)}`;
+      const created =
+        index === 0 ? "2026-12-10T00:00:00.000Z" : stamp(3600 + index);
+      tx.objectStore("observations").put({
+        id,
+        workspaceId,
+        createdBy: userId,
+        kind: "observation",
+        origin: "manual",
+        title: `Boundary observation ${String(index).padStart(3, "0")}`,
+        safeSummary: `Boundary safe summary ${index}`,
+        dimension: "boundary",
+        tags: ["boundary"],
+        status: "ready",
+        activeRevisionId: null,
+        version: 1,
+        createdAt: created,
+        updatedAt: created,
+      });
+    }
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+  });
 }
 
 function toLocalInput(date) {
@@ -717,8 +866,7 @@ try {
       entry.queryKey[2] === IDS.workspaceA &&
       entry.queryKey[3] === IDS.userA &&
       entry.status === "success" &&
-      Array.isArray(entry.data?.items) &&
-      entry.data.items.length > 0,
+      cachedListItems(entry).length > 0,
   );
   assert.ok(
     checklistCacheA.length > 0,
@@ -748,7 +896,8 @@ try {
         entry.queryKey[2] === IDS.workspaceB &&
         entry.queryKey[3] === IDS.userB &&
         entry.status === "success" &&
-        Array.isArray(entry.data?.items),
+        (Array.isArray(entry.data?.items) ||
+          Array.isArray(entry.data?.pages)),
     ),
     "Positive control: workspace B checklist query succeeded with response data",
   );
@@ -896,6 +1045,281 @@ try {
   await reduced.context.close();
   log(
     "FE-09 Scenario F: all three themes captured; mobile 390px had no overflow; dialog focus/Escape and keyboard completion toggle passed; reduced motion disabled progress transition",
+  );
+
+  // =========================================================================
+  // Scenario G: R1 boundary regressions — 101 checklists, backlinks beyond
+  // the old prefix, 115-entity checklist item picker and isolation
+  // =========================================================================
+  const boundary = await freshPage("fe09-r1-boundary");
+  await gotoChecklist(boundary.page);
+  await seedBoundaryChecklistsAndEntities(boundary.page);
+  await boundary.page.reload({ waitUntil: "networkidle" });
+  await boundary.page
+    .getByRole("heading", { name: "Research tracking" })
+    .waitFor({ timeout: 20_000 });
+  await boundary.page
+    .getByTestId("checklist-card")
+    .first()
+    .waitFor({ timeout: 10_000 });
+  const activeSection = boundary.page.locator(
+    'section[aria-labelledby="active-checklists-heading"]',
+  );
+  const archivedSection = boundary.page.locator(
+    'section[aria-labelledby="archived-checklists-heading"]',
+  );
+  const activeCards = activeSection.getByTestId("checklist-card");
+  assert.equal(await activeCards.count(), 50);
+  assert.match(
+    await activeSection
+      .getByRole("heading", { name: /Active checklists/ })
+      .innerText(),
+    /101/,
+  );
+  assert.equal(await archivedSection.getByTestId("checklist-card").count(), 1);
+  assert.ok(
+    (await archivedSection.innerText()).includes("Archived boundary checklist"),
+    "Archived lifecycle view must remain reachable without traversing active pages",
+  );
+  await boundary.page
+    .getByRole("button", { name: "Load more active checklists" })
+    .click();
+  await boundary.page.waitForFunction(
+    () =>
+      document.querySelectorAll(
+        'section[aria-labelledby="active-checklists-heading"] [data-testid="checklist-card"]',
+      ).length === 100,
+    null,
+    { timeout: 10_000 },
+  );
+  await boundary.page
+    .getByRole("button", { name: "Load more active checklists" })
+    .click();
+  await boundary.page.waitForFunction(
+    () =>
+      document.querySelectorAll(
+        'section[aria-labelledby="active-checklists-heading"] [data-testid="checklist-card"]',
+      ).length === 101,
+    null,
+    { timeout: 10_000 },
+  );
+  const checklistHrefs = await activeCards
+    .locator("a")
+    .evaluateAll((elements) => elements.map((element) => element.getAttribute("href")));
+  assert.equal(checklistHrefs.length, 101);
+  assert.equal(
+    new Set(checklistHrefs).size,
+    101,
+    "Checklist pages must not duplicate canonical checklist ids",
+  );
+  assert.ok(checklistHrefs.includes(`/checklist/${IDS.boundaryChecklist}`));
+  await boundary.page.getByTestId("checklists-active-end").waitFor();
+  assert.match(
+    await boundary.page.getByTestId("checklists-active-end").innerText(),
+    /All 101 active checklists loaded/,
+  );
+
+  await boundary.page.reload({ waitUntil: "networkidle" });
+  await boundary.page
+    .getByRole("heading", { name: "Research tracking" })
+    .waitFor({ timeout: 20_000 });
+  await boundary.page
+    .getByTestId("checklist-card")
+    .first()
+    .waitFor({ timeout: 10_000 });
+  assert.equal(await activeCards.count(), 50);
+  await boundary.page
+    .getByRole("button", { name: "Load more active checklists" })
+    .click();
+  await boundary.page.waitForFunction(
+    () =>
+      document.querySelectorAll(
+        'section[aria-labelledby="active-checklists-heading"] [data-testid="checklist-card"]',
+      ).length === 100,
+    null,
+    { timeout: 10_000 },
+  );
+  await boundary.page
+    .getByRole("button", { name: "Load more active checklists" })
+    .click();
+  await boundary.page.waitForFunction(
+    () =>
+      document.querySelectorAll(
+        'section[aria-labelledby="active-checklists-heading"] [data-testid="checklist-card"]',
+      ).length === 101,
+    null,
+    { timeout: 10_000 },
+  );
+
+  await boundary.page.goto(
+    `${baseUrl}/observations/${IDS.observationFourier}`,
+    { waitUntil: "networkidle" },
+  );
+  await boundary.page
+    .getByRole("heading", { level: 1 })
+    .waitFor({ timeout: 20_000 });
+  const boundaryBacklinks = boundary.page.getByTestId("workspace-backlinks");
+  await boundaryBacklinks.scrollIntoViewIfNeeded();
+  await boundaryBacklinks
+    .getByRole("link", { name: "Boundary linked task" })
+    .waitFor({ timeout: 15_000 });
+  assert.ok(!(await boundaryBacklinks.innerText()).includes("Archived linked task"));
+  await boundaryBacklinks
+    .getByRole("link", { name: "Boundary linked task" })
+    .click();
+  await boundary.page.waitForURL(/\/checklist\/95000000-0000-4000-8000-000000000000$/, {
+    timeout: 15_000,
+  });
+  await boundary.page
+    .getByRole("heading", { name: "Boundary checklist 000" })
+    .waitFor({ timeout: 15_000 });
+  await boundary.page
+    .getByTestId("checklist-item")
+    .filter({ hasText: "Boundary linked task" })
+    .waitFor({ timeout: 10_000 });
+  await boundary.page.reload({ waitUntil: "networkidle" });
+  await boundary.page
+    .getByRole("heading", { name: "Boundary checklist 000" })
+    .waitFor({ timeout: 15_000 });
+  await boundary.page
+    .getByTestId("checklist-item")
+    .filter({ hasText: "Boundary linked task" })
+    .waitFor({ timeout: 10_000 });
+  await boundary.page.goto(
+    `${baseUrl}/observations/${IDS.observationFourier}`,
+    { waitUntil: "networkidle" },
+  );
+  await boundary.page
+    .getByRole("heading", { level: 1 })
+    .waitFor({ timeout: 20_000 });
+  await boundary.page
+    .getByTestId("workspace-backlinks")
+    .getByRole("link", { name: "Boundary linked task" })
+    .waitFor({ timeout: 15_000 });
+
+  await boundary.page.goto(
+    `${baseUrl}/observations/${IDS.observationWave}`,
+    { waitUntil: "networkidle" },
+  );
+  await boundary.page
+    .getByRole("heading", { level: 1 })
+    .waitFor({ timeout: 20_000 });
+  const waveBacklinks = boundary.page.getByTestId("workspace-backlinks");
+  await waveBacklinks
+    .getByRole("link", { name: "Unrelated wave task" })
+    .waitFor({ timeout: 15_000 });
+  assert.ok(
+    !(await waveBacklinks.innerText()).includes("Boundary linked task"),
+    "Unrelated task links must not appear for another entity",
+  );
+
+  await boundary.page.goto(
+    `${baseUrl}/checklist/${IDS.boundaryChecklist}`,
+    { waitUntil: "networkidle" },
+  );
+  await boundary.page
+    .getByRole("heading", { name: "Boundary checklist 000" })
+    .waitFor({ timeout: 15_000 });
+  await boundary.page.getByLabel("new task title").fill("Boundary entity task");
+  const boundaryNewPicker = boundary.page.getByTestId("new-entity-picker");
+  await boundaryNewPicker.getByLabel("Filter entities").fill("Boundary observation 000");
+  const boundaryNewTarget = boundaryNewPicker.getByRole("checkbox", {
+    name: /Boundary observation 000/,
+  });
+  await boundaryNewTarget.waitFor({ timeout: 10_000 });
+  await boundaryNewTarget.check();
+  await boundary.page.getByRole("button", { name: "Add task" }).click();
+  const entityTaskRow = boundary.page
+    .getByTestId("checklist-item")
+    .filter({ hasText: "Boundary entity task" });
+  await entityTaskRow.waitFor({ timeout: 12_000 });
+  const boundaryItems = await readStore(boundary.page, "checklistItems");
+  const boundaryEntityTask = boundaryItems.find(
+    (row) => row.title === "Boundary entity task",
+  );
+  assert.ok(boundaryEntityTask);
+  const boundaryItemLinks = await readStore(
+    boundary.page,
+    "checklistItemEntities",
+  );
+  assert.ok(
+    boundaryItemLinks.some(
+      (link) =>
+        link.itemId === boundaryEntityTask.id &&
+        link.entityType === "observation" &&
+        link.entityId === IDS.boundaryObservation,
+    ),
+    "Search-discovered entity beyond the initial graph page must persist as a canonical task link",
+  );
+
+  await boundary.page.reload({ waitUntil: "networkidle" });
+  await boundary.page
+    .getByRole("heading", { name: "Boundary checklist 000" })
+    .waitFor({ timeout: 15_000 });
+  const reloadedTaskRow = boundary.page
+    .getByTestId("checklist-item")
+    .filter({ hasText: "Boundary entity task" });
+  await reloadedTaskRow.waitFor({ timeout: 10_000 });
+  await reloadedTaskRow
+    .getByRole("button", { name: /Edit Boundary entity task/ })
+    .click();
+  const reloadedEditRow = boundary.page
+    .getByTestId("checklist-item")
+    .filter({ hasText: "Edit task" });
+  const reloadedEditPicker = reloadedEditRow.getByTestId(/edit-.*-entity-picker/);
+  await reloadedEditPicker
+    .getByLabel("Filter entities")
+    .fill("Boundary observation 000");
+  const reloadedEditTarget = reloadedEditPicker.getByRole("checkbox", {
+    name: /Boundary observation 000/,
+  });
+  await reloadedEditTarget.waitFor({ timeout: 10_000 });
+  assert.equal(await reloadedEditTarget.isChecked(), true);
+
+  await boundary.page.goto(
+    `${baseUrl}/observations/${IDS.boundaryObservation}`,
+    { waitUntil: "networkidle" },
+  );
+  await boundary.page
+    .getByRole("heading", { level: 1 })
+    .waitFor({ timeout: 20_000 });
+  const taskBacklinks = boundary.page.getByTestId("workspace-backlinks");
+  await taskBacklinks.scrollIntoViewIfNeeded();
+  await taskBacklinks
+    .getByRole("link", { name: "Boundary entity task" })
+    .waitFor({ timeout: 15_000 });
+
+  await switchDemoSession(boundary.page, "Rowan");
+  await gotoChecklist(boundary.page);
+  await boundary.page.getByText("No checklists yet").waitFor({ timeout: 10_000 });
+  assert.equal(await boundary.page.getByTestId("checklist-card").count(), 0);
+  assert.ok(
+    !(await boundary.page.evaluate(() => document.body.innerText)).includes(
+      "Boundary checklist 000",
+    ),
+  );
+  await boundary.page.goto(
+    `${baseUrl}/checklist/${IDS.boundaryChecklist}`,
+    { waitUntil: "networkidle" },
+  );
+  await boundary.page
+    .getByRole("heading", { name: "This checklist could not be opened" })
+    .waitFor({ timeout: 15_000 });
+  assert.ok(
+    !(await boundary.page.evaluate(() => document.body.innerText)).includes(
+      "Boundary checklist 000",
+    ),
+  );
+  await boundary.page.goto(
+    `${baseUrl}/observations/${IDS.boundaryObservation}`,
+    { waitUntil: "networkidle" },
+  );
+  await boundary.page
+    .getByRole("heading", { name: "Observation not found" })
+    .waitFor({ timeout: 15_000 });
+  await boundary.context.close();
+  log(
+    "FE-09 Scenario G (R1): 101 checklists paginated with canonical dedupe and lifecycle grouping; linked task in oldest checklist surfaced, navigated, reloaded and unrelated/archived links excluded; 115-entity picker search associated a persisted checklist task across reload; workspace B isolation passed",
   );
 
   await context.close();

@@ -27,6 +27,8 @@ const IDS = {
   observationLight: "10000000-0000-4000-8000-000000000001",
   connectionWaveFourier: "20000000-0000-4000-8000-000000000003",
   connectionLightWave: "20000000-0000-4000-8000-000000000002",
+  boundaryNote: "90000000-0000-4000-8000-000000000000",
+  boundaryObservation: "93000000-0000-4000-8000-000000000000",
 };
 
 // Valid 1x1 PNG (signature-valid and browser-decodable).
@@ -112,6 +114,106 @@ async function switchDemoSession(page, displayName) {
 
 async function readNotesStore(page) {
   return readStore(page, "notes");
+}
+
+async function seedBoundaryNotesAndEntities(page) {
+  await page.evaluate(async () => {
+    const names = (await indexedDB.databases())
+      .map((item) => item.name)
+      .filter((name) => name && name.startsWith("symposium-demo"));
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(names[0]);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const tx = db.transaction(["notes", "observations"], "readwrite");
+    const base = Date.parse("2026-12-20T09:00:00.000Z");
+    const padId = (index) => String(index).padStart(12, "0");
+    const stamp = (offsetSeconds) =>
+      new Date(base + offsetSeconds * 1000).toISOString();
+    const doc = (text) => ({
+      schemaVersion: 1,
+      doc: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text }],
+          },
+        ],
+      },
+    });
+    for (let index = 0; index < 101; index += 1) {
+      const id = `90000000-0000-4000-8000-${padId(index)}`;
+      const isOldest = index === 0;
+      const text = isOldest
+        ? "Unique boundary note phrase omega"
+        : `Boundary note body ${index}`;
+      tx.objectStore("notes").put({
+        id,
+        workspaceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        createdBy: "11111111-1111-4111-8111-111111111111",
+        title: `Boundary note ${String(index).padStart(3, "0")}`,
+        content: doc(text),
+        plainText: text,
+        tags: isOldest ? ["beyond-boundary-tag"] : [`boundary-batch-${index % 3}`],
+        status: "active",
+        version: 1,
+        createdAt: stamp(index + 1),
+        updatedAt: stamp(index + 1),
+      });
+    }
+    tx.objectStore("notes").put({
+      id: "90000000-0000-4000-8000-000000000101",
+      workspaceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      createdBy: "11111111-1111-4111-8111-111111111111",
+      title: "Archived boundary note",
+      content: doc("Archived boundary body"),
+      plainText: "Archived boundary body",
+      tags: ["archived-boundary-tag"],
+      status: "archived",
+      version: 1,
+      createdAt: stamp(0),
+      updatedAt: stamp(0),
+    });
+    for (let index = 0; index < 115; index += 1) {
+      const id = `93000000-0000-4000-8000-${padId(index)}`;
+      const created =
+        index === 0 ? "2026-12-10T00:00:00.000Z" : stamp(3600 + index);
+      tx.objectStore("observations").put({
+        id,
+        workspaceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        createdBy: "11111111-1111-4111-8111-111111111111",
+        kind: "observation",
+        origin: "manual",
+        title: `Boundary observation ${String(index).padStart(3, "0")}`,
+        safeSummary: `Boundary safe summary ${index}`,
+        dimension: "boundary",
+        tags: ["boundary"],
+        status: "ready",
+        activeRevisionId: null,
+        version: 1,
+        createdAt: created,
+        updatedAt: created,
+      });
+    }
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+  });
+}
+
+function cachedListItems(entry) {
+  if (Array.isArray(entry?.data?.items)) return entry.data.items;
+  if (Array.isArray(entry?.data?.pages)) {
+    return entry.data.pages.flatMap((page) =>
+      Array.isArray(page?.items) ? page.items : [],
+    );
+  }
+  return [];
 }
 
 async function readAttachmentBytesInPage(page, attachmentId) {
@@ -772,7 +874,7 @@ try {
   );
   assert.ok(noteCacheA.length > 0, "Workspace A note query cache must be populated");
   assert.ok(
-    noteCacheA.some((entry) => Array.isArray(entry.data?.items) && entry.data.items.length > 0),
+    noteCacheA.some((entry) => cachedListItems(entry).length > 0),
     "Workspace A cache entry must contain real note data",
   );
   assert.ok(
@@ -800,7 +902,8 @@ try {
         entry.queryKey[2] === IDS.workspaceB &&
         entry.queryKey[3] === IDS.userB &&
         entry.status === "success" &&
-        Array.isArray(entry.data?.items),
+        (Array.isArray(entry.data?.items) ||
+          Array.isArray(entry.data?.pages)),
     ),
     "Positive control: workspace B note query succeeded with real response data",
   );
@@ -949,6 +1052,230 @@ try {
   await reduced.context.close();
   log(
     "FE-08 Scenario H: Obsidian/Pearl/Sand themes captured, 390px layout had no overflow, dialog focus/escape keyboard behaviour passed, reduced-motion editor remained functional",
+  );
+
+  // =========================================================================
+  // Scenario I: R1 boundary regressions — 101 notes, search/tags/lifecycle,
+  // 115-entity picker search/continuation and cross-workspace isolation
+  // =========================================================================
+  const boundary = await freshPage("fe08-r1-boundary");
+  await gotoNotes(boundary.page);
+  await seedBoundaryNotesAndEntities(boundary.page);
+  await boundary.page.reload({ waitUntil: "networkidle" });
+  await waitForNotesHeading(boundary.page);
+  await boundary.page.getByTestId("note-card").first().waitFor({ timeout: 10_000 });
+  assert.equal(await boundary.page.getByTestId("note-card").count(), 50);
+  assert.ok(
+    (await boundary.page.evaluate(() => document.body.innerText)).includes(
+      "101 notes",
+    ),
+    "Active total must reflect all 101 notes beyond the first page",
+  );
+  await boundary.page.getByRole("button", { name: "Load more notes" }).click();
+  await boundary.page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="note-card"]').length === 100,
+    null,
+    { timeout: 10_000 },
+  );
+  await boundary.page.getByRole("button", { name: "Load more notes" }).click();
+  await boundary.page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="note-card"]').length === 101,
+    null,
+    { timeout: 10_000 },
+  );
+  const noteHrefs = await boundary.page
+    .getByTestId("note-card")
+    .locator("a")
+    .evaluateAll((elements) => elements.map((element) => element.getAttribute("href")));
+  assert.equal(noteHrefs.length, 101);
+  assert.equal(new Set(noteHrefs).size, 101, "Pages must not duplicate canonical note ids");
+  assert.ok(noteHrefs.includes(`/notes/${IDS.boundaryNote}`));
+  await boundary.page.getByTestId("notes-end").waitFor();
+  assert.match(await boundary.page.getByTestId("notes-end").innerText(), /All 101 notes loaded/);
+
+  await boundary.page.reload({ waitUntil: "networkidle" });
+  await waitForNotesHeading(boundary.page);
+  await boundary.page.getByTestId("note-card").first().waitFor({ timeout: 10_000 });
+  assert.equal(
+    await boundary.page.getByTestId("note-card").count(),
+    50,
+    "Reload must preserve bounded first-page retrieval",
+  );
+  await boundary.page.getByLabel("Search notes").fill("Unique boundary note phrase");
+  await boundary.page.waitForTimeout(800);
+  const boundarySearchCards = boundary.page.getByTestId("note-card");
+  assert.equal(await boundarySearchCards.count(), 1);
+  assert.ok(
+    (await boundarySearchCards.first().innerText()).includes("Boundary note 000"),
+    "Search must reach notes beyond the initial page",
+  );
+  await boundarySearchCards
+    .first()
+    .getByRole("link", { name: "Boundary note 000" })
+    .click();
+  await boundary.page.waitForURL(new RegExp(`/notes/${IDS.boundaryNote}$`), {
+    timeout: 15_000,
+  });
+  await boundary.page.getByLabel("Note title").waitFor({ timeout: 15_000 });
+  assert.equal(await boundary.page.getByLabel("Note title").inputValue(), "Boundary note 000");
+
+  await gotoNotes(boundary.page);
+  const boundaryTagOptions = await boundary.page
+    .getByLabel("Filter by tag")
+    .locator("option")
+    .allInnerTexts();
+  assert.ok(
+    boundaryTagOptions.includes("beyond-boundary-tag"),
+    "Tag filter catalog must include tags from notes beyond the first page",
+  );
+  assert.ok(boundaryTagOptions.includes("archived-boundary-tag"));
+  await boundary.page
+    .getByLabel("Filter by tag")
+    .selectOption("beyond-boundary-tag");
+  await boundary.page.waitForTimeout(700);
+  assert.equal(await boundary.page.getByTestId("note-card").count(), 1);
+  assert.ok(
+    (await boundary.page.getByTestId("note-card").first().innerText()).includes(
+      "Boundary note 000",
+    ),
+  );
+  await boundary.page.getByRole("button", { name: "Clear filters" }).click();
+  await boundary.page.waitForTimeout(500);
+  await boundary.page.getByLabel("Note status").selectOption("archived");
+  await boundary.page.waitForTimeout(700);
+  assert.equal(await boundary.page.getByTestId("note-card").count(), 1);
+  assert.ok(
+    (await boundary.page.getByTestId("note-card").first().innerText()).includes(
+      "Archived boundary note",
+    ),
+    "Archived lifecycle view must find archived notes beyond the active pages",
+  );
+  await boundary.page.getByLabel("Note status").selectOption("active");
+  await boundary.page.waitForTimeout(500);
+
+  await boundary.page.getByRole("button", { name: "New note" }).click();
+  await boundary.page.getByLabel("Note title").fill("Boundary entity association note");
+  await boundary.page.getByRole("button", { name: "Create note" }).click();
+  await boundary.page.waitForURL(/\/notes\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+  const associationNoteId = boundary.page.url().split("/").pop();
+  await boundary.page.getByLabel("Note title").waitFor({ timeout: 15_000 });
+  const boundaryPicker = boundary.page.getByTestId("note-entity-picker");
+  await boundaryPicker.getByRole("checkbox").first().waitFor({ timeout: 15_000 });
+  const initialPickerCount = await boundaryPicker.getByRole("checkbox").count();
+  await boundaryPicker.getByRole("button", { name: "Load more entities" }).click();
+  await boundary.page.waitForFunction(
+    (previous) =>
+      document.querySelectorAll(
+        '[data-testid="note-entity-picker"] input[type="checkbox"]',
+      ).length > previous,
+    initialPickerCount,
+    { timeout: 10_000 },
+  );
+  const expandedPickerIds = await boundaryPicker
+    .locator('input[type="checkbox"]')
+    .evaluateAll((elements) => elements.map((element) => element.id));
+  assert.equal(
+    new Set(expandedPickerIds).size,
+    expandedPickerIds.length,
+    "Entity pages must not duplicate canonical UUIDs",
+  );
+  assert.ok(expandedPickerIds.length > initialPickerCount);
+  await boundaryPicker.getByLabel("Filter entities").fill("Boundary observation 000");
+  const boundaryTarget = boundaryPicker.getByRole("checkbox", {
+    name: /Boundary observation 000/,
+  });
+  await boundaryTarget.waitFor({ timeout: 10_000 });
+  await boundaryTarget.check();
+  assert.equal(await boundaryTarget.isChecked(), true);
+  await saveNowViaUi(boundary.page);
+  const boundaryNotesStore = await readNotesStore(boundary.page);
+  assert.ok(boundaryNotesStore.some((row) => row.id === associationNoteId));
+  const boundaryEntityLinks = await readStore(boundary.page, "noteEntities");
+  assert.ok(
+    boundaryEntityLinks.some(
+      (link) =>
+        link.noteId === associationNoteId &&
+        link.entityType === "observation" &&
+        link.entityId === IDS.boundaryObservation,
+    ),
+    "Search-discovered entity beyond the initial graph page must persist canonically",
+  );
+
+  await boundary.page.goto(`${baseUrl}/observations/${IDS.boundaryObservation}`, {
+    waitUntil: "networkidle",
+  });
+  await boundary.page.getByRole("heading", { level: 1 }).waitFor({ timeout: 20_000 });
+  const boundaryBacklinks = boundary.page.getByTestId("workspace-backlinks");
+  await boundaryBacklinks.scrollIntoViewIfNeeded();
+  await boundaryBacklinks
+    .getByRole("link", { name: "Boundary entity association note" })
+    .waitFor({ timeout: 15_000 });
+
+  await boundary.page.goto(`${baseUrl}/notes/${associationNoteId}`, {
+    waitUntil: "networkidle",
+  });
+  await boundary.page.getByLabel("Note title").waitFor({ timeout: 15_000 });
+  await boundary.page.waitForTimeout(600);
+  const reloadedPicker = boundary.page.getByTestId("note-entity-picker");
+  await reloadedPicker.getByRole("checkbox").first().waitFor({ timeout: 15_000 });
+  await reloadedPicker.getByLabel("Filter entities").fill("Boundary observation 000");
+  const reloadedTarget = reloadedPicker.getByRole("checkbox", {
+    name: /Boundary observation 000/,
+  });
+  await reloadedTarget.waitFor({ timeout: 10_000 });
+  assert.equal(await reloadedTarget.isChecked(), true);
+  assert.ok(
+    (
+      await reloadedPicker
+        .getByRole("list", { name: "Selected entities" })
+        .innerText()
+    ).includes("Boundary observation 000"),
+  );
+
+  await boundary.page.goto(`${baseUrl}/playground`, { waitUntil: "networkidle" });
+  await boundary.page
+    .locator('[aria-label="Graph counts"]')
+    .waitFor({ timeout: 30_000 });
+  await switchDemoSession(boundary.page, "Rowan");
+  await gotoNotes(boundary.page);
+  await boundary.page.getByText("No notes yet").waitFor({ timeout: 10_000 });
+  assert.equal(await boundary.page.getByTestId("note-card").count(), 0);
+  assert.ok(
+    !(await boundary.page.evaluate(() => document.body.innerText)).includes(
+      "Boundary note 000",
+    ),
+  );
+  await boundary.page.getByRole("button", { name: "New note" }).click();
+  await boundary.page.getByLabel("Note title").fill("Rowan boundary note");
+  await boundary.page.getByRole("button", { name: "Create note" }).click();
+  await boundary.page.waitForURL(/\/notes\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+  await boundary.page.getByLabel("Note title").waitFor({ timeout: 15_000 });
+  const rowanPicker = boundary.page.getByTestId("note-entity-picker");
+  await rowanPicker.getByLabel("Filter entities").fill("Boundary observation 000");
+  await rowanPicker
+    .getByText("No entities match this filter.")
+    .waitFor({ timeout: 10_000 });
+  assert.equal(
+    await rowanPicker
+      .getByRole("checkbox", { name: /Boundary observation 000/ })
+      .count(),
+    0,
+    "Workspace B entity search must not resolve workspace A entities",
+  );
+  await boundary.page.goto(`${baseUrl}/observations/${IDS.boundaryObservation}`, {
+    waitUntil: "networkidle",
+  });
+  await boundary.page
+    .getByRole("heading", { name: "Observation not found" })
+    .waitFor({ timeout: 15_000 });
+  assert.ok(
+    !(await boundary.page.evaluate(() => document.body.innerText)).includes(
+      "Boundary observation 000",
+    ),
+  );
+  await boundary.context.close();
+  log(
+    "FE-08 Scenario I (R1): 101 notes paginated with canonical dedupe, search/tag/lifecycle discovery beyond first page, reload persistence; 115-entity picker pagination + workspace-wide search selected and persisted an association across reload; workspace B isolation and direct URL denial passed",
   );
 
   await context.close();

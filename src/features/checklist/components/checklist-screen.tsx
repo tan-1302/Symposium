@@ -28,6 +28,7 @@ import {
   useChecklistsList,
   useCreateChecklist,
   useUpdateChecklist,
+  type ChecklistsListState,
 } from "@/features/checklist/queries/checklist-queries";
 import {
   checklistTitleValid,
@@ -47,8 +48,7 @@ function ChecklistCard({
   onArchive: (checklist: ChecklistSummary) => void;
   onRestore: (checklist: ChecklistSummary) => void;
   restoring: boolean;
-}) {
-  const archived = checklist.status === "archived";
+}) {  const archived = checklist.status === "archived";
   const percent =
     checklist.itemCount === 0
       ? 0
@@ -132,6 +132,62 @@ function ChecklistCard({
         </p>
       </div>
     </li>
+  );
+}
+
+function ChecklistContinuation({
+  state,
+  section,
+}: {
+  state: ChecklistsListState;
+  section: "active" | "archived";
+}) {
+  if (state.isFetchNextPageError) {
+    return (
+      <div role="alert" className="mt-4 flex flex-wrap items-center gap-2">
+        <p className="text-ui-sm text-foreground">
+          More {section} checklists could not be loaded.
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => state.fetchNextPage()}
+        >
+          Retry
+        </Button>
+      </div>
+    );
+  }
+  if (state.hasNextPage) {
+    return (
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={state.isFetchingNextPage}
+          onClick={() => state.fetchNextPage()}
+        >
+          Load more {section} checklists
+        </Button>
+        <span className="text-caption text-subtle-foreground">
+          {state.isFetchingNextPage
+            ? `Loading more ${section} checklists…`
+            : `Showing ${state.items.length} of ${state.total}`}
+        </span>
+      </div>
+    );
+  }
+  if (state.total === 0) return null;
+  return (
+    <p
+      className="mt-4 text-caption text-subtle-foreground"
+      data-testid={`checklists-${section}-end`}
+    >
+      All {state.total} {section}{" "}
+      {state.total === 1 ? "checklist" : "checklists"} loaded.
+    </p>
   );
 }
 
@@ -247,8 +303,8 @@ export function ChecklistScreen() {
 
   const loading = active.isPending || archived.isPending;
   const error = active.isError || archived.isError;
-  const activeItems = active.data?.items ?? [];
-  const archivedItems = archived.data?.items ?? [];
+  const activeItems = active.items;
+  const archivedItems = archived.items;
   const previewLinkCount =
     archivePreview?.items.reduce(
       (count, item) => count + item.entities.length,
@@ -343,7 +399,7 @@ export function ChecklistScreen() {
                 id="active-checklists-heading"
                 className="label-mono text-subtle-foreground"
               >
-                Active checklists ({activeItems.length})
+                Active checklists ({active.total})
               </h2>
               {activeItems.length === 0 ? (
                 <p className="mt-2 text-caption text-subtle-foreground">
@@ -351,17 +407,20 @@ export function ChecklistScreen() {
                   new one.
                 </p>
               ) : (
-                <ul className="mt-3 flex flex-col gap-3">
-                  {activeItems.map((checklist) => (
-                    <ChecklistCard
-                      key={checklist.id}
-                      checklist={checklist}
-                      onArchive={(target) => void openArchiveDialog(target)}
-                      onRestore={(target) => void handleRestore(target)}
-                      restoring={restoringId === checklist.id}
-                    />
-                  ))}
-                </ul>
+                <>
+                  <ul className="mt-3 flex flex-col gap-3">
+                    {activeItems.map((checklist) => (
+                      <ChecklistCard
+                        key={checklist.id}
+                        checklist={checklist}
+                        onArchive={(target) => void openArchiveDialog(target)}
+                        onRestore={(target) => void handleRestore(target)}
+                        restoring={restoringId === checklist.id}
+                      />
+                    ))}
+                  </ul>
+                  <ChecklistContinuation state={active} section="active" />
+                </>
               )}
             </section>
             {archivedItems.length > 0 ? (
@@ -370,7 +429,7 @@ export function ChecklistScreen() {
                   id="archived-checklists-heading"
                   className="label-mono text-subtle-foreground"
                 >
-                  Archived checklists ({archivedItems.length})
+                  Archived checklists ({archived.total})
                 </h2>
                 <ul className="mt-3 flex flex-col gap-3">
                   {archivedItems.map((checklist) => (
@@ -383,6 +442,7 @@ export function ChecklistScreen() {
                     />
                   ))}
                 </ul>
+                <ChecklistContinuation state={archived} section="archived" />
               </section>
             ) : null}
           </div>

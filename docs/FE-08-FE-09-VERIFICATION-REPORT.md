@@ -1,6 +1,6 @@
 # FE-08 + FE-09 Verification Report
 
-Date: 2026-12-23 · Branch: `frontend-dev` · Starting baseline: `419eb40` · Implementation checkpoints: FE-08 `4760962`, FE-09 `4872303` · Closure commit: documentation + verification-harness lint cleanup on top of `4872303`.
+Date: 2026-12-23 · Branch: `frontend-dev` · Starting baseline: `419eb40` · Implementation checkpoints: FE-08 `4760962`, FE-09 `4872303` · Independently reviewed closure baseline: `64de968570d8fcc223643f1f124c75df1c0e33aeeae8731cb8fc3608205f7791` · R1 corrective update applied on top of that baseline. The independent combined review's three populated-data retrieval defects are corrected and recorded in `FE-08-FE-09-R1-CORRECTIVE-REPORT.md`; this report reflects the final R1 verification run.
 
 Environment: Windows, Node `v26.15.0`, npm `11.21.3` (GitHub CI on Node 22 remains a later integration gate). Verification used the production build served with the repository's established procedure:
 
@@ -14,12 +14,12 @@ $env:SYMPOSIUM_URL="http://localhost:3100"
 
 | Command | Result |
 |---|---|
-| `npm run lint` | Exit 0 — **0 errors, 25 warnings** (all pre-existing baseline warnings; new FE-08/FE-09 files and scripts add none) |
+| `npm run lint` | Exit 0 — **0 errors, 25 warnings** (all pre-existing baseline warnings; new FE-08/FE-09/R1 files and scripts add none) |
 | `npm run typecheck` | Exit 0 |
-| `npm test` | **392 passed / 67 test files passed**, 1 gated PostgreSQL integration test skipped (68 files / 393 tests total). Baseline was 370; +22 tests added for FE-08/FE-09. |
-| `npm run build` | Exit 0 — Next.js 16.5.1 production build, 39 routes |
-| `npm run verify:fe08` | Exit 0 — **10 groups passed**, 0 console/page errors |
-| `npm run verify:fe09` | Exit 0 — **12 groups passed**, 0 console/page errors |
+| `npm test` | **396 passed / 68 test files passed**, 1 gated PostgreSQL integration test skipped (69 files / 397 tests total). R1 adds 4 boundary tests in `fe08-fe09-r1-boundary.test.ts`. |
+| `npm run build` | Exit 0 — Next.js 16.5.1 production build, 39 static-generation units |
+| `npm run verify:fe08` | Exit 0 — **11 groups passed**, 0 console/page errors (includes R1 Scenario I) |
+| `npm run verify:fe09` | Exit 0 — **13 groups passed**, 0 console/page errors (includes R1 Scenario G) |
 | `node scripts/verify-fe04-r1.mjs` | Exit 0 — **18 browser checks passed** (one obsolete placeholder assertion updated; see §5) |
 | `node scripts/verify-fe05.mjs` | Exit 0 — **21 groups passed** |
 | `node scripts/verify-fe06.mjs` | Exit 0 — **16 groups passed** |
@@ -41,6 +41,7 @@ Passed groups:
 8. **F — Two-tab conflict:** tab 1 saved title; tab 2 edited and attempted stale save -> conflict panel displayed latest saved version and retained tab 2 draft; IndexedDB remained tab 1 title; "Reload latest" recovered; second conflict resolved via "Save as new note" creating exactly one new note with draft while original stayed unchanged.
 9. **G — Read recovery / isolation / cache:** injected read failure then changed status filter -> error panel "Notes could not be loaded"; Retry recovered; positive control verified populated workspace A notes cache entry contains real items and title; switched to Rowan via playground demo controls (which clears query cache) and navigated to `/notes` (SPA/full load), saw empty state, no A titles in DOM, no note cards; cache had a successful workspace B notes query entry with `items: []`, no populated workspace A entry (remaining A entries are non-success pending placeholders with `data: null` from initial hydration), no A titles in cache; direct `/notes/<mainId>` in workspace B returned safe "This note could not be opened" without title; switched back to Avery and note visible again.
 10. **H — Visual/a11y/motion:** captured Obsidian, Pearl, Sand screenshots; verified theme dataset; 390px editor layout has no horizontal overflow, title and Save visible; create dialog receives focus and closes with Escape; keyboard Tab moves focus; reduced-motion fresh context created and opened a note with no errors.
+11. **I — R1 boundaries:** seeded 101 active + 1 archived notes; verified bounded 50 → 100 → 101 load-more with unique canonical hrefs and end state; reload returned to bounded 50; search found the oldest `Boundary note 000` beyond the first page and opened it; tag catalog included tags from the 101st/102nd records; archived lifecycle view found the archived note; seeded 115 observations, verified picker `Load more entities` increased options without duplicate UUIDs, workspace-wide search found and selected `Boundary observation 000` beyond the first graph page, persisted the canonical `noteEntities` link, surfaced the note backlink and kept the selection checked after reload; workspace B showed no cross-workspace note/entity result and direct entity URL returned safe not-found.
 
 Screenshots committed: `docs/screenshots/fe-08/fe08-01-notes-empty.png`, `fe08-02-editor-rich.png`, `fe08-03-collections.png`, `fe08-04-conflict.png`, `fe08-05-obsidian.png`, `fe08-06-pearl.png`, `fe08-07-sand.png`, `fe08-08-mobile.png`.
 
@@ -60,6 +61,7 @@ Passed groups:
 10. **D — Backlinks + archive lifecycle:** Observation Fourier backlink showed "Re-read convolution notes" and checklist title; Observation Wave backlink showed "Write three practice problems"; links navigated to detail. Detail archive dialog preview showed `3 items`, `2 complete`, `2 linked entities`; archived -> list showed Active empty, Archived card; archived detail read-only with disabled checkbox and no Add task; restored. List card archive preview showed `3 items` and `2 entity links`; archive then Restore from list worked.
 11. **E — Isolation/cache/read recovery:** positive control confirmed populated workspace A checklist list cache with real items and title; switch to Rowan (playground) -> `/checklist` empty state, 0 cards, no A title in DOM; successful workspace B checklist cache entry with `items: []`; no populated A cache entries; direct `/checklist/<id>` in B returned safe "This checklist could not be opened" without title; switched back to Avery, injected read failure, client-navigated to `/checklist`, saw "Checklists could not be loaded", Retry loaded the checklist.
 12. **F — Visual/a11y/motion:** captured Obsidian/Pearl/Sand list and detail screenshots; 390px detail had no horizontal overflow with progress visible; create dialog focus + Escape; Space toggled focused item checkbox and reversed it; reduced-motion fresh context progress bar transition computed <= 0.01s.
+13. **G — R1 boundaries:** seeded 101 active + 1 archived checklists; verified bounded 50 → 100 → 101 active pagination with unique ids and end state, bounded reload, and archived lifecycle group directly reachable; the linked task in the oldest checklist (`Boundary checklist 000`) appeared in the Fourier entity workspace, opened the exact checklist/item, survived reload, while the archived task was excluded and an unrelated wave task appeared only for its own entity; seeded 115 observations, selected `Boundary observation 000` beyond the first graph page via picker search to create a task, verified the persisted canonical link, reloaded and confirmed the edit-form selection, and surfaced the task backlink from the target entity; workspace B isolation and direct URL denial passed.
 
 Screenshots committed: `docs/screenshots/fe-09/fe09-01-checklist-empty.png`, `fe09-02-checklist-detail-empty.png`, `fe09-03-items.png`, `fe09-04-progress.png`, `fe09-05-archive-preview.png`, `fe09-06-archived-list.png`, `fe09-07-obsidian.png`, `fe09-08-pearl.png`, `fe09-09-sand.png`, `fe09-10-detail-obsidian.png`, `fe09-11-mobile.png`.
 
@@ -72,6 +74,7 @@ Screenshots committed: `docs/screenshots/fe-09/fe09-01-checklist-empty.png`, `fe
 - `src/adapters/mock/indexeddb/fe08-fe09-migration.test.ts` (1 test): populated v8 -> v9 preservation of every store, attachment bytes preserved, pending generation job resumes and publishes through `MockGenerationRepository` to `succeeded` with revision id, new v9 repositories work.
 - `src/features/notes/notes-model.test.ts` (3 tests): Stage 2 copy conversion with attribution/exact inline+block LaTeX/code/safe source link, structured entity references, tag normalization and local draft round-trip.
 - `src/features/checklist/checklist-model.test.ts` (4 tests): progress including empty/archived; local<->UTC due date round-trip; filter semantics/overdue; deterministic reorder helpers/validation.
+- `src/adapters/mock/indexeddb/fe08-fe09-r1-boundary.test.ts` (4 tests): 101-note bounded offset pages/dedupe/search/tag/entity backlinks/reopen/isolation; 101-checklist pages and indexed backlinks beyond the old prefix with archived/unrelated/workspace isolation; service fallback across 101 checklists with error propagation; 115-observation graph paging and workspace-wide search retrieval/isolation.
 
 Existing tests updated only for the additive schema version: three migration/storage suites expect final version 9 instead of 8 and still pass (including pending generation recovery tests).
 
@@ -86,13 +89,15 @@ Existing tests updated only for the additive schema version: three migration/sto
 
 ## 6. Defects found and fixed during verification
 
+- **R1 independent-review defects (`64de968`):** (A) first-page-only Notes (50) and Checklist (100) lists, tag catalog from the first 100 notes, and Collections first-100 retrieval — corrected with bounded offset infinite pages, canonical UUID dedupe, load-more/loading/retry/end states and paged tag catalog; (B) entity picker limited to the first 100-node graph page and local-array search — corrected with bounded cursor pages plus existing workspace-wide safe entity search merged by canonical UUID; (C) entity workspace checklist backlinks sliced from the first 50 of a 100-checklist page and swallowed detail errors, and note backlinks capped at 100 — corrected with an additive optional indexed `listItemBacklinks` (mock `checklistItemEntities.by-entity`) and an error-propagating bounded paged service fallback, plus continued note backlinks. Boundary fixtures: 101 notes, 101 checklists, linked task beyond the old boundary, and 115 eligible entities. Full root causes, contract notes and evidence: `FE-08-FE-09-R1-CORRECTIVE-REPORT.md`.
 - `MockAttachmentService.upload` initially awaited `Blob.arrayBuffer()` inside an IndexedDB read-write transaction; browser upload verification exposed an auto-commit race that left the intent pending. Bytes are now read before opening the transaction; browser byte-integrity checks pass.
 - Prerender checks rejected `crypto.randomUUID()` in `useRef` initializers on statically prerendered pages; client keys are now generated lazily in event handlers. Dynamic detail routes also set `instant = false` like existing entity pages.
 - Lint cleanup removed unused imports/locals in the new verification scripts; final lint has 0 errors and only the 25 pre-existing warnings.
 
 ## 7. Remaining limitations / gates
 
-- Independent acceptance for FE-08 and FE-09 is pending; this report does not claim independent acceptance.
+- Independent acceptance for FE-08 and FE-09 is pending re-review after the R1 corrections; this report does not claim independent acceptance.
 - PostgreSQL shared-contract execution on System 2 and Node 22 GitHub CI are outstanding integration gates.
-- Future HTTP adapter must bind the shared workspace ports, idempotency operations and BE-05/R1 attachment semantics; no live backend was connected.
+- Future HTTP adapter must bind the shared workspace ports, idempotency operations and BE-05/R1 attachment semantics; no live backend was connected. BE-05/R1 has no entity-scoped checklist backlink RPC; non-indexed adapters use the documented bounded paged fallback (smallest future additive RPC proposal is in the R1 corrective report).
+- Existing `knowledge.search` is bounded to 20 active results and requires at least two characters; archived entities remain reachable via paginated graph browsing, and no search contract was widened.
 - No push or merge performed; changes remain local on `frontend-dev`.

@@ -59,50 +59,81 @@ export function WorkspaceBacklinks({ entityRef }: { entityRef: EntityRef }) {
               Retry
             </Button>
           </div>
-        ) : (notes.data ?? []).length === 0 ? (
+        ) : notes.items.length === 0 ? (
           <p className="mt-2 text-caption text-subtle-foreground">
             No notes are linked to this entity yet.
           </p>
         ) : (
-          <ul className="mt-3 flex flex-col gap-2">
-            {(notes.data ?? []).map((note) => (
-              <li
-                key={note.id}
-                className="rounded-xl border border-hairline bg-surface px-3 py-2.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Link
-                    href={`/notes/${note.id}`}
-                    className="text-ui-sm text-foreground underline-offset-4 hover:underline focus-ring"
-                  >
-                    {note.title}
-                  </Link>
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    {note.status === "archived" ? (
-                      <Badge tone="neutral">Archived</Badge>
-                    ) : null}
-                    <span className="text-caption text-subtle-foreground">
-                      {noteUpdatedLabel(note.updatedAt)}
+          <>
+            <ul className="mt-3 flex flex-col gap-2">
+              {notes.items.map((note) => (
+                <li
+                  key={note.id}
+                  className="rounded-xl border border-hairline bg-surface px-3 py-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Link
+                      href={`/notes/${note.id}`}
+                      className="text-ui-sm text-foreground underline-offset-4 hover:underline focus-ring"
+                    >
+                      {note.title}
+                    </Link>
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      {note.status === "archived" ? (
+                        <Badge tone="neutral">Archived</Badge>
+                      ) : null}
+                      <span className="text-caption text-subtle-foreground">
+                        {noteUpdatedLabel(note.updatedAt)}
+                      </span>
                     </span>
-                  </span>
-                </div>
-                {note.plainTextPreview ? (
-                  <p className="mt-1 line-clamp-2 text-caption text-subtle-foreground">
-                    {note.plainTextPreview}
-                  </p>
-                ) : null}
-                {note.tags.length > 0 ? (
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {note.tags.map((tag) => (
-                      <Badge key={tag} tone="outline">
-                        {tag}
-                      </Badge>
-                    ))}
                   </div>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+                  {note.plainTextPreview ? (
+                    <p className="mt-1 line-clamp-2 text-caption text-subtle-foreground">
+                      {note.plainTextPreview}
+                    </p>
+                  ) : null}
+                  {note.tags.length > 0 ? (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {note.tags.map((tag) => (
+                        <Badge key={tag} tone="outline">
+                          {tag}
+                        </Badge>
+                      ))}
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            {notes.isFetchNextPageError ? (
+              <div role="alert" className="mt-3 flex items-center gap-2">
+                <p className="text-caption text-foreground">
+                  More linked notes could not be loaded.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => notes.fetchNextPage()}
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : notes.hasNextPage ? (
+              <div className="mt-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={notes.isFetchingNextPage}
+                  onClick={() => notes.fetchNextPage()}
+                >
+                  {notes.isFetchingNextPage
+                    ? "Loading more linked notes…"
+                    : `Load more linked notes (${notes.items.length} of ${notes.total})`}
+                </Button>
+              </div>
+            ) : null}
+          </>
         )}
       </section>
 

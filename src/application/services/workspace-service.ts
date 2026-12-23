@@ -1,4 +1,9 @@
-import { SymposiumError, type MutationOptions, type UUID } from "@/domain/contracts";
+import {
+  SymposiumError,
+  type EntityRef,
+  type MutationOptions,
+  type UUID,
+} from "@/domain/contracts";
 import type {
   ActivityList,
   Collection,
@@ -10,6 +15,7 @@ import type {
 import type {
   Checklist,
   ChecklistItem,
+  ChecklistItemBacklink,
   ChecklistList,
   CreateChecklistInput,
   CreateChecklistItemInput,
@@ -93,6 +99,16 @@ export interface WorkspaceServiceApi {
     checklistId: UUID,
     input: ReorderChecklistItemsInput,
   ): Promise<Checklist>;
+  /**
+   * Complete entity-scoped checklist backlinks for the active workspace.
+   * Uses an adapter's indexed association lookup when available and otherwise
+   * pages through the established checklist list/detail contracts without
+   * applying an arbitrary prefix to the result set.
+   */
+  listEntityChecklistBacklinks(
+    entityRef: EntityRef,
+    signal?: AbortSignal,
+  ): Promise<ChecklistItemBacklink[]>;
 
   listCollections(
     query?: CollectionListQuery,
@@ -141,6 +157,56 @@ export interface WorkspaceServiceApi {
   listAttachmentCleanup(limit?: number): Promise<AttachmentCleanupItem[]>;
 }
 
+const BACKLINK_PAGE_SIZE = 100;
+
+function sortBacklinks(
+  backlinks: readonly ChecklistItemBacklink[],
+): ChecklistItemBacklink[] {
+  return [...backlinks].sort((a, b) => {
+    const byUpdated = b.item.updatedAt.localeCompare(a.item.updatedAt);
+    return byUpdated !== 0 ? byUpdated : a.item.id.localeCompare(b.item.id);
+  });
+}
+
+async function collectPagedChecklistBacklinks(
+  repository: ChecklistRepository,
+  entityRef: EntityRef,
+  signal?: AbortSignal,
+): Promise<ChecklistItemBacklink[]> {
+  const matches: ChecklistItemBacklink[] = [];
+  const seen = new Set<string>();
+  let offset = 0;
+  for (;;) {
+    const page = await repository.list(
+      { status: "all", limit: BACKLINK_PAGE_SIZE, offset },
+      signal,
+    );
+    for (const summary of page.items) {
+      const checklist = await repository.get(summary.id, signal);
+      for (const item of checklist.items) {
+        if (item.archivedAt !== null) continue;
+        const linked = item.entities.some(
+          (ref) => ref.type === entityRef.type && ref.id === entityRef.id,
+        );
+        if (!linked) continue;
+        const key = `${checklist.id}:${item.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        matches.push({
+          checklistId: checklist.id,
+          checklistTitle: checklist.title,
+          checklistStatus: checklist.status,
+          checklistVersion: checklist.version,
+          item,
+        });
+      }
+    }
+    offset += page.items.length;
+    if (page.items.length === 0 || offset >= page.total) break;
+  }
+  return sortBacklinks(matches);
+}
+
 export function createWorkspaceService(
   ports: WorkspaceServicePorts,
 ): WorkspaceServiceApi {
@@ -166,6 +232,10 @@ export function createWorkspaceService(
       ports.checklists.archiveItem(id, expectedVersion),
     reorderChecklistItems: (checklistId, input) =>
       ports.checklists.reorder(checklistId, input),
+    listEntityChecklistBacklinks: (entityRef, signal) =>
+      ports.checklists.listItemBacklinks
+        ? ports.checklists.listItemBacklinks(entityRef, signal)
+        : collectPagedChecklistBacklinks(ports.checklists, entityRef, signal),
 
     listCollections: (query, signal) =>
       ports.collections.list(query ?? {}, signal),

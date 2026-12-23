@@ -4,7 +4,7 @@
  * Adapter-neutral interfaces consumed by future HTTP/InMemory adapters; the
  * PostgreSQL implementations live in `src/server/workspace/`.
  */
-import type { MutationOptions, UUID } from "@/domain/contracts";
+import type { EntityRef, MutationOptions, UUID } from "@/domain/contracts";
 import type {
   ArchiveNoteInput,
   CreateNoteInput,
@@ -16,6 +16,7 @@ import type {
 import type {
   Checklist,
   ChecklistItem,
+  ChecklistItemBacklink,
   ChecklistList,
   CreateChecklistInput,
   CreateChecklistItemInput,
@@ -73,6 +74,17 @@ export interface ChecklistRepository {
   updateItem(id: UUID, input: UpdateChecklistItemInput): Promise<ChecklistItem>;
   archiveItem(id: UUID, expectedVersion: number): Promise<ChecklistItem>;
   reorder(checklistId: UUID, input: ReorderChecklistItemsInput): Promise<Checklist>;
+  /**
+   * Optional additive entity-scoped backlink lookup. Adapters with an indexed
+   * association store return every active non-archived item linked to the
+   * entity across all checklists in the active workspace. Adapters without it
+   * are served by the workspace service's bounded paged fallback over
+   * `list`/`get`, so existing implementations stay source-compatible.
+   */
+  listItemBacklinks?(
+    entityRef: EntityRef,
+    signal?: AbortSignal,
+  ): Promise<ChecklistItemBacklink[]>;
 }
 
 export interface CollectionListQuery {
