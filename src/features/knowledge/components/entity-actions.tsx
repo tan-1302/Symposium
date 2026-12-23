@@ -15,17 +15,12 @@ import { Button } from "@/components/ui/button";
 import { toUserMessage } from "@/domain/contracts";
 import type { EntityRef } from "@/domain/contracts";
 import type { GraphViewKey } from "@/domain/graph";
-import {
-  getFallbackPosition,
-  type SelectionDetails,
-} from "@/domain/graph-projection";
+import type { SelectionDetails } from "@/domain/graph-projection";
 
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import { useKnowledgeEditorStore } from "@/features/knowledge/state/knowledge-editor-store";
-import {
-  graphQueryKey,
-  usePlaygroundGraph,
-} from "@/features/playground/queries/use-playground-graph";
+import { graphQueryKey } from "@/features/playground/queries/use-playground-graph";
+import { usePlaygroundProjection } from "@/features/playground/queries/use-playground-view";
 import { applyLayoutToCache } from "@/features/playground/queries/use-layout-persistence";
 import { useShell } from "@/features/shell/shell-provider";
 
@@ -75,20 +70,19 @@ const NUDGE = 16;
  */
 export function NodeArrangeControls({ nodeId }: { nodeId: string }) {
   const view = useShell().view as GraphViewKey;
-  const graph = usePlaygroundGraph(view);
+  const projection = usePlaygroundProjection(view);
   const runtime = useApplicationRuntime();
   const queryClient = useQueryClient();
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  const data = graph.data;
+  const data = projection.data;
   if (!data) return null;
 
-  const index = data.snapshot.nodes.findIndex((node) => node.id === nodeId);
-  if (index < 0) return null;
-
+  const node = data.projection.nodes.find((item) => item.id === nodeId);
+  if (!node) return null;
+  const position = node.position;
   const saved = data.snapshot.layout.positions[nodeId];
-  const position = saved ?? getFallbackPosition(index);
   const key = graphQueryKey(
     runtime.session.workspaceId,
     runtime.session.userId,

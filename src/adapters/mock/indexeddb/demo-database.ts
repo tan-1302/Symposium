@@ -23,11 +23,12 @@ export class DemoDatabase {
   async open(): Promise<IDBPDatabase<DemoDB>> {
     if (!this.dbPromise) {
       this.dbPromise = openDB<DemoDB>(this.name, this.version, {
-        upgrade: (db, oldVersion, _newVersion, tx) =>
+        upgrade: (db, oldVersion, newVersion, tx) =>
           migrateDemoDatabase(
             db,
             oldVersion,
             tx as unknown as { objectStore(name: string): unknown },
+            newVersion ?? this.version,
           ),
         blocked: () => {
           // Another tab still holds an old connection. Read/write operations

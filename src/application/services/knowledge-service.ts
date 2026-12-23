@@ -1,3 +1,4 @@
+import { SymposiumError } from "@/domain/contracts";
 import type {
   EntityRef,
   MutationOptions,
@@ -43,6 +44,11 @@ import type {
 
 import type { GraphManagementRepository } from "@/application/ports/graph-repository";
 import type { GenerationRepository } from "@/application/ports/generation-repository";
+import type { ClusterRepository } from "@/application/ports/cluster-repository";
+import type {
+  SuggestionFilter,
+  SuggestionRepository,
+} from "@/application/ports/suggestion-repository";
 import type { LearningRepository } from "@/application/ports/learning-repository";
 import type { ResearchRepository } from "@/application/ports/research-repository";
 import type { SourceRepository } from "@/application/ports/source-repository";
@@ -57,6 +63,19 @@ import type {
   RequestGenerationOptions,
 } from "@/domain/generation";
 import type { GenerationQuotaDTO } from "@/domain/quota";
+import type {
+  Cluster,
+  ClusterDeleteResult,
+  CreateClusterInput,
+  UpdateClusterInput,
+} from "@/domain/clusters";
+import type {
+  AcceptSuggestionInput,
+  GenerateSuggestionsInput,
+  RejectSuggestionInput,
+  Suggestion,
+  SuggestionAcceptance,
+} from "@/domain/suggestions";
 
 export interface KnowledgePorts {
   readonly graph: GraphManagementRepository;
@@ -66,6 +85,9 @@ export interface KnowledgePorts {
   readonly attachments: AttachmentRepository;
   readonly generation: GenerationRepository;
   readonly session: AppSession;
+  /** FE-07 additive ports; API adapters supply them in the same composition. */
+  readonly clusters?: ClusterRepository;
+  readonly suggestions?: SuggestionRepository;
 }
 
 export interface PlaygroundData {
@@ -75,6 +97,10 @@ export interface PlaygroundData {
 
 export interface PlaygroundDataOptions extends GraphProjectionOptions {
   readonly viewKey?: GraphViewKey;
+  /** Opaque keyset continuation cursor scoped to workspace/actor/view. */
+  readonly cursor?: string | null;
+  /** Bounded page size; defaults to 50 and is capped at 100. */
+  readonly limit?: number;
   readonly signal?: AbortSignal;
 }
 
@@ -210,6 +236,38 @@ export interface KnowledgeServiceApi {
     signal?: AbortSignal,
   ): Promise<GenerationJobDTO>;
   getGenerationQuota(signal?: AbortSignal): Promise<GenerationQuotaDTO>;
+  listClusters(signal?: AbortSignal): Promise<Cluster[]>;
+  createCluster(
+    input: CreateClusterInput,
+    options?: Partial<MutationOptions>,
+  ): Promise<Cluster>;
+  updateCluster(
+    id: string,
+    input: UpdateClusterInput,
+    signal?: AbortSignal,
+  ): Promise<Cluster>;
+  deleteCluster(
+    id: string,
+    options: VersionedDeleteOptions,
+  ): Promise<ClusterDeleteResult>;
+  listSuggestions(
+    filter?: SuggestionFilter,
+    signal?: AbortSignal,
+  ): Promise<Suggestion[]>;
+  generateSuggestions(
+    input: GenerateSuggestionsInput,
+    options?: Partial<MutationOptions>,
+  ): Promise<Suggestion[]>;
+  acceptSuggestion(
+    id: string,
+    input: AcceptSuggestionInput,
+    options?: Partial<MutationOptions>,
+  ): Promise<SuggestionAcceptance>;
+  rejectSuggestion(
+    id: string,
+    input: RejectSuggestionInput,
+    signal?: AbortSignal,
+  ): Promise<Suggestion>;
 }
 
 /**
@@ -230,9 +288,14 @@ export class KnowledgeService implements KnowledgeServiceApi {
     const {
       signal,
       viewKey = "canvas",
+      cursor,
+      limit,
       ...projectionOptions
     } = options;
-    const snapshot = await this.ports.graph.getGraph({ viewKey }, signal);
+    const snapshot = await this.ports.graph.getGraph(
+      { viewKey, cursor, limit },
+      signal,
+    );
 
     return {
       snapshot,
@@ -505,5 +568,91 @@ export class KnowledgeService implements KnowledgeServiceApi {
     signal?: AbortSignal,
   ): Promise<GenerationQuotaDTO> {
     return this.ports.generation.getQuota(signal);
+  }
+
+  private requireClusters(): ClusterRepository {
+    if (!this.ports.clusters) {
+      throw new SymposiumError(
+        "unsupported",
+        "Graph clusters are not available in this adapter.",
+      );
+    }
+    return this.ports.clusters;
+  }
+
+  private requireSuggestions(): SuggestionRepository {
+    if (!this.ports.suggestions) {
+      throw new SymposiumError(
+        "unsupported",
+        "Relationship suggestions are not available in this adapter.",
+      );
+    }
+    return this.ports.suggestions;
+  }
+
+  async listClusters(signal?: AbortSignal): Promise<Cluster[]> {
+    return this.requireClusters().listClusters(signal);
+  }
+
+  async createCluster(
+    input: CreateClusterInput,
+    options: Partial<MutationOptions> = {},
+  ): Promise<Cluster> {
+    return this.requireClusters().createCluster(input, {
+      idempotencyKey: options.idempotencyKey ?? crypto.randomUUID(),
+      signal: options.signal,
+    });
+  }
+
+  async updateCluster(
+    id: string,
+    input: UpdateClusterInput,
+    signal?: AbortSignal,
+  ): Promise<Cluster> {
+    return this.requireClusters().updateCluster(id, input, signal);
+  }
+
+  async deleteCluster(
+    id: string,
+    options: VersionedDeleteOptions,
+  ): Promise<ClusterDeleteResult> {
+    return this.requireClusters().deleteCluster(id, options);
+  }
+
+  async listSuggestions(
+    filter: SuggestionFilter = {},
+    signal?: AbortSignal,
+  ): Promise<Suggestion[]> {
+    return this.requireSuggestions().listSuggestions(filter, signal);
+  }
+
+  async generateSuggestions(
+    input: GenerateSuggestionsInput,
+    options: Partial<MutationOptions> = {},
+  ): Promise<Suggestion[]> {
+    return this.requireSuggestions().generateSuggestions(input, {
+      idempotencyKey: options.idempotencyKey ?? crypto.randomUUID(),
+      signal: options.signal,
+    });
+  }
+
+  async acceptSuggestion(
+    id: string,
+    input: AcceptSuggestionInput,
+    options: Partial<MutationOptions> = {},
+  ): Promise<SuggestionAcceptance> {
+    return this.requireSuggestions().acceptSuggestion(id, input, {
+      idempotencyKey:
+        options.idempotencyKey ?? `suggestion.accept:${id}`,
+      signal: options.signal,
+    });
+  }
+
+  async rejectSuggestion(
+    id: string,
+    input: RejectSuggestionInput,
+    signal?: AbortSignal,
+  ): Promise<Suggestion> {
+    return this.requireSuggestions().rejectSuggestion(id, input, signal);
   }
 }

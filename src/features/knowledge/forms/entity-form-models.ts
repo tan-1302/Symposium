@@ -43,6 +43,8 @@ export interface EntityFormValues {
   readonly dimension: string;
   readonly tags: readonly string[];
   readonly rawThought: string;
+  /** Optional private sensory/experiential context captured with a Self-Observation. */
+  readonly sensoryContext: string;
   /**
    * Canonical server document as loaded. Metadata-only edits must send this
    * unchanged through omission, never reconstruct it from `rawThought`.
@@ -86,6 +88,7 @@ export function defaultFormValues(
     dimension: "",
     tags: [],
     rawThought: "",
+    sensoryContext: "",
     rawContext: null,
     rawEditable: true,
     rawDirty: false,
@@ -144,6 +147,7 @@ export function formSignature(values: EntityFormValues): string {
     dimension: values.dimension,
     tags: values.tags,
     rawThought: values.rawThought,
+    sensoryContext: values.sensoryContext,
     rawContext: values.rawContext,
     rawEditable: values.rawEditable,
     rawDirty: values.rawDirty,
@@ -209,16 +213,29 @@ export function validateObservationCreate(
 export function validateSelfObservationCreate(
   values: EntityFormValues,
 ): FormValidation<CreateObservationInput> {
-  if (!values.title.trim() && !values.rawThought.trim()) {
+  const hasThought = values.rawThought.trim().length > 0;
+  const hasSensory = values.sensoryContext.trim().length > 0;
+  if (!values.title.trim() && !hasThought && !hasSensory) {
     return {
       ok: false,
-      message: "Enter a title or a raw thought.",
+      message: "Enter a title, a raw thought, or sensory context.",
       fieldErrors: {
-        title: "Enter a title or a raw thought.",
-        rawThought: "Enter a title or a raw thought.",
+        title: "Enter a title, a raw thought, or sensory context.",
+        rawThought: "Enter a title, a raw thought, or sensory context.",
       },
     };
   }
+
+  // Private personal context: raw thought stays exact and is composed into a
+  // single plain-text rich document; sensory/experiential context is appended
+  // as a clearly marked private section. No academic classification or source
+  // is required and no AI generation is triggered.
+  const composer = [
+    hasThought ? values.rawThought : "",
+    hasSensory
+      ? `${hasThought ? "\n\n" : ""}Sensory / experiential context:\n${values.sensoryContext}`
+      : "",
+  ].join("");
 
   const input = {
     kind: "self-observation" as const,
@@ -226,9 +243,7 @@ export function validateSelfObservationCreate(
     safeSummary: values.safeSummary,
     dimension: cleanedDimension(values.dimension),
     tags: cleanedTags(values.tags),
-    rawContext: values.rawThought.trim()
-      ? richDocFromPlainText(values.rawThought)
-      : undefined,
+    rawContext: composer.trim() ? richDocFromPlainText(composer) : undefined,
   };
   const parsed = createObservationInputSchema.safeParse(input);
   if (!parsed.success) {

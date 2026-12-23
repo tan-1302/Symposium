@@ -7,7 +7,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import { isSimulatedQuotaResetBlockedError } from "@/domain/quota";
+import { useKnowledgeEditorStore } from "@/features/knowledge/state/knowledge-editor-store";
+import { useGraphDrawStore } from "@/features/playground/state/graph-draw-store";
 import { useGraphSelectionStore } from "@/features/playground/state/graph-selection-store";
+import { useGraphViewStore } from "@/features/playground/state/graph-view-store";
 
 /**
  * Demo-only controls. Application features do not import the demo runtime:
@@ -43,12 +46,20 @@ export function DemoDataControls() {
     // query is created after the cache reset rather than being cancelled by it.
     queryClient.clear();
     clearSelection();
+    useKnowledgeEditorStore.getState().close();
+    useKnowledgeEditorStore.getState().closeArchive();
+    useGraphViewStore.getState().reset();
+    useGraphDrawStore.getState().reset();
     await demoCapabilities.switchSession(sessionId);
   }
 
   async function resetDemo() {
     await demoCapabilities.resetDemoData();
     clearSelection();
+    useKnowledgeEditorStore.getState().close();
+    useKnowledgeEditorStore.getState().closeArchive();
+    useGraphViewStore.getState().reset();
+    useGraphDrawStore.getState().reset();
     // Drop every cached scope (graph views, entity details, archive previews
     // and local search) so a reset can never show pre-reset data.
     queryClient.clear();
@@ -85,7 +96,10 @@ export function DemoDataControls() {
 
   return (
     <details className="pointer-events-auto group w-full max-w-[300px]">
-      <summary className="glass flex h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-full px-3.5">
+      <summary
+        className="glass flex h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-full px-3.5"
+        data-testid="demo-controls-summary"
+      >
         <span className="label-mono text-subtle-foreground">
           Demo · IndexedDB
         </span>

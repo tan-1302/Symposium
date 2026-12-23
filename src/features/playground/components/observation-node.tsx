@@ -7,6 +7,7 @@ import { getObservationKindLabel } from "@/domain/graph";
 
 import type { KnowledgeFlowNode } from "@/features/playground/adapters/flow-adapter";
 import { EntityNodeFrame } from "@/features/playground/components/entity-node-frame";
+import { useNodeDrawRole } from "@/features/playground/state/graph-draw-store";
 
 /**
  * Formal knowledge entity: rectangular card, solid border, title, dimension and
@@ -18,9 +19,11 @@ function ObservationNodeComponent({
   selected,
 }: NodeProps<KnowledgeFlowNode>) {
   const { node } = data;
+  const drawState = useNodeDrawRole(node.id);
 
   return (
     <EntityNodeFrame
+      entityId={node.id}
       variant="observation"
       kindLabel={getObservationKindLabel(node.entityKind)}
       entityOrigin={node.origin}
@@ -28,6 +31,9 @@ function ObservationNodeComponent({
       dimensionLabel={node.dimensionLabel}
       relationshipCount={node.relationshipCount}
       selected={Boolean(selected)}
+      drawState={drawState}
+      primaryClusterLabel={node.primaryClusterLabel ?? null}
+      clusterCount={node.clusterCount ?? 0}
     />
   );
 }

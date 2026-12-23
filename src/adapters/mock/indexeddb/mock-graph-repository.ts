@@ -1,6 +1,7 @@
 import type { IDBPDatabase } from "idb";
 
 import {
+  LIMITS,
   idempotencyScopeKey,
   mutationOptionsSchema,
   normalizeTags,
@@ -15,12 +16,14 @@ import {
 } from "@/domain/contracts";
 import { firstLineOfRichDoc, parseRichDoc } from "@/domain/content";
 import {
+  GRAPH_PAGE_DEFAULT_LIMIT,
   KNOWLEDGE_SEARCH_LIMIT,
   archivePreviewSchema,
   archiveResultSchema,
   connectionSchema,
   createConnectionInputSchema,
   createObservationInputSchema,
+  graphQuerySchema,
   graphSnapshotSchema,
   knowledgeSearchQuerySchema,
   knowledgeSearchResultSchema,
@@ -35,6 +38,8 @@ import {
   type CreateConnectionInput,
   type CreateObservationInput,
   type GraphLayout,
+  type GraphLinkDTO,
+  type GraphNodeDTO,
   type GraphSnapshot,
   type GraphViewKey,
   type KnowledgeSearchQuery,
@@ -75,14 +80,288 @@ export interface MockGraphRepositoryOptions {
   readonly createId?: () => UUID;
   readonly now?: () => string;
   readonly beforeRead?: () => void;
+  /** Async demo-only barrier used to exercise pending-read concurrency. */
+  readonly beforeReadWait?: () => Promise<void>;
   /** Demo-only fault injection for layout-write recovery tests. */
   readonly beforeWrite?: () => void;
 }
+
+const ACTIVE_STATUSES = ["draft", "ready"] as const;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface CursorKey {
+  readonly updatedAt: string;
+  readonly id: string;
+}
+
+type CursorStream =
+  | { readonly kind: "open" }
+  | { readonly kind: "after"; readonly key: CursorKey }
+  | { readonly kind: "exhausted" };
+
+interface GraphCursorState {
+  readonly viewKey: GraphViewKey;
+  readonly node: CursorStream;
+  readonly relationship: CursorStream;
+}
+
+interface CursorHandle {
+  readonly value: unknown;
+  continue(): Promise<CursorHandle | null>;
+}
+
+interface CursorSource {
+  openCursor(
+    range: IDBKeyRange | null,
+    direction?: IDBCursorDirection,
+  ): Promise<CursorHandle | null>;
+  count(range?: IDBKeyRange): Promise<number>;
+}
+
+type CursorStoreName = "observations" | "connections";
 
 function abortIfNeeded(signal?: AbortSignal): void {
   if (signal?.aborted) {
     throw new DOMException("The operation was aborted.", "AbortError");
   }
+}
+
+function cursorKeyPart(key: CursorKey | null): string {
+  return key ? `a:${key.updatedAt},${key.id}` : "x";
+}
+
+function encodeGraphCursor(
+  workspaceId: UUID,
+  userId: UUID,
+  state: GraphCursorState,
+): string {
+  const encoded = [
+    "v1",
+    `w=${workspaceId}`,
+    `a=${userId}`,
+    `k=${state.viewKey}`,
+    `n=${state.node.kind === "after" ? cursorKeyPart(state.node.key) : state.node.kind === "exhausted" ? "x" : "o"}`,
+    `r=${state.relationship.kind === "after" ? cursorKeyPart(state.relationship.key) : state.relationship.kind === "exhausted" ? "x" : "o"}`,
+  ].join("|");
+  if (encoded.length > LIMITS.cursor) {
+    throw new SymposiumError(
+      "internal",
+      "A graph cursor exceeded the configured size limit.",
+    );
+  }
+  return encoded;
+}
+
+function parseCursorStream(raw: string, field: string): CursorStream {
+  if (raw === "o") return { kind: "open" };
+  if (raw === "x") return { kind: "exhausted" };
+  if (!raw.startsWith("a:")) {
+    throw new SymposiumError("validation", `The graph cursor ${field} is invalid.`);
+  }
+  const body = raw.slice(2);
+  const separator = body.indexOf(",");
+  const updatedAt = separator >= 0 ? body.slice(0, separator) : "";
+  const id = separator >= 0 ? body.slice(separator + 1) : "";
+  if (
+    !updatedAt ||
+    Number.isNaN(Date.parse(updatedAt)) ||
+    !UUID_PATTERN.test(id)
+  ) {
+    throw new SymposiumError("validation", `The graph cursor ${field} is invalid.`);
+  }
+  return { kind: "after", key: { updatedAt, id } };
+}
+
+function decodeGraphCursor(
+  raw: string | null | undefined,
+  workspaceId: UUID,
+  userId: UUID,
+  viewKey: GraphViewKey,
+): GraphCursorState {
+  if (!raw) {
+    return {
+      viewKey,
+      node: { kind: "open" },
+      relationship: { kind: "open" },
+    };
+  }
+  if (raw.length > LIMITS.cursor) {
+    throw new SymposiumError(
+      "validation",
+      "The graph cursor is invalid. Reload the first page.",
+    );
+  }
+  const parts = raw.split("|");
+  if (parts.length !== 6 || parts[0] !== "v1") {
+    throw new SymposiumError(
+      "validation",
+      "The graph cursor is invalid. Reload the first page.",
+    );
+  }
+  const fields = new Map<string, string>();
+  for (const part of parts.slice(1)) {
+    const separator = part.indexOf("=");
+    if (separator <= 0) {
+      throw new SymposiumError(
+        "validation",
+        "The graph cursor is invalid. Reload the first page.",
+      );
+    }
+    fields.set(part.slice(0, separator), part.slice(separator + 1));
+  }
+  if (
+    fields.get("w") !== workspaceId ||
+    fields.get("a") !== userId ||
+    fields.get("k") !== viewKey
+  ) {
+    throw new SymposiumError(
+      "validation",
+      "The graph cursor does not belong to this workspace, actor or view.",
+    );
+  }
+  const nodeRaw = fields.get("n");
+  const relationshipRaw = fields.get("r");
+  if (nodeRaw === undefined || relationshipRaw === undefined) {
+    throw new SymposiumError(
+      "validation",
+      "The graph cursor is invalid. Reload the first page.",
+    );
+  }
+  return {
+    viewKey,
+    node: parseCursorStream(nodeRaw, "node"),
+    relationship: parseCursorStream(relationshipRaw, "relationship"),
+  };
+}
+
+function compareDescending(left: CursorKey, right: CursorKey): number {
+  if (left.updatedAt !== right.updatedAt) {
+    return left.updatedAt < right.updatedAt ? 1 : -1;
+  }
+  if (left.id === right.id) return 0;
+  return left.id < right.id ? 1 : -1;
+}
+
+function cursorRange(
+  prefix: readonly (string | number)[],
+  after: CursorKey | undefined,
+): IDBKeyRange {
+  const lower = [...prefix, "", ""];
+  const upper = after
+    ? [...prefix, after.updatedAt, after.id]
+    : [...prefix, "\uffff", "\uffff"];
+  return IDBKeyRange.bound(lower, upper, false, Boolean(after));
+}
+
+function graphStoreIndex(
+  tx: { objectStore(name: string): unknown },
+  storeName: CursorStoreName,
+  indexName: string,
+): CursorSource {
+  const store = tx.objectStore(storeName) as {
+    index(name: string): unknown;
+  };
+  return store.index(indexName) as CursorSource;
+}
+
+async function collectActivePage<T extends CursorKey>(
+  db: IDBPDatabase<DemoDB>,
+  storeName: CursorStoreName,
+  indexName: string,
+  workspaceId: UUID,
+  prefixExtra: readonly string[],
+  stream: CursorStream,
+  limit: number,
+): Promise<{
+  readonly records: T[];
+  readonly last: CursorKey | null;
+  readonly hasMore: boolean;
+}> {
+  if (stream.kind === "exhausted") {
+    return { records: [], last: null, hasMore: false };
+  }
+  const after = stream.kind === "after" ? stream.key : undefined;
+  const tx = db.transaction(storeName, "readonly");
+  const index = graphStoreIndex(tx, storeName, indexName);
+
+  interface StreamHead {
+    cursor: CursorHandle;
+    key: CursorKey;
+  }
+  const heads: StreamHead[] = [];
+  for (const status of ACTIVE_STATUSES) {
+    const prefix = [workspaceId, status, ...prefixExtra];
+    const opened = await index.openCursor(cursorRange(prefix, after), "prev");
+    if (opened) {
+      const record = opened.value as T;
+      heads.push({
+        cursor: opened,
+        key: { updatedAt: record.updatedAt, id: record.id },
+      });
+    }
+  }
+
+  const records: T[] = [];
+  while (records.length < limit && heads.length > 0) {
+    let bestIndex = 0;
+    for (let indexPosition = 1; indexPosition < heads.length; indexPosition += 1) {
+      if (
+        compareDescending(
+          heads[indexPosition]!.key,
+          heads[bestIndex]!.key,
+        ) < 0
+      ) {
+        bestIndex = indexPosition;
+      }
+    }
+    const chosen = heads[bestIndex]!;
+    const record = chosen.cursor.value as T;
+    records.push(record);
+    const nextCursor = await chosen.cursor.continue();
+    if (nextCursor) {
+      const nextRecord = nextCursor.value as T;
+      heads[bestIndex] = {
+        cursor: nextCursor,
+        key: { updatedAt: nextRecord.updatedAt, id: nextRecord.id },
+      };
+    } else {
+      heads.splice(bestIndex, 1);
+    }
+  }
+
+  await tx.done;
+  const lastRecord = records[records.length - 1];
+  return {
+    records,
+    last: lastRecord
+      ? { updatedAt: lastRecord.updatedAt, id: lastRecord.id }
+      : null,
+    hasMore: heads.length > 0,
+  };
+}
+
+async function countActiveIndex(
+  db: IDBPDatabase<DemoDB>,
+  storeName: CursorStoreName,
+  indexName: string,
+  workspaceId: UUID,
+  prefixExtra: readonly string[] = [],
+): Promise<number> {
+  const tx = db.transaction(storeName, "readonly");
+  const index = graphStoreIndex(tx, storeName, indexName);
+  let total = 0;
+  for (const status of ACTIVE_STATUSES) {
+    const prefix = [workspaceId, status, ...prefixExtra];
+    total += await index.count(
+      IDBKeyRange.bound(
+        [...prefix, "", ""],
+        [...prefix, "\uffff", "\uffff"],
+      ),
+    );
+  }
+  await tx.done;
+  return total;
 }
 
 function includesText(value: string | null, needle: string): boolean {
@@ -158,62 +437,321 @@ export class MockGraphRepository implements GraphManagementRepository {
   ): Promise<GraphSnapshot> {
     abortIfNeeded(signal);
     this.options.beforeRead?.();
+    await this.options.beforeReadWait?.();
+    abortIfNeeded(signal);
 
+    const parsedQuery = parseContract(graphQuerySchema, query, "graph query");
     const db = await this.open();
     const workspaceId = this.options.workspaceId;
-    const viewKey: GraphViewKey = query.viewKey ?? "canvas";
+    const viewKey: GraphViewKey = parsedQuery.viewKey ?? "canvas";
+    const limit = parsedQuery.limit ?? GRAPH_PAGE_DEFAULT_LIMIT;
+    const cursorState = decodeGraphCursor(
+      parsedQuery.cursor,
+      workspaceId,
+      this.options.userId,
+      viewKey,
+    );
+    const isSphere = viewKey === "sphere";
 
-    const observationRecords = (
-      await db.getAllFromIndex("observations", "by-workspace", workspaceId)
-    ).filter((record) => record.status !== "archived");
-    const connectionRecords = (
-      await db.getAllFromIndex("connections", "by-workspace", workspaceId)
-    ).filter((record) => record.status !== "archived");
+    const [totalNodes, totalRelationships] = await Promise.all([
+      countActiveIndex(
+        db,
+        "observations",
+        "by-workspace-status-updated",
+        workspaceId,
+      ),
+      countActiveIndex(
+        db,
+        "connections",
+        "by-workspace-status-updated",
+        workspaceId,
+      ),
+    ]);
 
-    const activeNodeIds = new Set(observationRecords.map((node) => node.id));
-    const relationships = [];
-
-    for (const record of connectionRecords) {
-      const verified = await this.verifyMembership(db, record);
-      if (verified.memberIds.some((id) => !activeNodeIds.has(id))) {
+    const observationCache = new Map<string, ObservationRecord>();
+    const loadActiveObservation = async (
+      id: UUID,
+    ): Promise<ObservationRecord> => {
+      const cached = observationCache.get(id);
+      if (cached) return cached;
+      const record = await db.get("observations", id);
+      if (
+        !record ||
+        record.workspaceId !== workspaceId ||
+        record.status === "archived"
+      ) {
         throw new SymposiumError(
           "internal",
           "A relationship references an unavailable observation.",
         );
       }
-      relationships.push(toGraphLinkDto(verified));
+      observationCache.set(id, record);
+      return record;
+    };
+
+    const countIncidentLinks = async (observationId: UUID): Promise<number> => {
+      const rows = await db.getAllFromIndex(
+        "connectionMembers",
+        "by-observation",
+        [workspaceId, observationId],
+      );
+      const connectionIds = new Set(rows.map((row) => row.connectionId));
+      let count = 0;
+      for (const connectionId of connectionIds) {
+        const connection = await db.get("connections", connectionId);
+        if (
+          connection &&
+          connection.workspaceId === workspaceId &&
+          connection.status !== "archived"
+        ) {
+          count += 1;
+        }
+      }
+      return count;
+    };
+
+    const nodePage = await collectActivePage<ObservationRecord>(
+      db,
+      "observations",
+      isSphere
+        ? "by-workspace-status-kind-updated"
+        : "by-workspace-status-updated",
+      workspaceId,
+      isSphere ? ["self-observation"] : [],
+      cursorState.node,
+      limit,
+    );
+
+    const nodeRecords = new Map<string, ObservationRecord>();
+    for (const record of nodePage.records) {
+      observationCache.set(record.id, record);
+      nodeRecords.set(record.id, record);
     }
 
-    const linkCounts = new Map<string, number>();
-    for (const relationship of relationships) {
-      for (const memberId of relationship.memberIds) {
-        linkCounts.set(memberId, (linkCounts.get(memberId) ?? 0) + 1);
+    const linksById = new Map<
+      string,
+      { record: ConnectionRecord; link: GraphLinkDTO }
+    >();
+    const verifyAndAddRelationship = async (
+      record: ConnectionRecord,
+    ): Promise<void> => {
+      if (linksById.has(record.id)) return;
+      if (
+        record.workspaceId !== workspaceId ||
+        record.status === "archived"
+      ) {
+        return;
+      }
+      const verified = await this.verifyMembership(db, record);
+      for (const memberId of verified.memberIds) {
+        await loadActiveObservation(memberId);
+      }
+      linksById.set(record.id, {
+        record: verified,
+        link: toGraphLinkDto(verified),
+      });
+    };
+
+    let relationshipPage: {
+      records: ConnectionRecord[];
+      last: CursorKey | null;
+      hasMore: boolean;
+    } = { records: [], last: null, hasMore: false };
+
+    if (isSphere) {
+      const directCandidates = new Map<string, ConnectionRecord>();
+      for (const selfRecord of nodePage.records) {
+        const rows = await db.getAllFromIndex(
+          "connectionMembers",
+          "by-observation",
+          [workspaceId, selfRecord.id],
+        );
+        for (const connectionId of new Set(
+          rows.map((row) => row.connectionId),
+        )) {
+          const connection = await db.get("connections", connectionId);
+          if (
+            !connection ||
+            connection.workspaceId !== workspaceId ||
+            connection.status === "archived" ||
+            connection.kind !== "self-string" ||
+            !connection.memberIds.includes(selfRecord.id)
+          ) {
+            continue;
+          }
+          directCandidates.set(connection.id, connection);
+        }
+      }
+
+      const sortedDirect = [...directCandidates.values()].sort((a, b) =>
+        compareDescending(
+          { updatedAt: a.updatedAt, id: a.id },
+          { updatedAt: b.updatedAt, id: b.id },
+        ),
+      );
+      for (const relationship of sortedDirect) {
+        const verified = await this.verifyMembership(db, relationship);
+        await verifyAndAddRelationship(verified);
+        for (const memberId of verified.memberIds) {
+          const member = await loadActiveObservation(memberId);
+          nodeRecords.set(member.id, member);
+        }
+      }
+
+      // Bounded one-hop formal context around direct bridges. Direct bridges
+      // are always included intact; this extra optional context is capped per
+      // page so Sphere loading stays bounded while opt-in expansion works
+      // without requiring the formal endpoint to have been on a Canvas page.
+      const bridgeIds = new Set<string>();
+      for (const entry of linksById.values()) {
+        for (const memberId of entry.link.memberIds) {
+          const member = nodeRecords.get(memberId);
+          if (member?.kind === "observation") bridgeIds.add(memberId);
+        }
+      }
+      const contextCandidates = new Map<string, ConnectionRecord>();
+      for (const bridgeId of bridgeIds) {
+        const rows = await db.getAllFromIndex(
+          "connectionMembers",
+          "by-observation",
+          [workspaceId, bridgeId],
+        );
+        for (const connectionId of new Set(
+          rows.map((row) => row.connectionId),
+        )) {
+          if (linksById.has(connectionId)) continue;
+          const connection = await db.get("connections", connectionId);
+          if (
+            !connection ||
+            connection.workspaceId !== workspaceId ||
+            connection.status === "archived" ||
+            !connection.memberIds.includes(bridgeId)
+          ) {
+            continue;
+          }
+          const verified = await this.verifyMembership(db, connection);
+          const members = await Promise.all(
+            verified.memberIds.map((memberId) =>
+              loadActiveObservation(memberId),
+            ),
+          );
+          if (!members.every((member) => member.kind === "observation")) {
+            continue;
+          }
+          contextCandidates.set(connection.id, verified);
+        }
+      }
+      const sortedContext = [...contextCandidates.values()]
+        .sort((a, b) =>
+          compareDescending(
+            { updatedAt: a.updatedAt, id: a.id },
+            { updatedAt: b.updatedAt, id: b.id },
+          ),
+        )
+        .slice(0, limit);
+      for (const relationship of sortedContext) {
+        await verifyAndAddRelationship(relationship);
+        for (const memberId of relationship.memberIds) {
+          const member = await loadActiveObservation(memberId);
+          nodeRecords.set(member.id, member);
+        }
+      }
+    } else {
+      relationshipPage = await collectActivePage<ConnectionRecord>(
+        db,
+        "connections",
+        "by-workspace-status-updated",
+        workspaceId,
+        [],
+        cursorState.relationship,
+        limit,
+      );
+      for (const record of relationshipPage.records) {
+        await verifyAndAddRelationship(record);
       }
     }
 
-    const nodes = observationRecords.map((record) =>
-      toGraphNodeDto(record, linkCounts.get(record.id) ?? 0),
+    const relationshipEntries = [...linksById.values()].sort((a, b) =>
+      compareDescending(
+        { updatedAt: a.record.updatedAt, id: a.record.id },
+        { updatedAt: b.record.updatedAt, id: b.record.id },
+      ),
     );
+    const relationships = relationshipEntries.map((entry) => entry.link);
+
+    const nodes: GraphNodeDTO[] = [];
+    for (const record of nodeRecords.values()) {
+      const linkCount = await countIncidentLinks(record.id);
+      nodes.push(toGraphNodeDto(record, linkCount));
+    }
 
     const layout = await this.getLayoutRecord(db, viewKey);
-    const positions = await db.getAllFromIndex("layoutPositions", "by-layout", [
-      workspaceId,
-      layout.id,
-    ]);
+    const positions: LayoutPositionRecord[] = [];
+    for (const node of nodeRecords.values()) {
+      const position = await db.get(
+        "layoutPositions",
+        `${layout.id}:${node.id}`,
+      );
+      if (
+        position &&
+        position.workspaceId === workspaceId &&
+        position.layoutId === layout.id
+      ) {
+        positions.push(position);
+      }
+    }
 
+    let nextCursor: string | null = null;
+    if (isSphere) {
+      if (nodePage.hasMore && nodePage.last) {
+        nextCursor = encodeGraphCursor(workspaceId, this.options.userId, {
+          viewKey,
+          node: { kind: "after", key: nodePage.last },
+          relationship: { kind: "exhausted" },
+        });
+      }
+    } else if (nodePage.hasMore || relationshipPage.hasMore) {
+      nextCursor = encodeGraphCursor(workspaceId, this.options.userId, {
+        viewKey,
+        node:
+          nodePage.hasMore && nodePage.last
+            ? { kind: "after", key: nodePage.last }
+            : { kind: "exhausted" },
+        relationship:
+          relationshipPage.hasMore && relationshipPage.last
+            ? { kind: "after", key: relationshipPage.last }
+            : { kind: "exhausted" },
+      });
+    }
+
+    const counts = {
+      nodes: totalNodes,
+      relationships: totalRelationships,
+    };
+    const loaded = {
+      nodes: nodes.length,
+      relationships: relationships.length,
+    };
     const snapshot = parseContract(
       graphSnapshotSchema,
       {
         nodes,
         relationships,
-        layout: toLayoutDto(
-          layout,
-          positions.filter((position) =>
-            activeNodeIds.has(position.observationId),
-          ),
-        ),
-        counts: { nodes: nodes.length, relationships: relationships.length },
-        nextCursor: null,
+        layout: toLayoutDto(layout, positions),
+        counts,
+        nextCursor,
+        page: {
+          limit,
+          loaded,
+          total: counts,
+          hasMore: nextCursor !== null,
+          partial:
+            nextCursor !== null ||
+            loaded.nodes < counts.nodes ||
+            loaded.relationships < counts.relationships,
+          scope: isSphere ? "sphere" : "workspace",
+          consistency: "read-committed-keyset",
+        },
       },
       "graph snapshot",
     );

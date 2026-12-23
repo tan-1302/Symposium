@@ -55,6 +55,8 @@ export const idempotencyOperations = [
   "generate:observation",
   "generate:connection",
   "generate:refresh",
+  // FE-07 additive cluster creation operation.
+  "create:cluster",
 ] as const;
 
 export type IdempotencyOperation = (typeof idempotencyOperations)[number];

@@ -14,6 +14,7 @@ import {
   humanizeToken,
   isoDateSchema,
   safeSummarySchema,
+  tagSchema,
   tagsSchema,
   titleSchema,
   uuidSchema,
@@ -54,6 +55,15 @@ export const linkStyleSchema = z
   .strict();
 
 export type LinkStyle = z.infer<typeof linkStyleSchema>;
+
+/** Personal rationale for a Self-String (C03). */
+export const rationaleSchema = z
+  .string()
+  .refine((value) => value.trim().length > 0, "Rationale is required")
+  .refine(
+    (value) => value.length <= LIMITS.description,
+    `Rationale must be at most ${LIMITS.description} characters`,
+  );
 
 export const defaultLinkStyle: LinkStyle = {
   tone: "normal",
@@ -140,13 +150,7 @@ export const connectionSchema = z.union([
     .extend({
       kind: z.literal("self-string"),
       title: titleSchema.nullable(),
-      rationale: z
-        .string()
-        .refine((value) => value.trim().length > 0, "Rationale is required")
-        .refine(
-          (value) => value.length <= LIMITS.description,
-          `Rationale must be at most ${LIMITS.description} characters`,
-        ),
+      rationale: rationaleSchema,
       style: linkStyleSchema,
     })
     .strict()
@@ -233,13 +237,7 @@ export const createConnectionInputSchema = z.union([
   createConnectionBaseSchema
     .extend({
       kind: z.literal("self-string"),
-      rationale: z
-        .string()
-        .refine((value) => value.trim().length > 0, "Rationale is required")
-        .refine(
-          (value) => value.length <= LIMITS.description,
-          `Rationale must be at most ${LIMITS.description} characters`,
-        ),
+      rationale: rationaleSchema,
       style: linkStyleSchema.optional(),
     })
     .strict()
@@ -303,14 +301,7 @@ export const updateConnectionInputSchema = z
     expectedVersion: versionSchema,
     title: titleSchema.nullable().optional(),
     safeSummary: safeSummarySchema.optional(),
-    rationale: z
-      .string()
-      .refine((value) => value.trim().length > 0, "Rationale is required")
-      .refine(
-        (value) => value.length <= LIMITS.description,
-        `Rationale must be at most ${LIMITS.description} characters`,
-      )
-      .optional(),
+    rationale: rationaleSchema.optional(),
     style: linkStyleSchema.optional(),
     memberIds: z.array(uuidSchema).min(2).max(LIMITS.members).optional(),
   })
@@ -435,6 +426,48 @@ export type KnowledgeSearchResult = z.infer<
 export const KNOWLEDGE_SEARCH_LIMIT = 20;
 
 /* ---------------------------------------------------------------------------
+   FE-07 graph filters (D06 search/filter scope)
+   ------------------------------------------------------------------------- */
+
+/**
+ * Safe graph filters. All filters are additive/optional; an absent or empty
+ * field does not restrict the projection. Tags and dimensions match any
+ * selected value (case-insensitive). Cluster membership uses any membership,
+ * not only the primary visual cluster.
+ */
+export const graphFilterSchema = z
+  .object({
+    kinds: z.array(z.enum(observationKinds)).max(2).optional(),
+    origins: z.array(z.enum(observationOrigins)).max(3).optional(),
+    dimensions: z
+      .array(z.string().trim().min(1).max(LIMITS.dimension))
+      .max(20)
+      .optional(),
+    tags: z.array(tagSchema).max(LIMITS.tags).optional(),
+    statuses: z.array(entityStatusSchema).max(3).optional(),
+    relationshipKinds: z.array(z.enum(relationshipKinds)).max(2).optional(),
+    clusterIds: z.array(uuidSchema).max(50).optional(),
+  })
+  .strict();
+
+export type GraphFilters = z.infer<typeof graphFilterSchema>;
+
+export const emptyGraphFilters: GraphFilters = {};
+
+export function graphFilterIsActive(filters: GraphFilters): boolean {
+  return Object.values(filters).some(
+    (value) => Array.isArray(value) && value.length > 0,
+  );
+}
+
+export function activeGraphFilterCount(filters: GraphFilters): number {
+  return Object.values(filters).reduce(
+    (count, value) => count + (Array.isArray(value) ? value.length : 0),
+    0,
+  );
+}
+
+/* ---------------------------------------------------------------------------
    Layout, graph DTOs and safe snapshot
    ------------------------------------------------------------------------- */
 
@@ -555,6 +588,46 @@ export const graphCountsSchema = z
 
 export type GraphCounts = z.infer<typeof graphCountsSchema>;
 
+/**
+ * Bounded graph pagination contract (FE-07-R1).
+ *
+ * Ordering is the approved stable `(updatedAt desc, id desc)` cursor key used
+ * by the PostgreSQL snapshot projection. `counts` on the snapshot are the
+ * authorized workspace totals; `page.loaded` records how many entities this
+ * response materialized. `page` is optional so existing adapter snapshots
+ * that only return complete first pages remain schema compatible.
+ */
+export const GRAPH_PAGE_DEFAULT_LIMIT = LIMITS.pageSizeDefault;
+export const GRAPH_PAGE_MAX_LIMIT = LIMITS.pageSizeMax;
+
+export const graphQuerySchema = z
+  .object({
+    viewKey: z.enum(graphViewKeys).optional(),
+    focusId: uuidSchema.nullable().optional(),
+    cursor: z.string().max(LIMITS.cursor).nullable().optional(),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(GRAPH_PAGE_MAX_LIMIT)
+      .optional(),
+  })
+  .strict();
+
+export const graphPageInfoSchema = z
+  .object({
+    limit: z.number().int().min(1).max(GRAPH_PAGE_MAX_LIMIT),
+    loaded: graphCountsSchema,
+    total: graphCountsSchema,
+    hasMore: z.boolean(),
+    partial: z.boolean(),
+    scope: z.enum(["workspace", "sphere"]),
+    consistency: z.literal("read-committed-keyset"),
+  })
+  .strict();
+
+export type GraphPageInfo = z.infer<typeof graphPageInfoSchema>;
+
 export const graphSnapshotSchema = z
   .object({
     nodes: z.array(graphNodeDtoSchema),
@@ -562,6 +635,7 @@ export const graphSnapshotSchema = z
     layout: graphLayoutSchema,
     counts: graphCountsSchema,
     nextCursor: z.string().nullable(),
+    page: graphPageInfoSchema.optional(),
   })
   .strict();
 
@@ -581,6 +655,10 @@ export interface GraphNode {
   readonly relationshipCount: number;
   readonly status: EntityStatus;
   readonly position: GraphPosition;
+  /** Primary cluster label in Cluster view; presentation only. */
+  readonly primaryClusterLabel?: string | null;
+  /** Number of cluster memberships across all manual clusters. */
+  readonly clusterCount?: number;
 }
 
 export interface GraphEdge {

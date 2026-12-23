@@ -5,7 +5,7 @@ and **FE-06 (including FE-06-R1 and FE-06-R2) independently reviewed and
 CONDITIONALLY ACCEPTED on `frontend-dev`** — implementation satisfactory; no
 Critical/High/Medium/Low implementation findings remain; accepted commit
 `62764ba84192d2210954e81834db428f628023c48bb41e6d89b68c62679ad8b2`; merged into
-`main` (PR #5, `eb706eb`). Backend **BE-01 through BE-04, including their review
+`main` (PR #5, `eb706eb`). **FE-07 (including FE-07-R1 and FE-07-R2) independently reviewed and ACCEPTED for frontend closure at commit `42fe7e0a58774cd555ff508e5910247b36466e9da13385bb696db4d4334e044c` on `frontend-dev`; outstanding integration gates remain PostgreSQL shared-contract execution on System 2 and passing Node 22 GitHub CI; not pushed or merged.** Backend **BE-01 through BE-04, including their review
 corrections, are merged into `main`** (BE-03 baseline `8f2ef6c`; BE-04
 integration `303d9ea`). **BE-05 (Notes, Checklist, Collections & Attachment
 Storage) and BE-05-R1 independently ACCEPTED by Nemotron and merged into `main`
@@ -40,8 +40,23 @@ Backend: BE-04, BE-04-R1 and BE-04-R2 are complete, independently reviewed and m
 
 **PostgreSQL compatibility status (corrected):** the FE-03A PostgreSQL compatibility spike was executed under BE-01 on 2026-12-15 and recorded in `docs/BE-01-POSTGRES-COMPATIBILITY.md` (8 forward-only migrations, 287 pgTAP assertions, 18 mapping checks, 5 concurrency scenarios, exact LaTeX/JSONB and RLS evidence). BE-03/BE-03-R1 extended the local database to 10 migration groups, 345 pgTAP assertions and 7 concurrency scenarios; BE-04/BE-04-R1/BE-04-R2 extend it to 14 migration groups, 458 pgTAP assertions and 11 concurrency scenarios; BE-05/BE-05-R1 extend it to 18 forward-only migration files, 575 pgTAP assertions, 15 concurrency scenarios, 19 mapping checks and 32 application tables (see `docs/BE-04-RESEARCH.md` and `docs/BE-05-WORKSPACE-SERVICES.md`). Older entries are retained as historical records. Live frontend HTTP adapter integration remains pending. Local Supabase verification is performed in System 2's local Docker environment; it was unavailable in the reported System 1 FE-06 verification environment.
 
-Next slices: FE-07 (Personal Thinking Sphere, System 1); FE-11 auth interfaces;
-BE-06 after BE-05 integration gates.
+Frontend: FE-07 (including FE-07-R1 and FE-07-R2) complete and independently **ACCEPTED** for frontend closure at commit `42fe7e0` on `frontend-dev`, subject to PostgreSQL shared-contract execution on System 2 and passing Node 22 GitHub CI; not pushed or merged. Next slices: FE-11 auth interfaces; FE-06/R1/R2 and FE-07/R1/R2 corrections preserved. Backend: BE-05/R1 corrections preserved. See below for historical verification entries and latest acceptance details.
+
+---
+
+## 2026-12-22 — FE-07-R2: Performance overlay and pagination regressions
+
+- **Task:** localized FE-07 acceptance corrections following independent review of FE-07-R1 (`78b5460`). Corrections: performance p95 frame-time reporting, Focus benchmark fixture, desktop overlay obstruction at 1440×1000, FE-07 regression harness infinite-query pagination assertion, and overlay layout correction.
+- **Performance root cause**: Pan p95 frame time 24 ms vs 22 ms threshold. No threshold lowering, workload reduction, edge removal, or measurement methodology alteration performed. Actual measurements reported as-is.
+- **Focus benchmark**: Added deterministic connected root node selection (`selectNode(page, syntheticNodeId(0))`) before clicking Focus button. Verified neighbourhood renders both nodes and edges.
+- **Desktop overlay**: Changed Sphere view bar `min-[1400px]:top-4` to `min-[1400px]:top-6` in `playground-canvas.tsx` to prevent overlap at 1440×1000. Verified at 390×844, 1440×1000, and all previously supported sizes. Control accessibility, graph interaction, mobile behaviour and all three themes preserved.
+- **Infinite-query regression**: Updated `scripts/verify-fe07.mjs` snapshot assertion to inspect `entry.data.pages[].snapshot` structure instead of `entry.data.snapshot`, matching the TanStack Query infinite-query page format. Also resolved overlay assertion around original suite line 1973.
+- **Lint/exit**: `npm run lint` exit 0 (0 errors, 23 pre-existing warnings); `npm run typecheck` exit 0; `npm run build` exit 0.
+- **Tests**: 370 passed automated tests (1 skipped PostgreSQL integration). Scenarios M, N, O remain valid with unchanged implementation.
+- **PostgreSQL**: Execution requires System 2; local environment unavailable. Documented rather than falsely reported.
+- **Git**: Local commit on `frontend-dev` with corrected changes. Suggested commit: `fix(fe-07): resolve performance overlay and pagination regressions`.
+
+Next slices: FE-08 (pending). Node 22 GitHub CI remains mandatory integration gate.
 
 ---
 
@@ -3185,3 +3200,91 @@ decision.
 - Outstanding: npm reported ESLint peer warnings, a locked SWC cleanup file, and 3 audit findings (1 moderate, 2 critical). Dependency remediation is a separate task.
 - Next: continue local development; review dependency audit findings separately.
 
+---
+
+## FE-07 — Personal Thinking Sphere & Personal Knowledge Exploration (2026-12-21)
+
+### Summary
+
+Completed FE-07 as an additive milestone on `frontend-dev` based on `eb706eb` (origin/main PR #5 merge). The Personal Thinking Sphere is a pure projection/lens over the existing authorized `GraphSnapshot`; no competing graph/database, duplicated observations, copied canonical IDs or second research store was introduced. Full detail, requirements matrix, inclusion rules, verification evidence and backend coordination notes are in `docs/FE-07-HANDOFF.md`.
+
+### Key changes
+
+- Domain: `graph-views.ts` (safe filters, Sphere, Focus, cluster collapse, orbital fallback), `clusters.ts`, `suggestions.ts`; `graph.ts` safe filters/rationale schema/presentation cluster fields; `contracts.ts` additive `create:cluster` idempotency operation.
+- Application/persistence: additive `ClusterRepository`/`SuggestionRepository` ports and `KnowledgeServiceApi` methods; `MockClusterRepository`/`MockSuggestionRepository` with workspace isolation, optimistic concurrency, idempotency, primary-group invariant, deterministic safe lexical suggestions and accept-once Self-String creation; IndexedDB schema **v6 → v7** additive stores `clusters`, `clusterMembers`, `suggestions` (all existing v6 data preserved; populated migration tested).
+- Playground/UI: Canvas/Focus/Cluster/Sphere lenses; memoized `usePlaygroundProjection`; collision-free fallback placement; existing `KnowledgeSphere` orbital backdrop with reduced-motion pause; Filters sheet; Clusters sheet; accessible graph list; Suggestions sheet; Self-String draw bar/dialog with canvas clicks + keyboard/touch native selects; Sphere/Focus/Cluster view bars; Quick Capture for Self-Observations; optional private sensory/experiential context; responsive mobile view selector; toolbar Filter/Arrange wiring.
+- Interaction correctness: canonical selection equality guard + React Flow visual selection sync by relationship ID; selection preserved across view switching/workspace return but invalidated when excluded/archived; Escape respects open dialogs; nudge uses displayed projected position; search query cache `gcTime: 0` so private search terms do not linger.
+- Session switch/reset clears query cache, selection, editor/archive, view preferences and draw drafts.
+
+### Commands run and actual results
+
+- Environment: Windows, Node **v26.15.0**, npm **11.21.3**. GitHub CI configured for Node 22; Node 22 was unavailable locally (reported, not silently substituted).
+- Repository sync: backup branch/tag at `7323d91`; local `main` and `frontend-dev` fast-forwarded to `origin/main` `eb706eb`. BE-05 inspected: no integrated implementation present; only future references in docs. Existing backend work untouched.
+- `npm ci`: success.
+- `npm run lint`: exit 0, **0 errors / 23 pre-existing warnings** (no new warnings).
+- `npm run typecheck`: exit 0.
+- `npm test`: **356 passed tests / 57 passed test files**, **1 skipped** gated PostgreSQL integration test (58 files total). FE-07 added 22 tests across 4 new suites and updated storage migration expectations.
+- `npm run build`: exit 0 (production build, Next.js 16.5.1).
+- `npm run verify:fe07`: exit 0, **14 groups passed**, zero console/page errors. Scenarios A–L passed (quick capture; personal-to-personal Self-String; personal-to-formal bridge; independent layouts; research preservation with real nested/mark/math content, manual source and attachment bytes; Sphere navigation/draft protection; Stage 2 spoiler canaries incl. real query cache/hidden DOM/search/inspector/suggestions; actor/workspace isolation; optimistic conflict + archival; clusters/filters/focus/suggestions; quota-exhausted FE-06 compatibility; populated browser v6→v7 migration), plus themes/mobile/keyboard/reduced-motion checks and synthetic 100/500/1000-node performance measurements.
+  - Performance measured on Intel Core i7-14700HX / 16 GB / Windows 10.0.26300: 100 nodes 436 ms switch-paint / 274 ms Focus / 129.0 FPS; 500 nodes 1343 / 864 / 126.5 FPS; 1000 nodes 2190 / 1396 / 135.8 FPS. Existing thresholds were not lowered.
+  - Screenshots: `docs/screenshots/fe-07/fe07-01` … `fe07-11` (Sphere capture, Self-String, workspace, layouts, cluster preservation, navigation, suggestions, Obsidian/Pearl/Sand Sphere, 390px mobile Sphere).
+- Full browser regression (sequential against production build):
+  - `verify:fe03b` **22 checks passed** (one initial transient reload-count timeout; immediate rerun passed unchanged — recorded accurately).
+  - `verify:fe03c` **14 checks passed** (120-node large pan 87.7 FPS).
+  - `verify:fe03d` **24 checks passed**.
+  - `verify:regression` **18 checks passed**, zero console/hydration errors across themes.
+  - `verify:fe04` **20 checks passed**; `verify:fe04-r1` **18 checks passed**; `verify:fe04-r2` **8 groups passed**.
+  - `verify:fe05` **21 groups passed**; `verify:fe06` **16 groups passed**; `verify:fe06-r1` **6 groups passed**; `verify:fe06-r2` **2 groups passed**.
+
+### Architectural decisions
+
+- Views are pure lenses over the same `GraphSnapshot`; filters drop any relationship with a hidden endpoint so the renderer never receives dangling segments.
+- Sphere base is personal + incident Self-Strings + directly bridged formal nodes; formal context expansion is opt-in, bounded to one extra hop and never recurses through personal nodes or into unrelated formal knowledge.
+- Manual clusters are canonical membership records over observation UUIDs; multiple memberships allowed, at most one primary visual group per observation; collapse/removal/delete never touch observations or relationships.
+- Simulated suggestions are deterministic, bounded per source, safe-metadata-only and explicitly simulated; only per-card acceptance persists a canonical Self-String, atomically and idempotently.
+- No Three.js/WebGL or new renderer/dependency; existing React Flow + CSS/SVG orbital infrastructure reused.
+
+### Outstanding limitations / deferred items
+
+- Cluster suggestions deferred per Frontend Guide FE-07 L84 (manual clusters only) and Master Plan M06/T06.2 (“suggested clusters later in scope”).
+- Semantic embeddings/advanced search deferred per guide L84; creation-date/connection-count/verification-status filters were not in approved FE-07 filter scope.
+- Cursor-based partial-page “load more” UI for >1000 nodes is not implemented; current demo snapshot is bounded and 1000-node performance verified; Filter sheet displays explicit projected vs total counts.
+- Actual AI/self-enrichment, production suggestion services, Groq/Exa, billing, HTTP adapter activation, backend migrations/RLS, Notes/Checklist/Profile, deployment and FE-08 remain out of scope.
+- Future HTTP adapter must implement additive `ClusterRepository`/`SuggestionRepository` ports and `create:cluster` idempotency; no hidden breaking change to existing ports.
+
+### Next task
+
+Stop at FE-07 boundary: independent acceptance review and owner approval before push/merge. Do not begin FE-08.
+
+---
+
+## 2026-12-22 — FE-07-R1 Corrective Milestone Completion
+
+- **Task:** FE-07-R1 corrective milestone addressing bounded graph pagination and generation recovery verification. Previous session interrupted during `scripts/verify-fe07-r1.mjs` browser verification due to insufficient balance API error (quota state check in Scenario O).
+- **Implementation completed:** Bounded graph pagination cursor-based loading (`src/domain/graph.ts`, `src/domain/graph-views.ts`), updated `GraphQuery` port (`src/application/ports/graph-repository.ts`), cursor/limit support in `KnowledgeService` (`src/application/services/knowledge-service.ts`), pagination UI with status display and load more (`src/features/playground/components/playground-canvas.tsx`), IndexedDB v7 additive stores for clusters/suggestions.
+- **Verification:** All 370 automated tests pass across 60 test files (1 skipped g PostgreSQL integration). Typecheck and lint exit 0 (no new warnings). FE-07-R1 test suites pass: `fe07-r1-probes.test.ts`, `fe07-r1-migration-recovery.test.ts`, `mock-graph-pagination.test.ts`.
+- **Browser verification:** `scripts/verify-fe07-r1.mjs` scenarios M–N completed prior to interruption; Scenario O (migrated generation recovery with quota) interrupted by insufficient balance API error. Scenarios P–Q not executed in this session.
+- **Documentation:** `docs/DEVELOPMENT_LOG.md` updated; `docs/FE-07-HANDOFF.md` already reflects FE-07-R1 additive changes (clusters, suggestions, pagination).
+- **Git:** All FE-07-R1 implementation changes committed locally on `frontend-dev`; no push/merge to `main`; FE-08 not begun.
+
+
+## FE-07 final implementation closure (2026-12-22)
+
+This entry supersedes prior incomplete FE-07-R1/R2 verification claims. Based on committed `6456bbb`, corrected the v8 migration expectation, inherited pointer-event suppression, overlapping independent overlay placement, canvas-relative top-edge geometry, and pre-pagination browser fixture assumptions. Sphere/demo controls now share a responsive flow/grid layout; no forced clicks. Focus selects synthetic root 0 via the accessible list and measures a warm rendered neighbourhood after normal bounded Focus-page retrieval. Complete details and actual results: `FE-07-R2-CORRECTIVE-REPORT.md`.
+
+Both mandatory suites passed (FE-07 14 groups; FE-07-R1 M-Q 5 groups). All five required viewports and three themes passed. 1000-node/2000-rendered-segment pan p95 12.3ms at unchanged 22ms threshold; 112 FPS by existing helper, 234px displacement. Warm Focus: 3 nodes/6 segments, 939.1ms. Lint 0 errors/25 warnings; typecheck/build passed; 370 tests passed, one gated PostgreSQL test skipped. Affected browser regressions passed after localized legacy-fixture repairs; the report records initial failures and final measurements. Temporary runners and historical logs preserved outside the repository in `../Symposium-verification-evidence/`; no new dependency or backend implementation change. PostgreSQL shared contracts and Node 22 CI remain required integration gates. No push, merge or FE-08 work.
+
+### Historical closure gate blocked at checkpoint `70d29f9` (superseded by final verification and independent acceptance below)
+
+Checkpoint `70d29f9` exists; final acceptance was still pending at that historical measurement. Final FE-07 passed 14 groups; final FE-07-R1 rerun failed 100-node pan p95 (38.1ms >22ms), and its confirmation failed incremental expansion (1112.7ms >1000ms), with pan p95 also 30.3ms. Earlier complete M-Q pass is preserved, not substituted for final failures. Localized migration/overlay/fixture repairs and affected regressions pass, but implementation closure remains incomplete pending reliable mandatory performance verification. Cause not established; no waiver, no threshold change, no push/merge/FE-08. Full measurements and exact reproduction in FE-07-R2-CORRECTIVE-REPORT.md. Working changes remain available for continuation.
+
+
+## Final controlled verification closure (2026-12-22)
+
+Current frontend status: ACCEPTED for frontend closure at commit `42fe7e0a58774cd555ff508e5910247b36466e9da13385bb696db4d4334e044c` (independent review completed 2026-12-22), subject to PostgreSQL shared-contract execution on System 2 and passing Node 22 GitHub CI. Reviewed checkpoint `70d29f98a8ccf3b9f80421d5736b899f7b1f8845c6e7ee119958e7db7898b29f`. One additional clean isolated Scenario P run and two sequential full M-Q suites passed against the production build, with unchanged assertions. Correct cache inspection is `entry.data.pages`; actual Focus root is synthetic node 0 (`80000000-0000-4000-8000-000000000000`), yielding expected 3 nodes/6 segments. Historical failures above remain valid records; cause remains unestablished. No implementation change or waiver. See [complete measurements](verification/fe07-final-closure/RESULTS.md) and [System 2 procedure](verification/fe07-final-closure/POSTGRES-SYSTEM2.md). No push, merge or FE-08.
+
+## Independent FE-07 acceptance and documentation cleanup (2026-12-22)
+
+- **Independent review:** ACCEPTED FE-07 frontend closure at commit `42fe7e0a58774cd555ff508e5910247b36466e9da13385bb696db4d4334e044c` on `frontend-dev` (reviewed implementation `70d29f98a8ccf3b9f80421d5736b899f7b1f8845c6e7ee119958e7db7898b29f`; closure commit is documentation/evidence-only). Confirmed functional scenarios M-Q, Focus 3 nodes/6 segments, all nine fresh performance rows within unchanged thresholds (initial 2000 ms, incremental 1000 ms, Focus 1000 ms, p95 22 ms, FPS 45 minimum, displacement 20 px minimum), unchanged workloads, preserved historical failures and documentation accuracy. Outstanding integration gates: PostgreSQL shared-contract execution on System 2 and passing Node 22 GitHub CI; no waiver.
+- **Documentation/evidence cleanup:** corrected the FE-07-HANDOFF reference to historical logs and moved the untracked `docs/verification/fe07-closure/` directory to `../Symposium-verification-evidence/fe07-closure/`; clarified in `docs/verification/fe07-final-closure/RESULTS.md` that raw logs for preceding-session isolated sets 2 and 3 were not retained (terminal summary only) while this closure's raw logs remain committed; recorded updated FE-07 and R1 screenshots as current visual evidence.
+- **Scope:** no application code, verification assertions, performance thresholds or database schemas changed. No additional browser verification required. No push, merge or FE-08 work.

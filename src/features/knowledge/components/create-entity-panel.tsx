@@ -409,26 +409,45 @@ export function CreateEntityPanel({
         ) : null}
 
         {kind === "self-observation" ? (
-          <Field
-            label="Raw thought"
-            htmlFor="create-raw-thought"
-            hint="Private raw context. Line breaks and consecutive spaces are preserved. It is never shown on the graph or matched by search."
-            error={errors.rawThought}
-          >
-            <Textarea
-              id="create-raw-thought"
-              value={values.rawThought}
-              onChange={(event) =>
-                update({
-                  rawThought: event.target.value,
-                  rawDirty: event.target.value.length > 0,
-                })
-              }
-              placeholder="Capture the thought exactly as it arrived…"
-              disabled={pending}
-              aria-invalid={Boolean(errors.rawThought)}
-            />
-          </Field>
+          <>
+            <Field
+              label="Raw thought (personal context)"
+              htmlFor="create-raw-thought"
+              hint="Private raw context. Line breaks and consecutive spaces are preserved. It is never shown on the graph or matched by search."
+              error={errors.rawThought}
+            >
+              <Textarea
+                id="create-raw-thought"
+                value={values.rawThought}
+                data-testid="create-raw-thought"
+                onChange={(event) =>
+                  update({
+                    rawThought: event.target.value,
+                    rawDirty: event.target.value.length > 0,
+                  })
+                }
+                placeholder="Capture the thought exactly as it arrived…"
+                disabled={pending}
+                aria-invalid={Boolean(errors.rawThought)}
+              />
+            </Field>
+            <Field
+              label="Sensory or experiential context (optional)"
+              htmlFor="create-sensory-context"
+              hint="What you saw, heard, felt or sensed. Private and stored with the personal document, never on the safe graph preview."
+            >
+              <Textarea
+                id="create-sensory-context"
+                value={values.sensoryContext}
+                data-testid="create-sensory-context"
+                onChange={(event) =>
+                  update({ sensoryContext: event.target.value })
+                }
+                placeholder="e.g. Late amber light through a train window, low hum of the engine…"
+                disabled={pending}
+              />
+            </Field>
+          </>
         ) : null}
 
         <Field
@@ -444,6 +463,7 @@ export function CreateEntityPanel({
         >
           <Input
             id={`create-${kind}-title`}
+            data-testid={`create-${kind}-title`}
             value={values.title}
             onChange={(event) => update({ title: event.target.value })}
             placeholder={
@@ -466,6 +486,7 @@ export function CreateEntityPanel({
         >
           <Textarea
             id={`create-${kind}-summary`}
+            data-testid={`create-${kind}-summary`}
             value={values.safeSummary}
             onChange={(event) => update({ safeSummary: event.target.value })}
             placeholder="A safe, shareable preview"
@@ -568,7 +589,7 @@ export function CreateEntityPanel({
             {generating ? "Starting generation…" : "Create & generate"}
           </Button>
         ) : null}
-        <Button type="submit" size="sm" disabled={pending}>
+        <Button type="submit" size="sm" disabled={pending} data-testid="create-entity-submit">
           {pending && !generating ? "Saving…" : `Create ${kindLabel(kind)}`}
         </Button>
       </div>

@@ -107,6 +107,11 @@ export function DemoApplicationProvider({
           demoRuntime.setGenerationQuotaAllowance(units),
         reset: () => demoRuntime.resetGenerationQuota(),
       },
+      graph: {
+        holdNextRead: () => demoRuntime.holdNextGraphReadOnce(),
+        releaseRead: () => demoRuntime.releaseHeldGraphRead(),
+        failNextRead: () => demoRuntime.failNextRead(),
+      },
       queryCache: () =>
         queryClient.getQueryCache().getAll().map((query) => ({
           queryKey: query.queryKey,

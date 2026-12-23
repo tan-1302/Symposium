@@ -780,6 +780,19 @@ try {
   const largeStarted = Date.now();
   await largePage.getByText("Demo · IndexedDB").click();
   await largePage.getByRole("button", { name: /Rowan Diaz/ }).click();
+  await largePage.getByTestId("demo-controls-summary").click();
+  await largePage.waitForFunction((total) => document.querySelector('[data-testid="graph-page-status"]')?.getAttribute("data-total-nodes") === String(total), seeded.nodeCount);
+  for (let continuation = 0; continuation < 80; continuation += 1) {
+    const status = largePage.getByTestId("graph-page-status");
+    if ((await status.getAttribute("data-has-next-page")) !== "true") break;
+    const previousNodes = await status.getAttribute("data-loaded-nodes");
+    const previousRelationships = await status.getAttribute("data-loaded-relationships");
+    await largePage.getByTestId("graph-load-more").click();
+    await largePage.waitForFunction(({ previousNodes, previousRelationships }) => {
+      const status = document.querySelector('[data-testid="graph-page-status"]');
+      return status?.getAttribute("data-loaded-nodes") !== previousNodes || status?.getAttribute("data-loaded-relationships") !== previousRelationships;
+    }, { previousNodes, previousRelationships });
+  }
   await largePage.waitForFunction(
     (expected) => {
       const element = document.querySelector('[aria-label="Graph counts"]');
