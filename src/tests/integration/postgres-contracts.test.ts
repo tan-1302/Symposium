@@ -28,6 +28,10 @@ import { describe, expect, it } from "vitest";
 
 import type { EntityRef } from "@/domain/contracts";
 import { richDocFromPlainText } from "@/domain/content";
+import { adminProviderStatusSchema, credentialMetadataSchema } from "@/domain/account";
+import { AdminService } from "@/server/account/admin-service";
+import { ProfileService } from "@/server/account/profile-service";
+import { CredentialVault, providerCredentialAad, userCredentialAad } from "@/server/crypto/credential-vault";
 import { PostgresGraphRepository } from "@/server/graph/postgres-graph-repository";
 import { PostgresLearningRepository } from "@/server/research/postgres-learning-repository";
 import { PostgresResearchRepository } from "@/server/research/postgres-research-repository";
@@ -119,6 +123,55 @@ function prepareCohortUsers(): void {
   `);
 }
 
+const BE06_ADMIN_ID = "99999999-9999-4999-8999-999999999991";
+const BE06_ADMIN_WORKSPACE = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const BE06_USER_ID = "88888888-8888-4888-8888-888888888881";
+const BE06_USER_WORKSPACE = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1";
+const BE06_KEY_1 = Buffer.alloc(32, 7).toString("base64");
+
+function prepareBe06Users(): void {
+  const createUser = (id: string, email: string, username: string) => `
+    insert into auth.users (
+      id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+      confirmation_token, recovery_token, email_change_token_new, email_change,
+      email_change_token_current, phone_change, phone_change_token,
+      reauthentication_token, created_at, updated_at,
+      raw_app_meta_data, raw_user_meta_data
+    )
+    values (
+      ${lit(id)}, '00000000-0000-0000-0000-000000000000',
+      'authenticated', 'authenticated', ${lit(email)},
+      extensions.crypt(${lit(SEED_PASSWORD)}, extensions.gen_salt('bf')),
+      '2026-12-12T09:00:00Z', '', '', '', '', '', '', '', '',
+      '2026-12-12T09:00:00Z', '2026-12-12T09:00:00Z',
+      '{"provider": "email", "providers": ["email"]}'::jsonb,
+      ${jsonLit({ username })}
+    )
+    on conflict (id) do nothing;`;
+
+  psql(`
+    ${createUser(BE06_ADMIN_ID, "be06.admin@symposium.local", "be06admin")}
+    select private.provision_account(
+      ${lit(BE06_ADMIN_ID)}, 'be06admin', ${lit(BE06_ADMIN_WORKSPACE)}, 'BE-06 admin workspace'
+    );
+    insert into private.admin_roles (user_id, role)
+    values (${lit(BE06_ADMIN_ID)}, 'admin')
+    on conflict (user_id) do nothing;
+
+    ${createUser(BE06_USER_ID, "be06.account@symposium.local", "be06account")}
+    select private.provision_account(
+      ${lit(BE06_USER_ID)}, 'be06account', ${lit(BE06_USER_WORKSPACE)}, 'BE-06 account workspace'
+    );
+
+    delete from private.provider_credentials;
+    delete from private.sponsor_grants where user_id = ${lit(BE06_USER_ID)};
+    delete from private.user_credentials where user_id = ${lit(BE06_USER_ID)};
+    delete from private.usage_policies where user_id = ${lit(BE06_USER_ID)};
+  `);
+}
+
+const sqlBytea = (buffer: Buffer) => `'\\x${buffer.toString("hex")}'::bytea`;
+
 function richBlocks(text: string) {
   return { schemaVersion: 1, blocks: [{ type: "paragraph", inlines: [{ type: "text", text }] }] };
 }
@@ -170,6 +223,7 @@ async function runParity(): Promise<void> {
   }
 
   prepareCohortUsers();
+  prepareBe06Users();
 
   // The shared suites mutate the seeded workspaces; require a fresh seed so the
   // fixture assumptions (empty secondary workspace, one seeded reveal) hold.
@@ -539,6 +593,404 @@ async function runParity(): Promise<void> {
       expect(await researchOf(sameWorkspaceUser).resolveCreateEntry(key)).toEqual({
         status: "unused",
       });
+    });
+  });
+
+  // BE-06 shared-contract parity against PostgreSQL (settings, statistics,
+  // encrypted credential persistence, administration, sponsorship and audit).
+  const be06Admin = await signIn(
+    url,
+    key,
+    "be06.admin@symposium.local",
+    BE06_ADMIN_ID,
+    BE06_ADMIN_WORKSPACE,
+  );
+  const be06User = await signIn(
+    url,
+    key,
+    "be06.account@symposium.local",
+    BE06_USER_ID,
+    BE06_USER_WORKSPACE,
+  );
+  const be06Vault = CredentialVault.fromEnvironment({
+    CREDENTIAL_ENCRYPTION_KEYS: JSON.stringify({ "1": BE06_KEY_1 }),
+    CREDENTIAL_ENCRYPTION_ACTIVE_KEY_VERSION: "1",
+  });
+  const be06Secret = "exa-parity-secret-canary-9001";
+  const be06Envelope = be06Vault.encrypt(
+    be06Secret,
+    userCredentialAad(BE06_USER_ID, "exa"),
+  );
+  const be06ProviderSecret = "exa-sponsored-parity-canary-7002";
+
+  describe("BE-06 account and administration contracts: PostgreSQL", () => {
+    const profileService = new ProfileService({ supabase: be06User.client });
+    const adminService = new AdminService({
+      supabase: be06Admin.client,
+      userId: BE06_ADMIN_ID,
+    });
+
+    it("persists validated settings with optimistic versioning and blocks direct preference writes", async () => {
+      const initial = await profileService.getSettings();
+      expect(initial.settings.appearance.theme).toBe("obsidian");
+      expect(initial.version).toBe(1);
+
+      const updated = await profileService.updateSettings({
+        expectedVersion: 1,
+        appearance: { theme: "sand" },
+        locale: "en-GB",
+        notifications: { weeklyDigest: true },
+      });
+      expect(updated.version).toBe(2);
+      expect(updated.settings.appearance.theme).toBe("sand");
+      expect(updated.settings.locale).toBe("en-GB");
+      expect(updated.settings.notifications.weeklyDigest).toBe(true);
+      expect(updated.settings.notifications.productUpdates).toBe(false);
+
+      await expect(
+        profileService.updateSettings({ expectedVersion: 1, locale: "en" }),
+      ).rejects.toMatchObject({ code: "conflict" });
+
+      const direct = await be06User.client
+        .from("profiles")
+        .update({ preferences: { schemaVersion: 1, appearance: { theme: "pearl" } } })
+        .eq("user_id", BE06_USER_ID);
+      expect(direct.error).not.toBeNull();
+      expect((await profileService.getSettings()).settings.appearance.theme).toBe(
+        "sand",
+      );
+    });
+
+    it("derives workspace-scoped research statistics without cross-user leakage", async () => {
+      psql(`
+        insert into public.observations (id, workspace_id, created_by, kind, origin, title, status)
+        values ('88888888-1111-4111-8111-000000000001', ${lit(BE06_USER_WORKSPACE)},
+                ${lit(BE06_USER_ID)}, 'standard', 'manual', 'BE-06 stats observation', 'ready');
+      `);
+      const stats = await profileService.getStatistics();
+      expect(stats.observations.total).toBe(1);
+      expect(stats.observations.active).toBe(1);
+      expect(stats.observations.archived).toBe(0);
+      expect(stats.notes.total).toBe(0);
+      expect(stats.sources.total).toBe(0);
+
+      const primaryCount = Number(
+        psql(
+          `select count(*) from public.observations where workspace_id = ${lit(WORKSPACE_A)};`,
+        ),
+      );
+      const otherStats = await new ProfileService({
+        supabase: primary.client,
+      }).getStatistics();
+      expect(otherStats.observations.total).toBe(primaryCount);
+    });
+
+    it("stores encrypted personal credentials and returns metadata only", async () => {
+      const saved = psqlJson<unknown>(`
+        set local role service_role;
+        select account_api.save_credential(
+          ${lit(BE06_USER_ID)}, 'exa',
+          ${sqlBytea(be06Envelope.ciphertext)},
+          ${sqlBytea(be06Envelope.nonce)},
+          ${sqlBytea(be06Envelope.authTag)},
+          ${be06Envelope.keyVersion}, 'aes-256-gcm', '9001', null
+        );
+      `);
+      expect(credentialMetadataSchema.parse(saved)).toMatchObject({
+        provider: "exa",
+        configured: true,
+        maskedSuffix: "9001",
+      });
+
+      const stored = psqlJson<{
+        ciphertext: string;
+        nonce: string;
+        authTag: string;
+        keyVersion: number;
+        algorithm: string;
+      }>(`
+        set local role service_role;
+        select account_api.load_credential_ciphertext(
+          ${lit(BE06_USER_ID)}, 'exa'
+        );
+      `);
+      expect(stored.ciphertext.toLowerCase()).toBe(
+        `\\x${be06Envelope.ciphertext.toString("hex")}`.toLowerCase(),
+      );
+      expect(JSON.stringify(stored)).not.toContain(be06Secret);
+      const decrypted = be06Vault.decrypt(
+        {
+          ciphertext: Buffer.from(stored.ciphertext.slice(2), "hex"),
+          nonce: Buffer.from(stored.nonce.slice(2), "hex"),
+          authTag: Buffer.from(stored.authTag.slice(2), "hex"),
+          keyVersion: stored.keyVersion,
+          algorithm: stored.algorithm,
+        },
+        userCredentialAad(BE06_USER_ID, "exa"),
+      );
+      expect(decrypted).toBe(be06Secret);
+
+      const listed = await be06User.client
+        .schema("account_api")
+        .rpc("list_credentials", {});
+      expect(listed.error).toBeNull();
+      const metadata = credentialMetadataSchema.parse(listed.data[0]);
+      expect(metadata.maskedSuffix).toBe("9001");
+      expect(JSON.stringify(metadata)).not.toContain(be06Secret);
+      expect(JSON.stringify(metadata)).not.toContain("ciphertext");
+
+      const otherUser = await signIn(
+        url,
+        key,
+        "parity.secondary@symposium.local",
+        "44444444-4444-4444-8444-444444444444",
+        "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      );
+      const otherList = await otherUser.client
+        .schema("account_api")
+        .rpc("list_credentials", {});
+      expect(otherList.error).toBeNull();
+      expect(otherList.data).toEqual([]);
+
+      const forged = await be06User.client.schema("account_api").rpc(
+        "save_credential",
+        {
+          p_actor_id: BE06_USER_ID,
+          p_provider: "exa",
+          p_ciphertext: "\\x00",
+          p_nonce: "\\x00",
+          p_auth_tag: "\\x00",
+          p_key_version: 1,
+          p_algorithm: "aes-256-gcm",
+          p_masked_suffix: "xxxx",
+          p_expected_version: null,
+        },
+      );
+      expect(forged.error).not.toBeNull();
+    });
+
+    it("resolves credential availability from database policy and sponsorship state", async () => {
+      const personal = await profileService.getUsage();
+      expect(personal.liveUsageAvailable).toBe(false);
+      expect(personal.personalCredentials[0]).toMatchObject({
+        provider: "exa",
+        configured: true,
+      });
+      const availability = await be06User.client
+        .schema("account_api")
+        .rpc("get_credential_availability", {});
+      expect(availability.error).toBeNull();
+      expect(availability.data[0]).toMatchObject({
+        provider: "exa",
+        available: true,
+        source: "personal",
+      });
+    });
+
+    it("enforces administration authorization and supports bounded account listing", async () => {
+      const context = await adminService.getContext();
+      expect(context).toEqual({ userId: BE06_ADMIN_ID, role: "admin" });
+
+      const nonAdmin = new AdminService({
+        supabase: be06User.client,
+        userId: BE06_USER_ID,
+      });
+      await expect(nonAdmin.getContext()).rejects.toMatchObject({
+        code: "forbidden",
+      });
+      await expect(nonAdmin.listUsers({ limit: 1 })).rejects.toMatchObject({
+        code: "forbidden",
+      });
+      await expect(
+        nonAdmin.upsertSponsorGrant(BE06_USER_ID, { provider: "exa", active: true }),
+      ).rejects.toMatchObject({ code: "forbidden" });
+      await expect(
+        nonAdmin.updateSettings({
+          expectedVersion: 1,
+          providers: { exa: { enabled: false } },
+        }),
+      ).rejects.toMatchObject({ code: "forbidden" });
+      await expect(nonAdmin.listAudit({ limit: 10 })).rejects.toMatchObject({
+        code: "forbidden",
+      });
+
+      const firstPage = await adminService.listUsers({ limit: 1 });
+      expect(firstPage.items).toHaveLength(1);
+      expect(firstPage.nextCursor).toBeTruthy();
+      const secondPage = await adminService.listUsers({
+        limit: 1,
+        cursor: firstPage.nextCursor ?? undefined,
+      });
+      expect(secondPage.items).toHaveLength(1);
+      expect(secondPage.items[0]?.userId).not.toBe(firstPage.items[0]?.userId);
+    });
+
+    it("manages sponsorship, sponsored provider credentials and revocation through audited admin RPCs", async () => {
+      const settings = await adminService.getSettings();
+      const enabled = await adminService.updateSettings({
+        expectedVersion: settings.version,
+        providers: { exa: { sponsoredEnabled: true } },
+      });
+      expect(enabled.providers.exa.sponsoredEnabled).toBe(true);
+
+      const providerEnvelope = be06Vault.encrypt(
+        be06ProviderSecret,
+        providerCredentialAad("exa"),
+      );
+      psql(`
+        set local role service_role;
+        select admin_api.save_provider_credential(
+          ${lit(BE06_ADMIN_ID)}, 'exa',
+          ${sqlBytea(providerEnvelope.ciphertext)},
+          ${sqlBytea(providerEnvelope.nonce)},
+          ${sqlBytea(providerEnvelope.authTag)},
+          ${providerEnvelope.keyVersion}, 'aes-256-gcm', '7002', null
+        );
+      `);
+
+      // Personal deletion is service-role-only; remove it through psql so the
+      // sponsored resolution path is exercised deterministically.
+      psql(`
+        set local role service_role;
+        select account_api.delete_credential(${lit(BE06_USER_ID)}, 'exa', null);
+      `);
+
+      const beforeGrant = await be06User.client
+        .schema("account_api")
+        .rpc("get_credential_availability", {});
+      expect(beforeGrant.data[0]).toMatchObject({
+        provider: "exa",
+        available: false,
+        reason: "sponsorship_not_active",
+      });
+
+      const grant = await adminService.upsertSponsorGrant(BE06_USER_ID, {
+        provider: "exa",
+        active: true,
+        dailyUnits: 3,
+        monthlyUnits: 50,
+        concurrencyLimit: 1,
+      });
+      expect(grant.active).toBe(true);
+      expect(grant.dailyUnits).toBe(3);
+      const repeated = await adminService.upsertSponsorGrant(BE06_USER_ID, {
+        provider: "exa",
+        active: true,
+        dailyUnits: 3,
+        monthlyUnits: 50,
+        concurrencyLimit: 1,
+      });
+      expect(repeated.version).toBe(grant.version);
+
+      const sponsored = await be06User.client
+        .schema("account_api")
+        .rpc("get_credential_availability", {});
+      expect(sponsored.data[0]).toMatchObject({
+        provider: "exa",
+        available: true,
+        source: "sponsored",
+      });
+      const sponsorship = await profileService.getSponsorship();
+      expect(sponsorship.eligible).toBe(true);
+
+      const providerStatus = await adminService.listProviders();
+      const exaStatus = adminProviderStatusSchema.parse(
+        providerStatus.items.find((item) => item.provider === "exa"),
+      );
+      expect(exaStatus.credentialConfigured).toBe(true);
+      expect(exaStatus.maskedSuffix).toBe("7002");
+      expect(JSON.stringify(exaStatus)).not.toContain(be06ProviderSecret);
+
+      const revoked = await adminService.upsertSponsorGrant(BE06_USER_ID, {
+        provider: "exa",
+        active: false,
+      });
+      expect(revoked.active).toBe(false);
+      const afterRevoke = await be06User.client
+        .schema("account_api")
+        .rpc("get_credential_availability", {});
+      expect(afterRevoke.data[0]).toMatchObject({
+        provider: "exa",
+        available: false,
+        reason: "sponsorship_not_active",
+      });
+    });
+
+    it("validates usage policies and returns honest admin summaries", async () => {
+      await expect(
+        adminService.upsertUsagePolicy({
+          dailyUnits: -1,
+          monthlyUnits: 100,
+          concurrencyLimit: 1,
+          enabled: true,
+        }),
+      ).rejects.toBeTruthy();
+
+      const policy = await adminService.upsertUsagePolicy({
+        userId: BE06_USER_ID,
+        provider: "exa",
+        dailyUnits: 5,
+        monthlyUnits: 50,
+        concurrencyLimit: 1,
+        enabled: false,
+      });
+      expect(policy.enabled).toBe(false);
+      expect(policy.version).toBe(1);
+      const repeated = await adminService.upsertUsagePolicy({
+        userId: BE06_USER_ID,
+        provider: "exa",
+        dailyUnits: 5,
+        monthlyUnits: 50,
+        concurrencyLimit: 1,
+        enabled: false,
+      });
+      expect(repeated.version).toBe(1);
+
+      const disabled = await be06User.client
+        .schema("account_api")
+        .rpc("get_credential_availability", {});
+      expect(disabled.data[0]).toMatchObject({
+        provider: "exa",
+        available: false,
+        reason: "usage_policy_disabled",
+      });
+
+      const usage = await adminService.getUsage();
+      expect(usage.liveUsageAvailable).toBe(false);
+      expect(usage.usageRecords).toEqual([]);
+      const health = await adminService.getHealth();
+      expect(health.status).toBe("ok");
+      expect(health.liveAiWorker).toBe("not_configured");
+      expect(adminService.listJobs()).toEqual({
+        available: false,
+        items: [],
+        nextCursor: null,
+      });
+    });
+
+    it("records redacted append-only audit events retrievable through bounded admin queries", async () => {
+      const audit = await adminService.listAudit({ limit: 100 });
+      const actions = audit.items.map((item) => item.action);
+      expect(actions).toContain("provider.credential.configured");
+      expect(actions).toContain("sponsor.granted");
+      expect(actions).toContain("sponsor.revoked");
+      expect(actions).toContain("usage_policy.updated");
+      expect(actions).toContain("admin.settings.updated");
+      const serialized = JSON.stringify(audit);
+      expect(serialized).not.toContain(be06Secret);
+      expect(serialized).not.toContain(be06ProviderSecret);
+      expect(serialized).not.toContain("ciphertext");
+      expect(serialized).not.toContain("authTag");
+
+      const single = await adminService.listAudit({ limit: 1 });
+      expect(single.items).toHaveLength(1);
+      expect(single.nextCursor).toBeTruthy();
+      const second = await adminService.listAudit({
+        limit: 1,
+        cursor: single.nextCursor ?? undefined,
+      });
+      expect(second.items).toHaveLength(1);
+      expect(second.items[0]?.id).not.toBe(single.items[0]?.id);
     });
   });
 }

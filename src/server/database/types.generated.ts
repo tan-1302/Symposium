@@ -1,13 +1,127 @@
 // AUTO-GENERATED — do not edit.
 // Source: npx supabase@3.6.0 gen types typescript --local
-// Schemas: public + auth_api + graph_api + research_api (api and private are deliberately not exposed to any client).
+// Schemas: public + auth_api + graph_api + research_api + workspace_api + account_api + admin_api (api and private are deliberately not exposed to any client).
 
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
 
-  "auth_api": {
+  "account_api": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "delete_credential":
+{ Args: { "p_actor_id": string,"p_expected_version"?: number,"p_provider": string }; Returns: Json
+                           },
+"get_credential_availability":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"get_profile_statistics":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"get_settings":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"get_sponsorship":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"get_usage":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"list_credential_ciphertexts":
+{ Args: { "p_after_provider"?: string,"p_after_user_id"?: string,"p_limit"?: number }; Returns: Json
+                           },
+"list_credentials":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"load_credential_ciphertext":
+{ Args: { "p_actor_id": string,"p_provider": string }; Returns: Json
+                           },
+"resolve_credential_source":
+{ Args: { "p_actor_id": string,"p_provider": string }; Returns: Json
+                           },
+"save_credential":
+{ Args: { "p_actor_id": string,"p_algorithm": string,"p_auth_tag": string,"p_ciphertext": string,"p_expected_version"?: number,"p_key_version": number,"p_masked_suffix": string,"p_nonce": string,"p_provider": string }; Returns: Json
+                           },
+"update_settings":
+{ Args: { "p_expected_version": number,"p_preferences": Json }; Returns: Json
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        },"admin_api": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "delete_provider_credential":
+{ Args: { "p_actor_id": string,"p_expected_version"?: number,"p_provider": string }; Returns: Json
+                           },
+"get_admin_context":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"get_admin_health":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"get_admin_settings":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"get_admin_usage":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"list_audit_events":
+{ Args: { "p_action"?: string,"p_after_created_at"?: string,"p_after_id"?: string,"p_limit"?: number,"p_target_type"?: string }; Returns: Json
+                           },
+"list_provider_credential_ciphertexts":
+{ Args: { "p_actor_id": string }; Returns: Json
+                           },
+"list_provider_status":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"list_sponsor_grants":
+{ Args: { "p_after_provider"?: string,"p_after_user_id"?: string,"p_limit"?: number,"p_user_id"?: string }; Returns: Json
+                           },
+"list_usage_policies":
+{ Args: { "p_after_created_at"?: string,"p_after_id"?: string,"p_limit"?: number }; Returns: Json
+                           },
+"list_users":
+{ Args: { "p_after_created_at"?: string,"p_after_user_id"?: string,"p_limit"?: number }; Returns: Json
+                           },
+"load_provider_credential_ciphertext":
+{ Args: { "p_actor_id": string,"p_provider": string }; Returns: Json
+                           },
+"save_provider_credential":
+{ Args: { "p_actor_id": string,"p_algorithm": string,"p_auth_tag": string,"p_ciphertext": string,"p_expected_version"?: number,"p_key_version": number,"p_masked_suffix": string,"p_nonce": string,"p_provider": string }; Returns: Json
+                           },
+"update_admin_settings":
+{ Args: { "p_config": Json,"p_expected_version": number,"p_key": string }; Returns: Json
+                           },
+"upsert_sponsor_grant":
+{ Args: { "p_input": Json,"p_user_id": string }; Returns: Json
+                           },
+"upsert_usage_policy":
+{ Args: { "p_input": Json }; Returns: Json
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        },"auth_api": {
           Tables: {
             [_ in never]: never
           }
@@ -873,7 +987,15 @@ export type CompositeTypes<
   : never
 
 export const Constants = {
-  "auth_api": {
+  "account_api": {
+          Enums: {
+
+          }
+        },"admin_api": {
+          Enums: {
+
+          }
+        },"auth_api": {
           Enums: {
 
           }

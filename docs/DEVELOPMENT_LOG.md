@@ -9,13 +9,19 @@ Critical/High/Medium/Low implementation findings remain; accepted commit
 corrections, are merged into `main`** (BE-03 baseline `8f2ef6c`; BE-04
 integration `303d9ea`). **BE-05 (Notes, Checklist, Collections & Attachment
 Storage) and BE-05-R1 independently ACCEPTED by Nemotron and merged into `main`
-through the BE-05 integration PR**. The local PostgreSQL/Auth foundation has 18
-forward-only migrations, a deterministic seed, **575 pgTAP assertions**, 19
-schema-precise mapping checks, generated types, a gated PostgreSQL
-shared-contract parity suite and a server-side auth/graph/research/workspace
-layer (32 application tables: 21 `public`, 11 `private`; only the narrow
-`auth_api`, `graph_api`, `research_api` and `workspace_api` schemas are exposed
-to PostgREST). The running frontend remains on the IndexedDB demo adapter: no
+through the BE-05 integration PR**. **BE-06 (Profile, Settings, Administration &
+Credential Management) is implemented and locally verified on `backend-dev`**
+from baseline `419eb40` (20 forward-only migrations, deterministic seed,
+**731 pgTAP assertions**, 20 schema-precise mapping checks, 19 concurrency
+scenarios, 37 gated PostgreSQL contract tests and 34 BE-06 HTTP/PostgreSQL
+checks; not pushed or merged). The local PostgreSQL/Auth foundation has 20
+forward-only migrations, a deterministic seed, 19 pgTAP suites / 731 assertions,
+20 schema-precise mapping checks, generated types, a gated PostgreSQL
+shared-contract parity suite and a server-side
+auth/graph/research/workspace/account/admin layer (39 application tables: 21
+`public`, 18 `private`; only the narrow `auth_api`, `graph_api`, `research_api`,
+`workspace_api`, `account_api` and `admin_api` schemas are exposed to
+PostgREST). The running frontend remains on the IndexedDB demo adapter: no
 PostgreSQL connection, real frontend authentication, AI provider or hosted
 storage is wired up.
 
@@ -41,6 +47,62 @@ Backend: BE-04, BE-04-R1 and BE-04-R2 are complete, independently reviewed and m
 **PostgreSQL compatibility status (corrected):** the FE-03A PostgreSQL compatibility spike was executed under BE-01 on 2026-12-15 and recorded in `docs/BE-01-POSTGRES-COMPATIBILITY.md` (8 forward-only migrations, 287 pgTAP assertions, 18 mapping checks, 5 concurrency scenarios, exact LaTeX/JSONB and RLS evidence). BE-03/BE-03-R1 extended the local database to 10 migration groups, 345 pgTAP assertions and 7 concurrency scenarios; BE-04/BE-04-R1/BE-04-R2 extend it to 14 migration groups, 458 pgTAP assertions and 11 concurrency scenarios; BE-05/BE-05-R1 extend it to 18 forward-only migration files, 575 pgTAP assertions, 15 concurrency scenarios, 19 mapping checks and 32 application tables (see `docs/BE-04-RESEARCH.md` and `docs/BE-05-WORKSPACE-SERVICES.md`). Older entries are retained as historical records. Live frontend HTTP adapter integration remains pending. Local Supabase verification is performed in System 2's local Docker environment; it was unavailable in the reported System 1 FE-06 verification environment.
 
 Frontend: FE-07 (including FE-07-R1 and FE-07-R2) complete and independently **ACCEPTED** for frontend closure at commit `42fe7e0` on `frontend-dev`, subject to PostgreSQL shared-contract execution on System 2 and passing Node 22 GitHub CI; not pushed or merged. Next slices: FE-11 auth interfaces; FE-06/R1/R2 and FE-07/R1/R2 corrections preserved. Backend: BE-05/R1 corrections preserved. See below for historical verification entries and latest acceptance details.
+
+---
+
+## 2026-12-23 — BE-06: Profile, Settings, Administration & Credential Management (System 2)
+
+- **Task:** implement BE-06 on `backend-dev` from accepted baseline `419eb40`
+  (matches `origin/main`): profile/settings validation, derived research
+  statistics, encrypted personal and sponsored provider credentials, sponsorship
+  and credential-resolution policy, usage-policy configuration, protected
+  administrative services, append-only audit logging and additive PostgreSQL
+  migrations/types. No live Exa/Groq calls, billing, worker, frontend UI/HTTP
+  adapter activation or push/merge.
+- **Files (high level):** new migrations
+  `supabase/migrations/20261220090000_be06_profile_settings_and_credential_storage.sql`
+  and `20261220090100_be06_admin_services_and_audit.sql`; new
+  `src/domain/{account,credential-policy}.ts`, `src/server/crypto/credential-vault.ts`,
+  `src/server/account/{route-support,rpc,pagination,service-client,profile-service,credential-service,admin-service}.ts`,
+  routes under `src/app/api/v1/{settings,profile/statistics,credentials,sponsorship,usage,admin}/`;
+  pgTAP suites 18–19; unit tests `credential-vault.test.ts`, `account.test.ts`,
+  `pagination.test.ts`, `services.test.ts`; `scripts/account/verify-be06.mjs`
+  (`verify:be06`); additions to `scripts/db/{concurrency-probe,verify-mapping}.mjs`,
+  `src/tests/integration/postgres-contracts.test.ts`, `supabase/config.jsonc`,
+  generated `types.generated.ts`, `.env.example`, `package.json`, README,
+  integration contract C11, database guide addendum.
+- **Decisions:** private tables for credentials/admin/sponsorship/usage/audit
+  (RLS enabled, no browser grants); only narrow `account_api` (12 functions) and
+  `admin_api` (16 functions) added to PostgREST; admin checks inside every RPC
+  plus service-role-only secret writes with explicit actor re-verification;
+  AES-256-GCM via Node crypto with env-managed versioned key ring
+  (`CREDENTIAL_ENCRYPTION_KEYS`, `CREDENTIAL_ENCRYPTION_ACTIVE_KEY_VERSION`),
+  random 12-byte nonce, 16-byte tag, key version per record, user/provider or
+  provider AAD; personal credentials preferred with no silent sponsored fallback;
+  settings writes RPC-only with `SECURITY DEFINER` validation trigger and direct
+  `profiles.preferences` browser update revoked; cursor pagination compares at
+  millisecond precision to avoid timestamp skip/repeat; append-only audit
+  metadata allowlisted; no fabricated usage/job data.
+- **Verification (actual, 2026-12-23):** `npm run lint` exit 0 (0 errors, 25
+  pre-existing warnings; BE-06 files clean); `npm run typecheck` exit 0;
+  `npm test` 64 passed | 1 skipped files / 419 passed | 1 skipped tests; `npm run
+  build` exit 0; `supabase db reset` 20/20 migrations + seed; pgTAP **19 files /
+  731 assertions PASS**; `db:types:check` up to date; `db:verify` **20/20**;
+  `db:concurrency` **19/19**; `db:contracts` (gated) **37/37**; `verify:be06`
+  **34/34** HTTP + PostgreSQL checks; regressions on fresh seeds `verify:be02`
+  51, `verify:be03` 13, `verify:be04` 19, `verify:be05` 34.
+- **Docs:** `docs/BE-06-REQUIREMENTS-MATRIX.md`, `docs/BE-06-HANDOFF.md`
+  (incl. FE-10/FE-11 integration reference), `docs/BE-06-VERIFICATION-REPORT.md`;
+  C11 addendum in `docs/SYMPOSIUM_INTEGRATION_CONTRACT.md`; BE-06 addendum in
+  `docs/SYMPOSIUM_DATABASE_GUIDE.md`; README and `.env.example` updated.
+- **Outstanding risks/limitations:** no live provider calls/usage accounting/
+  billing/atomic reservations/job queue (BE-07/AI-01..04); key-version rotation
+  helpers exist and are unit-tested but operational scheduling/CLI is deferred
+  (manual procedure documented); admin role provisioning via trusted SQL only;
+  no automated audit retention; Node 22 not installed locally (v26.15.1 used;
+  Node 22 CI remains integration gate); local `origin` is a local mirror and no
+  push was performed. Next task: independent BE-06 acceptance, then FE-10/FE-11
+  integration and BE-07/AI-01 as authorized.
 
 ---
 

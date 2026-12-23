@@ -303,3 +303,48 @@ Official references checked for platform behavior (use version matching installe
 - KaTeX options: https://katex.org/docs/options.html
 
 Source baseline: original Product Dossier and Master Plan in latest GitHub ZIP; ADRs 0001â€“0003; actual FE-02 graph code. Cloudflare HTML blueprint was considered but not used as the implementation architecture per owner preference for PostgreSQL. Original dossier's visual colors superseded by ADRs; old milestone ordering superseded only after owner approves new ADR. No independent build or schema verification performed in this document-writing task.
+
+## BE-06 implementation addendum (2026-12-23)
+
+The logical D02/D09 profile/settings/admin/credential/quota/audit structures
+were implemented as additive forward-only migrations 019–020 without altering
+prior accepted migrations or seed behavior:
+
+- **Tables (all in `private`, RLS enabled, zero browser grants):**
+  `user_credentials` (AES-256-GCM ciphertext, 12-byte nonce, 16-byte auth tag,
+  `key_version`, algorithm, masked suffix, version, PK `(user_id, provider)`);
+  `provider_credentials` (same envelope, PK `provider`, provider-bound AAD,
+  `updated_by`); `admin_roles` (explicit global role, separate from workspace
+  membership); `sponsor_grants` (PK `(user_id, provider)`, active flag,
+  nullable non-negative limits, version, timestamps); `admin_settings`
+  (typed provider policy JSONB, versioned); `usage_policies` (global/provider/
+  per-user limits, non-negative checks, `UNIQUE NULLS NOT DISTINCT
+  (user_id, provider)`); `audit_logs` (append-only trigger on UPDATE/DELETE,
+  redacted metadata bounded to 4 KiB, service_role SELECT/INSERT only).
+- **Profile preferences:** `private.profile_preferences_valid` validates a
+  bounded versioned document (`appearance.theme`, `locale`, `generation`,
+  `notifications`); a `SECURITY DEFINER` trigger validates profile rows; direct
+  authenticated UPDATE grant on `profiles.preferences` was revoked while
+  `username`/`bio`/`avatar_path` grants remain. Settings writes use
+  `account_api.get_settings/update_settings` with optimistic profile versions.
+- **Exposed RPC schemas:** `account_api` (12 functions: settings, statistics,
+  credential metadata/availability, sponsorship, usage; service-role-only
+  save/delete/load/list/resolve credential ciphertext APIs) and `admin_api` (16
+  functions: admin context/users/sponsors/settings/providers/usage-policies/
+  admin usage/health/audit; service-role-only provider credential save/delete/
+  load/list). Every admin function calls `private.require_admin_actor()`
+  (deriving `auth.uid()`); secret-write functions re-verify the explicit actor
+  with `private.require_admin_id`. `api` and `private` remain unexposed.
+- **Credential encryption:** plaintext keys never enter PostgreSQL. The Next
+  server-only AES-256-GCM vault (`src/server/crypto/credential-vault.ts`) uses
+  an environment-managed versioned key ring (`CREDENTIAL_ENCRYPTION_KEYS`,
+  `CREDENTIAL_ENCRYPTION_ACTIVE_KEY_VERSION`); records carry `key_version` so
+  decryption follows the stored version during rotation. AAD binds personal
+  ciphertext to `(user_id, provider)` and sponsored ciphertext to `provider`.
+- **Credentials/quotas:** `sponsor_grants` carries sponsored budgets while
+  `usage_policies` carries global/provider/per-user configured limits (seeded
+  global default 100/2000/2, enabled, period `utc_day`). No live usage logs,
+  reservations or job tables were created; those remain AI-01+ schema work.
+- **Verification:** 20 migrations reset + seeded; pgTAP 19 files / 731
+  assertions; mapping 20/20; concurrency 19/19; gated PostgreSQL contracts
+  37/37; generated types up to date. Details: `docs/BE-06-HANDOFF.md`.

@@ -192,27 +192,37 @@ AGENTS.md                        # repository instructions for coding agents
 The PostgreSQL and Supabase Auth foundation lives in `supabase/` and is **not**
 connected to the running frontend: the Playground still uses the IndexedDB demo
 adapter, and API mode fails closed rather than falling back. BE-01/BE-01-R1,
-BE-02/BE-02-R1, BE-03/BE-03-R1, BE-04/BE-04-R1/BE-04-R2 and BE-05/BE-05-R1 (18
-forward-only migration files, deterministic seed, 17 pgTAP suites / 575
-assertions, generated types, server-side mapping and Supabase Auth SSR) are
+BE-02/BE-02-R1, BE-03/BE-03-R1, BE-04/BE-04-R1/BE-04-R2, BE-05/BE-05-R1 and
+BE-06 (20 forward-only migration files, deterministic seed, 19 pgTAP suites /
+731 assertions, generated types, server-side mapping and Supabase Auth SSR) are
 implemented; BE-01 … BE-05 and their review corrections are merged into `main`
-(BE-05/BE-05-R1 independently ACCEPTED and integrated 2026-12-21).
+(BE-05/BE-05-R1 independently ACCEPTED and integrated 2026-12-21). BE-06 is
+implemented and locally verified on `backend-dev`, pending independent
+acceptance.
 
 ```powershell
 npm run db:start        # local Supabase stack (PostgreSQL 17.12) — needs Docker
-npm run db:reset        # apply the 18 migrations + the deterministic seed
-npm run db:test         # pgTAP: 17 suites / 575 assertions
+npm run db:reset        # apply the 20 migrations + the deterministic seed
+npm run db:test         # pgTAP: 19 suites / 731 assertions
 npm run db:types        # regenerate src/server/database/types.generated.ts
 npm run db:types:check  # clean-schema type drift check (no test artifacts)
-npm run db:verify       # C03 mapping, DTO key-set, Stage 2 and FE-03B-BE-05 compatibility checks
-npm run db:concurrency  # fifteen two-session races (provisioning, graph, research, workspace, attachments)
+npm run db:verify       # C03 mapping, DTO key-set, Stage 2 and BE-03..BE-06 security checks
+npm run db:concurrency  # nineteen two-session races (provisioning, graph, research, workspace, attachments, BE-06 credentials/sponsorship)
 npm run verify:be02     # authenticated auth/isolation/stage-2 acceptance (needs running api-mode server)
 npm run verify:be03     # authenticated graph HTTP acceptance (needs running api-mode server)
 npm run verify:be04     # authenticated research/learning HTTP acceptance (needs running api-mode server)
 npm run verify:be05     # BE-05 notes/checklists/collections/attachments HTTP + Storage acceptance (api-mode server + secret env)
+npm run verify:be06     # BE-06 profile/settings/credentials/sponsorship/admin/audit HTTP + PostgreSQL acceptance (api-mode server + credential encryption env)
 npm run db:contracts    # gated: shared contracts against PostgreSQL (SYMPOSIUM_DB_CONTRACTS=1, local stack)
 npm run db:perf         # rollback-safe performance fixtures + EXPLAIN (ANALYZE)
 ```
+
+BE-06 server-only encryption configuration (see `.env.example`; never
+`NEXT_PUBLIC_*`, never committed): `CREDENTIAL_ENCRYPTION_KEYS` (JSON map of
+positive integer version → base64 32-byte key) and
+`CREDENTIAL_ENCRYPTION_ACTIVE_KEY_VERSION`. Use isolated test keys for local
+verification. See [`docs/BE-06-HANDOFF.md`](docs/BE-06-HANDOFF.md) for the
+FE-10/FE-11 integration reference.
 
 - `public` holds scoped resources (profiles, workspaces, observations,
   connections, connection_members, research_entries, layouts) and is read-only
