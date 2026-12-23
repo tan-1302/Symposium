@@ -1,0 +1,80 @@
+# FE-08 — Notes: Handoff
+
+Branch: `frontend-dev` · Starting baseline: `419eb40` (origin/main, PR #7 merge) · Implementation checkpoint commit: `4760962` · Status: implementation and targeted verification complete; independent acceptance pending. No push or merge.
+
+## 1. Summary
+
+FE-08 replaces the Notes placeholder with a complete local Notes workspace backed by shared application ports and the existing IndexedDB demo adapter. It reuses the accepted structured rich-text editor (`ResearchBlockEditor`/`InlineEditor` and `RichDoc`), the graph's safe entity metadata, the workspace shell and design tokens, and BE-05/R1 Notes, Collections and Attachment contracts. Checklist data-layer scaffolding needed by the shared workspace service and the additive v9 migration is included here; the Checklist interface, tests and browser verification are recorded separately in `FE-09-HANDOFF.md` (commit `4872303`).
+
+Delivered capabilities:
+
+- Notes list at `/notes` with search (derived persisted plain text), tag/status filters, tags, empty/filter-empty/loading/error states, and archive/restore with confirmation.
+- Notes editor at `/notes/[id]` with title/tags, structured rich text, exact inline and block LaTeX, headings, paragraphs, lists, formatting, safe links, code blocks, tables, entity reference insertion, and image attachment blocks.
+- Knowledge associations picker using safe graph metadata (no Stage 2 data) with canonical observation/connection UUIDs; backlinks shown in observation and connection workspaces ("Notes and tasks").
+- Explicit "Copy revealed research to note" action on revealed Stage 2 content, creating an attributed note with source links, exact revealed LaTeX and an entity association. Locked Stage 2 content is never read or copied.
+- Collections tab inside Notes using BE-05 entity collections: create/edit, ordered membership with safe metadata, archive/restore and conflict messages.
+- Private note attachments using the BE-05/R1 lifecycle: upload intent with expiry and quotas, ticket upload, authoritative finalize validation (size, MIME signature, parent, state, expiry), failure marking, creator-scoped reads and tombstone removal with durable cleanup. Actual bytes persist across reload and feed revocable preview URLs.
+- Debounced autosave and manual Save with visible status, timestamp and retry; conflict panel with `Reload latest` and `Save as new note`; local draft recovery keyed by workspace/user/note; `beforeunload` and in-app navigation guard; simulated write/read failure seams for recovery verification.
+- Query keys scoped by workspace and user; session switch clears populated cache; cross-workspace direct URLs return safe not-found; attachments are creator-scoped.
+
+## 2. Responsible files
+
+- Domain/shared contracts: `src/domain/contracts.ts` (BE-05 idempotency operation union), `src/application/ports/workspace-repositories.ts` (optional `upload?`/`readBytes?` seams), `src/application/services/workspace-service.ts` (new adapter-neutral service), `src/application/runtime/application-runtime.ts`, `src/application/runtime/application-provider.test.tsx`.
+- IndexedDB/mock adapters: `src/adapters/mock/indexeddb/schema.ts` (v9 additive migration), `mock-notes-repository.ts`, `mock-collection-repository.ts` (+ `MockActivityRepository`), `mock-checklist-repository.ts` (shared data layer), `mock-workspace-attachment-service.ts`, `mock-workspace-support.ts`, `attachments-mappers.ts`; `demo-runtime.ts`, `demo-application-provider.tsx`.
+- Feature UI/state: `src/features/notes/**`, `src/features/workspace/**`, `src/features/research/components/research-block-editor.tsx` (widened structural image attachment prop + optional entity reference add control), `src/features/observations/components/observation-workspace.tsx`, `connection-workspace.tsx`, `workspace-sections.tsx`.
+- Routes: `src/app/(workstation)/notes/page.tsx`, `src/app/(workstation)/notes/[id]/page.tsx`.
+- Tests/verification: `mock-notes-repository.test.ts`, `mock-collection-repository.test.ts`, `mock-workspace-attachments.test.ts`, `fe08-fe09-migration.test.ts`, `src/features/notes/notes-model.test.ts`, `scripts/verify-fe08.mjs`, `scripts/verify-fe04-r1.mjs` (one obsolete placeholder assertion updated — see below).
+- Screenshots: `docs/screenshots/fe-08/fe08-01` … `fe08-08`.
+
+## 3. Architecture and contract decisions
+
+- **Service boundary:** `WorkspaceService` wraps existing `NotesRepository`, `CollectionRepository`, `ActivityRepository`, `ChecklistRepository` and `AttachmentService` ports. No UI component touches IndexedDB directly; domain remains framework-free.
+- **Rich text:** Notes persist `RichDoc` (`schemaVersion: 1`) only. No raw HTML, second editor or second content schema. Document conversion for Stage 2 copy produces validated TipTap nodes through existing `blocksToRichDoc`/`parseRichDoc`.
+- **State/query scope:** TanStack Query keys include workspace and user. Query invalidation covers notes, note detail, backlinks, collections and activity. Unsaved note drafts live in `localStorage` under `symposium.notes.draft.v1:<workspace>:<user>:<noteId>` and never overwrite saved content without explicit resolution.
+- **Mutations:** `create:note`, `create:collection` use the BE-05 idempotency scope and request-hash replay behavior. Note update/archive and collection update/membership/archive use optimistic `expectedVersion`; archive is idempotent at the current version, matching BE-05 SQL.
+- **Notes lifecycle:** BE-05 DELETE archives. Restore calls versioned `update(status: "active")`. Tag normalization trims and de-duplicates case-insensitively while preserving first spelling. Search matches trimmed literal case-insensitive substrings across title, derived plain text and tags.
+- **Collections:** Reused BE-05 observations/connections collections. Ordered membership stores ordinal, resolves safe kind/title/safeSummary/archived metadata only, and rejects duplicate/missing/cross-workspace entities. No note-collection table was invented.
+- **Attachments:** The existing `attachments` IndexedDB store is widened additively for note/research parents (`entityRef` optional for FE-04 compatibility; `state` may be `deleting`; optional `storagePath`/`expiresAt`). Existing FE-04 `MockAttachmentRepository` behavior is unchanged and its tests pass. The new `MockAttachmentService` mirrors BE-05/R1: 15-minute intent expiry, workspace/actor quotas (500 active, 20 pending), creator-scoped access, parent existence re-check at finalize/read, size and byte-signature validation, removal tombstone, and a durable `attachmentCleanup` queue. A transaction-safe upload fix reads Blob bytes before opening the IndexedDB write transaction.
+- **Stage 2 copy:** Only rendered inside revealed Stage 2 views. Attribution includes entity label/type, revision number, copy timestamp and attributed source list; inline/block LaTeX and code are copied exact; citations become safe http(s) links; image blocks become text placeholders rather than cross-parent attachment references. No automatic copy or AI call occurs.
+- **Backlinks:** Observation/connection "Notes & activity" now renders linked notes and checklist tasks from contract queries. Safe note metadata (title, preview, tags, status) only; private note bodies are not indexed into entity endpoints. The single historical placeholder assertion in `scripts/verify-fe04-r1.mjs` was updated to assert the new section content; section navigation/focus assertions were retained.
+
+## 4. IndexedDB schema and migration
+
+`DEMO_DB_VERSION` is now **9** (was 8). The v9 upgrade is additive:
+
+- New stores: `notes`, `noteEntities`, `checklists`, `checklistItems`, `checklistItemEntities`, `collections`, `collectionMembers`, `activityEvents`, `attachmentCleanup`.
+- New indexes: workspace scoping, note/item links, workspace-entity lookups, collection membership, activity workspace/entity, cleanup workspace/attachment.
+- No existing store is deleted or rewritten; no record is normalized or migrated. `fe07-migration.test.ts`, `fe07-r1-migration-recovery.test.ts` and `indexeddb-storage.test.ts` were updated from the old final version 8 to 9 and still pass.
+- `fe08-fe09-migration.test.ts` builds a populated v8 database containing seed graph data, a pending generation job and ready attachment bytes, snapshots every v8 store, reopens at v9, asserts the new stores exist and all prior v8 records are equal, verifies attachment bytes, then resumes and advances the pending generation job through `MockGenerationRepository` to `succeeded` with a published revision id. It also exercises new v9 repositories against the migrated database.
+
+## 5. Security and integrity evidence
+
+- Workspace isolation: repository reads/writes reject records outside the actor's workspace; browser Scenario G switches from workspace A to B, confirms empty B list and no A titles in DOM, checks populated cache control before switch, then verifies no populated A cache entry survives (only non-success pending entries with `data: null` from initial hydration are allowed), verifies a successful B query entry, and confirms direct `/notes/<id>` returns safe not-found.
+- Attachment creator scope: same-workspace and cross-workspace peers cannot list/read/finalize/remove another creator's attachment (unit test); cross-workspace parent upload intent is rejected.
+- Stage 2 protection: locked observation canary is absent from workspace DOM, note search/results and copied content; only explicit reveal exposes copy; exact revealed content is copied with attribution.
+- Integrity: attachment finalize rejects wrong size, wrong MIME signature, expired intent, failed/deleting states and missing parents; repeated finalize is idempotent; remove during upload cannot be resurrected; cleanup drains queue and removes metadata/bytes (unit tests); browser verifies persisted and fetched preview bytes equal uploaded PNG.
+- Concurrency: two-tab browser test verifies stale save conflict does not overwrite newer title, draft stays in UI, `Reload latest` and `Save as new note` both work; simulated write failure preserves draft and local recovery restores it after explicit navigation.
+
+## 6. Verification executed (actual outcomes)
+
+| Command | Outcome |
+|---|---|
+| `npm run lint` | 0 errors, 25 pre-existing warnings (no new warnings) |
+| `npm run typecheck` | Passed |
+| `npm test` | 392 passed tests / 67 passed files; 1 gated PostgreSQL test skipped (68 files, 393 tests) — includes FE-08/FE-09 additions |
+| `npm run build` | Passed production build, 39 routes |
+| `npm run verify:fe08` | 10 groups passed, 0 console/page errors |
+| `npm run verify:fe04-r1` | 18 browser checks passed (after updating the obsolete FE-04 placeholder assertion) |
+| `npm run verify:fe05` | 21 groups passed |
+| `npm run verify:regression` | 18 checks passed across Obsidian/Pearl/Sand |
+
+FE-08 browser groups: empty state; rich editor + exact LaTeX/code/table/link/entity/attachment bytes after reload; invalid MIME/removal cleanup; search/tags/status/archive/restore; collections lifecycle; backlinks + locked-canary protection + revealed copy; save failure/draft recovery/navigation guard; two-tab conflict resolution; read recovery + isolation/cache; themes/mobile/keyboard/reduced motion.
+
+## 7. Known limitations and integration gates
+
+- Frontend-to-backend integration is reserved for a later integration milestone. No live PostgreSQL connection or provider call was made. Backend BE-05/R1 implementation remains untouched.
+- HTTP adapter integration must implement the workspace ports and BE-05/R1 attachment service; `uploadAttachment` falls back to HTTP(S) `PUT` against the signed ticket URL, and previews require the adapter's optional `readBytes` (or a future signed-content fetch). No HTTP adapter was implemented here.
+- Notes remain workspace-scoped (matching BE-05 RLS), while attachments are creator-scoped. Same-workspace members can read notes by contract; cross-workspace access is denied.
+- Table cell editing inherits the accepted research editor; browser verification exercises adding a persisted table block, while `document-model` tests cover structured table markup. Image insertion uses ready note attachments; image blocks referencing later-removed attachments show unavailable (explicit warning in removal confirmation).
+- Collections shown inside Notes are entity collections per BE-05; note-specific collections are not in the accepted backend contract and were not invented.
+- Independent acceptance, PostgreSQL shared-contract execution on System 2, Node 22 GitHub CI and any push/merge remain outstanding gates.

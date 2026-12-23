@@ -3288,3 +3288,61 @@ Current frontend status: ACCEPTED for frontend closure at commit `42fe7e0a58774c
 - **Independent review:** ACCEPTED FE-07 frontend closure at commit `42fe7e0a58774cd555ff508e5910247b36466e9da13385bb696db4d4334e044c` on `frontend-dev` (reviewed implementation `70d29f98a8ccf3b9f80421d5736b899f7b1f8845c6e7ee119958e7db7898b29f`; closure commit is documentation/evidence-only). Confirmed functional scenarios M-Q, Focus 3 nodes/6 segments, all nine fresh performance rows within unchanged thresholds (initial 2000 ms, incremental 1000 ms, Focus 1000 ms, p95 22 ms, FPS 45 minimum, displacement 20 px minimum), unchanged workloads, preserved historical failures and documentation accuracy. Outstanding integration gates: PostgreSQL shared-contract execution on System 2 and passing Node 22 GitHub CI; no waiver.
 - **Documentation/evidence cleanup:** corrected the FE-07-HANDOFF reference to historical logs and moved the untracked `docs/verification/fe07-closure/` directory to `../Symposium-verification-evidence/fe07-closure/`; clarified in `docs/verification/fe07-final-closure/RESULTS.md` that raw logs for preceding-session isolated sets 2 and 3 were not retained (terminal summary only) while this closure's raw logs remain committed; recorded updated FE-07 and R1 screenshots as current visual evidence.
 - **Scope:** no application code, verification assertions, performance thresholds or database schemas changed. No additional browser verification required. No push, merge or FE-08 work.
+
+---
+
+## FE-08 + FE-09 — Notes and Checklist (2026-12-23)
+
+### Summary
+
+Completed FE-08 Notes (implementation checkpoint `4760962`) and FE-09 Checklist (implementation checkpoint `4872303`) on `frontend-dev` from accepted baseline `419eb40` (FE-07 merged through PR #7). This session combined both milestones to reduce coordination overhead, kept separate implementation commits and handoffs, and preserved accepted FE-01 through FE-07 behavior. No backend SQL/RLS/server service was modified; no live database or AI provider was contacted; no push or merge occurred. Independent acceptance remains pending.
+
+### Key changes
+
+- **Shared workspace data layer:** Added `WorkspaceService` over existing BE-05/R1 ports (`NotesRepository`, `ChecklistRepository`, `CollectionRepository`, `ActivityRepository`, `AttachmentService`). Implemented IndexedDB mock adapters: `MockNotesRepository`, `MockChecklistRepository`, `MockCollectionRepository`, `MockActivityRepository`, `MockAttachmentService` (with upload/finalize/fail/content/remove/cleanup/listCleanup and optional adapter `upload`/`readBytes` seams). Extended `idempotencyOperations` with the four BE-05 operations. Attachment store widened additively for note/research parents while preserving FE-04 attachment behavior.
+- **IndexedDB v8 -> v9 additive migration:** New stores `notes`, `noteEntities`, `checklists`, `checklistItems`, `checklistItemEntities`, `collections`, `collectionMembers`, `activityEvents`, `attachmentCleanup`; no existing records rewritten. Populated v8 fixture migration verified in `fe08-fe09-migration.test.ts`, including byte-preserved attachment data and a pending generation job resuming/publishing through `MockGenerationRepository` to `succeeded` with a revision id. Existing migration tests updated only from expected version 8 to 9.
+- **FE-08 Notes UI:** `/notes` list with search/tag/status filters, archive/restore confirmations and Collections tab (BE-05 entity collections, ordered members, archive/restore); `/notes/[id]` editor reusing `ResearchBlockEditor`/`RichDoc` for headings, paragraphs, formatting, safe links, lists, exact inline/block LaTeX, code, tables, entity references and attachment image blocks; knowledge association picker from safe graph metadata; debounced autosave + manual save with timestamp/error/conflict states; local draft recovery (workspace:user:note scoped), `beforeunload` and in-app leave guard; conflict panel with Reload latest / Save as new note; private attachment panel with revocable preview URLs and many-case validation feedback; explicit revealed-only "Copy revealed research to note" with attribution, source links, exact revealed LaTeX and source entity association.
+- **Workspace backlinks:** Observation and connection "Notes & activity" sections now render real "Notes and tasks" backlinks (`WorkspaceBacklinks`) from Notes and Checklist contracts using safe metadata only; FE-04-R1's one obsolete placeholder assertion was updated while retaining navigation/focus assertions.
+- **FE-09 Checklist UI:** `/checklist` list with Active/Archived groups, derived progress bars, archive preview of items/completion/entity links and restore; `/checklist/[id]` with title/description edit, derived progress (`0 of 0` supported), task add/edit, complete/reopen with explicit Undo, accessible Move up/down reorder, removal confirmation, filters (status/priority/overdue/today/next 7 days/no due date/search), local-timezone due input stored as UTC ISO, overflow-safe responsive layout and archived read-only state; entity associations and conflict-safe concurrent updates.
+- **Isolation/security:** Query keys scoped by workspace + user; session switch clears query cache; populated cache positive controls verified; cross-workspace direct note/checklist URLs return safe not-found; attachments are creator-scoped per BE-05/R1; locked Stage 2 canary absent from notes DOM/search/copy; only explicit reveal exposes copy.
+
+### Commands run and actual results
+
+- Environment: Windows, Node `v26.15.0`, npm `11.21.3`. GitHub CI Node 22 remains a later gate.
+- `npm run lint`: exit 0 — **0 errors / 25 pre-existing warnings** (no new warnings).
+- `npm run typecheck`: exit 0.
+- `npm test`: **392 passed tests / 67 passed test files**, 1 gated PostgreSQL test skipped (68 files / 393 tests). Baseline was 370 tests; +22 FE-08/FE-09 tests added across 7 suites.
+- `npm run build`: exit 0 — Next.js 16.5.1 production build, 39 routes.
+- `npm run verify:fe08` (`SYMPOSIUM_URL=http://localhost:3100`): exit 0 — **10 groups passed, 0 console/page errors** (empty; rich content + exact LaTeX + reload + attachment bytes; invalid attachment/removal cleanup; search/tag/archive/restore; collections; backlinks + Stage 2 canary absence + revealed copy; save failure/nav guard/draft recovery; two-tab conflict resolution; read recovery/isolation/cache; themes/mobile/keyboard/reduced motion).
+- `npm run verify:fe09`: exit 0 — **12 groups passed, 0 console/page errors** (empty; create/progress/due UTC/links; complete/undo/reopen; edit/reorder/reload; filters; removal/progress/links/reopen; header edit; create failure/idempotent retry; two-tab stale item + stale reorder; backlinks/archive preview/restore; isolation/cache/read recovery; themes/mobile/keyboard/reduced motion).
+- Browser regressions against the production build: `verify-fe04-r1` **18 checks passed**; `verify-fe05` **21 groups passed**; `verify-fe06` **16 groups passed**; `verify-regression` **18 checks passed** (all three themes, zero console/hydration errors). FE-03B/C/D, FE-04-R2, FE-06-R1/R2 and FE-07/R1 were not rerun because graph layouts/interactions, performance workloads/thresholds, generation logic and historical milestone paths were unchanged; affected shared editor/workspace paths were covered by unit tests plus FE-04-R1/FE-05/FE-06.
+- Screenshots: `docs/screenshots/fe-08/fe08-01` … `fe08-08`; `docs/screenshots/fe-09/fe09-01` … `fe09-11`.
+
+### Architectural decisions
+
+- Reused accepted BE-05/R1 contracts and ports rather than new parallel models; notes/checklists/collections remain workspace-scoped per backend RLS, attachments additionally creator-scoped.
+- Progress is derived from persisted active items only; no duplicate completion summary stored. Checklist item mutations do not bump parent checklist version, matching BE-05/R1; reorder validation requires exact active-item permutation and bumps checklist + item versions.
+- "Delete" is contract archive/tombstone, not hard delete; restore uses versioned update; archived items retain entity link records while leaving progress.
+- Notes canonical format is versioned structured `RichDoc` only, never raw HTML; exact LaTeX source preserved.
+- Collections in Notes use BE-05 knowledge-entity collections; no note-collection table exists in the contract. Checklist list "groups" are Active/Archived lifecycle groups; no separate checklist-group entity exists in BE-05.
+- Due date convention: browser-local `datetime-local` input converted to UTC ISO on write, displayed local, empty = no due date.
+- Attachment upload reads Blob bytes before opening the IndexedDB read-write transaction to avoid auto-commit races; finalize remains authoritative for parent, expiry, state, size and MIME signature validation.
+
+### New documentation / evidence
+
+- `docs/FE-08-FE-09-REQUIREMENTS-MATRIX.md`
+- `docs/FE-08-HANDOFF.md`
+- `docs/FE-09-HANDOFF.md`
+- `docs/FE-08-FE-09-VERIFICATION-REPORT.md`
+- `scripts/verify-fe08.mjs` (`npm run verify:fe08`), `scripts/verify-fe09.mjs` (`npm run verify:fe09`)
+
+### Outstanding limitations / integration gates
+
+- Independent acceptance for FE-08 and FE-09 is pending.
+- PostgreSQL shared-contract execution on System 2 and Node 22 GitHub CI remain required later gates; no live PostgreSQL connection was made.
+- Future HTTP adapter must implement workspace repository ports and BE-05/R1 attachment semantics. `uploadAttachment` supports adapter `upload` or HTTP(S) signed-ticket `PUT`; previews require the adapter's optional `readBytes` (or later signed-content fetch).
+- FE-10/FE-11 were not started. No push, merge, force-push or backend changes occurred.
+
+### Next task
+
+Combined independent acceptance review for FE-08 and FE-09, then owner-authorized integration steps. Do not begin FE-10/FE-11 before acceptance.

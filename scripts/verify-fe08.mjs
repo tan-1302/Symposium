@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 
@@ -14,9 +13,7 @@ const {
   log,
   freshPage,
   readStore,
-  readStores,
   queryCacheEntries,
-  queryCacheText,
   openDemoControls,
   shot,
 } = harness;

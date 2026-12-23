@@ -59,14 +59,6 @@ async function gotoChecklist(page) {
   });
 }
 
-async function progressText(page) {
-  return (
-    (await page.getByTestId("checklist-progress").innerText())
-      .replace(/\s+/g, " ")
-      .trim()
-  );
-}
-
 async function waitForProgress(page, text) {
   await page.waitForFunction(
     (expected) =>
