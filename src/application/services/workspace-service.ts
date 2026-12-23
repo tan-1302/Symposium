@@ -184,7 +184,7 @@ interface BacklinkPassAccumulator {
 }
 
 interface BacklinkPassResult {
-  readonly snapshot: string;
+  readonly revision: number | null;
   readonly details: Map<string, string>;
   readonly matches: ChecklistItemBacklink[];
 }
@@ -243,7 +243,7 @@ async function runChecklistBacklinkPass(
     },
   });
   return {
-    snapshot: traversal.snapshot,
+    revision: traversal.revision,
     details: traversal.value.details,
     matches: traversal.value.matches,
   };
@@ -263,8 +263,8 @@ function detailSnapshotsEqual(
 /**
  * Fallback traversal for adapters without an indexed entity-backlink lookup.
  *
- * Consistency guarantee: two complete passes over the snapshot-validated
- * checklist ordering must agree on the ordered head/total snapshot and on the
+ * Consistency guarantee: two complete passes over the revision-validated
+ * checklist pages must agree on the authoritative dataset revision and on the
  * full detail fingerprint (checklist header + active items/entity links) of
  * every checklist. Any concurrent header/order/membership/link mutation causes
  * a bounded restart; continuous mutation or permanent instability surfaces
@@ -289,7 +289,7 @@ async function collectPagedChecklistBacklinks(
         signal,
       );
       if (
-        firstPass.snapshot === secondPass.snapshot &&
+        firstPass.revision === secondPass.revision &&
         detailSnapshotsEqual(firstPass.details, secondPass.details)
       ) {
         return sortBacklinks(secondPass.matches);

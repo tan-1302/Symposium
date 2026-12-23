@@ -1,6 +1,6 @@
 # FE-09 — Checklist: Handoff
 
-Branch: `frontend-dev` · Starting baseline: `419eb40` · Implementation checkpoint commit: `4872303` · Reviewed closure baseline: `64de968` · R1 correction commit: `3a06904` · Status: implementation complete; R1 populated-boundary and R2 concurrent-mutation corrections implemented and verified; independent re-acceptance pending. No push or merge.
+Branch: `frontend-dev` · Starting baseline: `419eb40` · Implementation checkpoint commit: `4872303` · Reviewed closure baseline: `64de968` · R1 correction commit: `3a06904` · R2 correction commit: `4e0b7d5` · Status: implementation complete; R1 populated-boundary, R2 concurrent-mutation and R3 authoritative-revision/atomic-backlink corrections implemented and verified; independent re-acceptance pending. No push or merge.
 
 ## 1. Summary
 
@@ -52,15 +52,15 @@ Shared additive v9 migration (documented in `FE-08-HANDOFF.md`): `checklists`, `
 |---|---|
 | `npm run lint` | 0 errors, 25 pre-existing warnings (no new warnings) |
 | `npm run typecheck` | Passed |
-| `npm test` | 428 passed / 69 files passed; 1 gated PostgreSQL test skipped (429 tests / 70 files) |
+| `npm test` | 436 passed / 70 files passed; 1 gated PostgreSQL test skipped (437 tests / 71 files) |
 | `npm run build` | Passed production build, 39 static-generation units |
-| `npm run verify:fe09` | 14 groups passed, 0 console/page errors (includes Scenario G R1 and Scenario H R2) |
+| `npm run verify:fe09` | 15 groups passed, 0 console/page errors (includes Scenario G R1, Scenario H R2, Scenario I R3) |
 | `node scripts/verify-fe04-r1.mjs` | 18 checks passed |
 | `node scripts/verify-fe05.mjs` | 21 groups passed |
 | `node scripts/verify-fe06.mjs` | 16 groups passed |
 | `node scripts/verify-regression.mjs` | 18 checks passed across all themes |
 
-FE-09 browser groups: empty state; checklist + 3 items with derived progress, priorities/status/overdue labels, entity links and local->UTC due dates; complete/undo/reopen/re-complete; edit + reorder persistence across reload; all filters; removal progress 100% + link preservation + reopen 50% across reload; header edit; create failure + idempotent retry; two-tab item edit and reorder conflict protection; workspace backlinks + archive previews + detail/list archive/restore; isolation/cache/read recovery; themes, 390px layout, keyboard and reduced motion; **R1 Scenario G** (101-checklist pagination/lifecycle grouping, backlinks beyond the old prefix with archived/unrelated exclusions, 115-entity picker task association across reload, isolation); **R2 Scenario H** (two-tab archive/restore/create, outstanding held-page mutation snapshot conflict + bounded auto-restart, accurate totals/dedupe/end state, archived grouping).
+FE-09 browser groups: empty state; checklist + 3 items with derived progress, priorities/status/overdue labels, entity links and local->UTC due dates; complete/undo/reopen/re-complete; edit + reorder persistence across reload; all filters; removal progress 100% + link preservation + reopen 50% across reload; header edit; create failure + idempotent retry; two-tab item edit and reorder conflict protection; workspace backlinks + archive previews + detail/list archive/restore; isolation/cache/read recovery; themes, 390px layout, keyboard and reduced motion; **R1 Scenario G** (101-checklist pagination/lifecycle grouping, backlinks beyond the old prefix with archived/unrelated exclusions, 115-entity picker task association across reload, isolation); **R2 Scenario H** (two-tab archive/restore/create, outstanding held-page mutation conflict + bounded auto-restart, accurate totals/dedupe/end state, archived grouping); **R3 Scenario I** (201 persisted checklists with later-page archive 075 + restore 125 below head timestamps, head/total unchanged; authoritative revision conflict, auto-restart to coherent 200-checklist snapshot including 125 and excluding 075).
 
 ## 6.1 R1 corrective update (populated boundary defects)
 
@@ -81,6 +81,15 @@ Full architecture and evidence: `FE-08-FE-09-R2-CORRECTIVE-REPORT.md`.
 - 32 new automated consistency tests (notes/checklists/collections/tags/note-backlinks/fallback mutation matrix + outstanding request + continuous-mutation bounds + 1,001-checklist parity) and FE-09 Scenario H two-tab/held-request browser scenario pass; 428 automated tests, 14 FE-09 groups and affected regressions pass.
 - No migration/RLS/backend contract change; PostgreSQL System 2 and Node 22 CI remain required gates with the exact checklist in the R2 report.
 
+## 6.3 R3 corrective update (authoritative revisions and atomic backlink reads)
+
+Full evidence and contract proposal: `FE-08-FE-09-R3-CORRECTIVE-REPORT.md`.
+
+- **Revision-based pagination:** per-workspace `checklists` dataset revision in the existing `meta` store is bumped in the same readwrite IndexedDB transaction as create/update/archive/item create/update/archive/reorder (idempotent/stale failures do not bump; workspace-scoped). Mock checklist `list` reads revision + checklists + items in one read-only transaction and returns additive `revision`; continuations must match the page-1 revision and total. Removed head-fingerprint/total heuristic; legacy missing revision allows only complete single pages (multi-page throws explicit unsupported error). Hook auto-restart resets from fresh revision and resumes up to previous loaded depth + requested page, bounded once.
+- **Atomic indexed backlinks:** `listItemBacklinks` now uses one read-only transaction across `checklistItemEntities`, `checklistItems`, `checklists`, checks lifecycle/workspace and verifies the requested entity appears in the item's association rows within the same snapshot. Deterministic removal/addition/archive interleavings return consistent earlier snapshots or post-commit results, never a linked task with empty/mismatched membership; indexed and preserved two-pass fallback remain deep-equal; workspace isolation holds.
+- **Verification:** new R3 test file covers exact 201-checklist archive-075/restore-125 below-head-timestamp reproduction (head/total unchanged, revision 0→2, stale union retains 075/omits 125, continuation rejected, convergence 200 including 125/excluding 075), revision bump coverage, filter/workspace isolation, atomic backlink interleavings/membership/parity/isolation. FE-09 Scenario I browser covers the 201-checklist reproduction. Final: `npm test` 436 passed/70 files (1 skipped; 437 tests/71 files), lint 0 errors/25 baseline warnings, typecheck passed, build passed (39 units), `verify:fe09` 15 groups, `verify:fe08` 13 groups, FE-04-R1 18 checks, FE-05 21 groups, FE-06 16 groups, verify-regression 18 checks.
+- **PostgreSQL limitation:** BE-05 checklist list RPC returns no revision; additive revision table/atomic mutation upsert/same-snapshot list response/optional indexed backlink RPC proposal is in the R3 report §5. No backend migration/RLS/service was changed; PostgreSQL and Node 22 CI remain required gates.
+
 ## 7. Known limitations and integration gates
 
 - Mock adapter implements the accepted BE-05 Checklist contracts; HTTP adapter wiring is reserved for the later integration milestone.
@@ -88,4 +97,5 @@ Full architecture and evidence: `FE-08-FE-09-R2-CORRECTIVE-REPORT.md`.
 - Browser verification exercises persistence through IndexedDB; no live PostgreSQL connection or backend migration change was made.
 - R1 limitations: BE-05/R1 has no entity-scoped checklist backlink RPC, so non-indexed adapters use the documented bounded paged fallback; the existing safe entity search is capped at 20 active results and requires two characters, while archived entities remain reachable via paginated browsing.
 - R2 limitations: pagination consistency is an optimistic head+total snapshot guarantee under the existing `updatedAt desc, id` ordering and mutation timestamp/version contracts, not a database MVCC snapshot. Checklist item edits do not bump parent checklist ordering; fallback catches association changes via two-pass detail fingerprints, while list summary freshness relies on cross-tab reset/reload. Persistent concurrent mutation returns an explicit conflict state rather than a partial result.
+- R3 state: mock/frontend use authoritative atomic revisions and atomic indexed backlink transactions. Legacy PostgreSQL list responses without `revision` support only complete single pages and explicitly reject multi-page pagination until the documented additive backend extension is approved/implemented and verified on System 2. No accepted migration/RLS/backend file was modified; cross-tab BroadcastChannel is complementary.
 - PostgreSQL shared-contract execution on System 2, Node 22 GitHub CI, independent re-acceptance and owner-authorized push/merge remain outstanding.

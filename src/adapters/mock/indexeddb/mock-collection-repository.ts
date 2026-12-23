@@ -45,9 +45,12 @@ import {
   abortIfAborted,
   activityRecord,
   assertEntityRefsExist,
+  bumpDatasetRevision,
   memberLinkKey,
   parseEntityRefs,
+  readDatasetRevision,
   rollbackTransaction,
+  type MetaStoreLike,
 } from "@/adapters/mock/indexeddb/mock-workspace-support";
 
 export interface MockCollectionRepositoryOptions {
@@ -155,44 +158,58 @@ export class MockCollectionRepository implements CollectionRepository {
     const limit = parsed.limit ?? 50;
     const offset = parsed.offset ?? 0;
     const db = await this.open();
-    const records = await db.getAllFromIndex(
-      "collections",
-      "by-workspace",
-      this.options.workspaceId,
+    const tx = db.transaction(
+      ["collections", "collectionMembers", "meta"],
+      "readonly",
     );
-    const filtered = records
-      .filter(
-        (record) =>
-          record.workspaceId === this.options.workspaceId &&
-          (status === "all" || record.status === status),
-      )
-      .sort(compareCollections);
-    const page = filtered.slice(offset, offset + limit);
-    const items = [];
-    for (const record of page) {
-      const members = await db.getAllFromIndex(
-        "collectionMembers",
-        "by-collection",
-        [this.options.workspaceId, record.id],
+    try {
+      const metaStore = tx.objectStore("meta") as unknown as MetaStoreLike;
+      const revision = await readDatasetRevision(
+        metaStore,
+        this.options.workspaceId,
+        "collections",
       );
-      items.push(
-        parseContract(
-          collectionListSchema.shape.items.element,
-          {
-            id: record.id,
-            name: record.name,
-            description: record.description,
-            status: record.status,
-            version: record.version,
-            memberCount: members.length,
-            createdAt: record.createdAt,
-            updatedAt: record.updatedAt,
-          },
-          "collection summary",
-        ),
-      );
+      const collectionStore = tx.objectStore("collections");
+      const memberStore = tx.objectStore("collectionMembers");
+      const records = await collectionStore
+        .index("by-workspace")
+        .getAll(this.options.workspaceId);
+      const filtered = records
+        .filter(
+          (record) =>
+            record.workspaceId === this.options.workspaceId &&
+            (status === "all" || record.status === status),
+        )
+        .sort(compareCollections);
+      const page = filtered.slice(offset, offset + limit);
+      const items = [];
+      for (const record of page) {
+        const members = await memberStore
+          .index("by-collection")
+          .getAll([this.options.workspaceId, record.id]);
+        items.push(
+          parseContract(
+            collectionListSchema.shape.items.element,
+            {
+              id: record.id,
+              name: record.name,
+              description: record.description,
+              status: record.status,
+              version: record.version,
+              memberCount: members.length,
+              createdAt: record.createdAt,
+              updatedAt: record.updatedAt,
+            },
+            "collection summary",
+          ),
+        );
+      }
+      await tx.done;
+      return { items, total: filtered.length, revision };
+    } catch (error) {
+      await rollbackTransaction(tx);
+      throw error;
     }
-    return { items, total: filtered.length };
   }
 
   async get(id: UUID, signal?: AbortSignal): Promise<Collection> {
@@ -236,7 +253,7 @@ export class MockCollectionRepository implements CollectionRepository {
     );
     const db = await this.open();
     const tx = db.transaction(
-      ["collections", "collectionMembers", "idempotency", "activityEvents"],
+      ["collections", "collectionMembers", "idempotency", "activityEvents", "meta"],
       "readwrite",
     );
     try {
@@ -284,6 +301,12 @@ export class MockCollectionRepository implements CollectionRepository {
         resultId: record.id,
         createdAt: now,
       } satisfies IdempotencyRecord);
+      await bumpDatasetRevision(
+        tx.objectStore("meta") as unknown as MetaStoreLike,
+        this.options.workspaceId,
+        "collections",
+        now,
+      );
       await tx.objectStore("activityEvents").put(
         activityRecord({
           id: this.createId(),
@@ -312,7 +335,7 @@ export class MockCollectionRepository implements CollectionRepository {
     );
     const db = await this.open();
     const tx = db.transaction(
-      ["collections", "collectionMembers", "activityEvents"],
+      ["collections", "collectionMembers", "activityEvents", "meta"],
       "readwrite",
     );
     try {
@@ -337,6 +360,12 @@ export class MockCollectionRepository implements CollectionRepository {
         updatedAt: now,
       };
       await store.put(updated);
+      await bumpDatasetRevision(
+        tx.objectStore("meta") as unknown as MetaStoreLike,
+        this.options.workspaceId,
+        "collections",
+        now,
+      );
       await tx.objectStore("activityEvents").put(
         activityRecord({
           id: this.createId(),
@@ -375,6 +404,7 @@ export class MockCollectionRepository implements CollectionRepository {
         "observations",
         "connections",
         "activityEvents",
+        "meta",
       ],
       "readwrite",
     );
@@ -422,6 +452,12 @@ export class MockCollectionRepository implements CollectionRepository {
         updatedAt: now,
       };
       await store.put(updated);
+      await bumpDatasetRevision(
+        tx.objectStore("meta") as unknown as MetaStoreLike,
+        this.options.workspaceId,
+        "collections",
+        now,
+      );
       await tx.objectStore("activityEvents").put(
         activityRecord({
           id: this.createId(),
@@ -446,7 +482,7 @@ export class MockCollectionRepository implements CollectionRepository {
     this.options.beforeWrite?.();
     const db = await this.open();
     const tx = db.transaction(
-      ["collections", "collectionMembers", "activityEvents"],
+      ["collections", "collectionMembers", "activityEvents", "meta"],
       "readwrite",
     );
     try {
@@ -473,6 +509,12 @@ export class MockCollectionRepository implements CollectionRepository {
         updatedAt: now,
       };
       await store.put(updated);
+      await bumpDatasetRevision(
+        tx.objectStore("meta") as unknown as MetaStoreLike,
+        this.options.workspaceId,
+        "collections",
+        now,
+      );
       await tx.objectStore("activityEvents").put(
         activityRecord({
           id: this.createId(),

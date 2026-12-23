@@ -9,7 +9,92 @@ import {
 import { parseContract, SymposiumError } from "@/domain/contracts";
 import type {
   ActivityEventRecord,
+  DatasetRevisionMeta,
+  MetaRecord,
 } from "@/adapters/mock/indexeddb/schema";
+
+export type WorkspaceDataset = "notes" | "checklists" | "collections";
+
+/**
+ * Authoritative per-workspace dataset revision metadata is stored in the
+ * existing generic `meta` key-value store (no schema-version migration). It is
+ * bumped inside the same readwrite IndexedDB transaction as every relevant
+ * mutation and read inside the same readonly transaction as list pages.
+ */
+export interface MetaStoreLike {
+  get(key: string): Promise<unknown>;
+  put(value: MetaRecord): Promise<unknown>;
+}
+
+export function datasetRevisionKey(
+  workspaceId: UUID,
+  dataset: WorkspaceDataset,
+): string {
+  return `dataset-revision:${workspaceId}:${dataset}`;
+}
+
+function isDatasetRevisionMeta(
+  value: unknown,
+): value is DatasetRevisionMeta {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<DatasetRevisionMeta>;
+  return (
+    candidate.kind === "dataset-revision" &&
+    typeof candidate.workspaceId === "string" &&
+    typeof candidate.dataset === "string" &&
+    typeof candidate.revision === "number" &&
+    Number.isInteger(candidate.revision) &&
+    candidate.revision >= 0
+  );
+}
+
+export async function readDatasetRevision(
+  metaStore: MetaStoreLike,
+  workspaceId: UUID,
+  dataset: WorkspaceDataset,
+): Promise<number> {
+  const key = datasetRevisionKey(workspaceId, dataset);
+  const record = (await metaStore.get(key)) as MetaRecord | undefined;
+  if (!record) return 0;
+  if (!isDatasetRevisionMeta(record.value)) {
+    throw new SymposiumError(
+      "internal",
+      "Dataset revision metadata is invalid.",
+    );
+  }
+  if (
+    record.value.workspaceId !== workspaceId ||
+    record.value.dataset !== dataset
+  ) {
+    throw new SymposiumError(
+      "internal",
+      "Dataset revision metadata does not match the requested dataset.",
+    );
+  }
+  return record.value.revision;
+}
+
+export async function bumpDatasetRevision(
+  metaStore: MetaStoreLike,
+  workspaceId: UUID,
+  dataset: WorkspaceDataset,
+  updatedAt: ISODate,
+): Promise<number> {
+  const nextRevision =
+    (await readDatasetRevision(metaStore, workspaceId, dataset)) + 1;
+  const record: MetaRecord = {
+    key: datasetRevisionKey(workspaceId, dataset),
+    value: {
+      kind: "dataset-revision",
+      workspaceId,
+      dataset,
+      revision: nextRevision,
+      updatedAt,
+    },
+  };
+  await metaStore.put(record);
+  return nextRevision;
+}
 
 export const workspaceEntityRefsSchema = z.array(entityRefSchema).max(24);
 

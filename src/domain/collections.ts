@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  datasetRevisionSchema,
   entityRefSchema,
   isoDateSchema,
   uuidSchema,
@@ -53,6 +54,7 @@ export const collectionListSchema = z
   .object({
     items: z.array(collectionSummarySchema),
     total: z.number().int().nonnegative(),
+    revision: datasetRevisionSchema.optional(),
   })
   .strict();
 export type CollectionList = z.infer<typeof collectionListSchema>;

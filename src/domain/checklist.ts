@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  datasetRevisionSchema,
   entityRefSchema,
   isoDateSchema,
   uuidSchema,
@@ -69,6 +70,7 @@ export const checklistListSchema = z
   .object({
     items: z.array(checklistSummarySchema),
     total: z.number().int().nonnegative(),
+    revision: datasetRevisionSchema.optional(),
   })
   .strict();
 export type ChecklistList = z.infer<typeof checklistListSchema>;

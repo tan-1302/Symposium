@@ -44,6 +44,111 @@ function pad(value) {
   return String(value).padStart(2, "0");
 }
 
+async function seedLaterChecklists(page) {
+  await page.evaluate(async () => {
+    const names = (await indexedDB.databases())
+      .map((item) => item.name)
+      .filter((name) => name && name.startsWith("symposium-demo"));
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(names[0]);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const tx = db.transaction(["checklists"], "readwrite");
+    const base = Date.parse("2026-12-20T09:00:00.000Z");
+    const pad12 = (index) => String(index).padStart(12, "0");
+    const pad3 = (index) => String(index).padStart(3, "0");
+    const stamp = (index) => new Date(base + index * 1000).toISOString();
+    for (let index = 0; index <= 200; index += 1) {
+      tx.objectStore("checklists").put({
+        id: `95000000-0000-4000-8000-${pad12(index)}`,
+        workspaceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        createdBy: "11111111-1111-4111-8111-111111111111",
+        title: `Later checklist ${pad3(index)}`,
+        description: `Later checklist description ${index}`,
+        status: index === 125 ? "archived" : "active",
+        version: 1,
+        createdAt: stamp(index),
+        updatedAt: stamp(index),
+      });
+    }
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+  });
+}
+
+async function mutateLaterChecklists(page) {
+  await page.evaluate(async () => {
+    const names = (await indexedDB.databases())
+      .map((item) => item.name)
+      .filter((name) => name && name.startsWith("symposium-demo"));
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(names[0]);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const workspaceId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const revisionKey = `dataset-revision:${workspaceId}:checklists`;
+    const requestValue = (request) =>
+      new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    const mutate = async (checklistId, stamp, status) => {
+      const tx = db.transaction(["checklists", "meta"], "readwrite");
+      const checklistStore = tx.objectStore("checklists");
+      const metaStore = tx.objectStore("meta");
+      const existing = await requestValue(metaStore.get(revisionKey));
+      const currentRevision =
+        existing &&
+        typeof existing === "object" &&
+        "value" in existing &&
+        existing.value &&
+        typeof existing.value.revision === "number"
+          ? existing.value.revision
+          : 0;
+      const record = await requestValue(checklistStore.get(checklistId));
+      if (!record) throw new Error(`Later checklist ${checklistId} not found`);
+      record.status = status;
+      record.version = record.version + 1;
+      record.updatedAt = stamp;
+      await requestValue(checklistStore.put(record));
+      await requestValue(
+        metaStore.put({
+          key: revisionKey,
+          value: {
+            kind: "dataset-revision",
+            workspaceId,
+            dataset: "checklists",
+            revision: currentRevision + 1,
+            updatedAt: stamp,
+          },
+        }),
+      );
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+    };
+    await mutate(
+      "95000000-0000-4000-8000-000000000075",
+      "2026-12-20T09:01:15.500Z",
+      "archived",
+    );
+    await mutate(
+      "95000000-0000-4000-8000-000000000125",
+      "2026-12-20T09:02:05.500Z",
+      "active",
+    );
+    db.close();
+  });
+}
+
 async function seedConcurrentChecklists(page) {
   await page.evaluate(async () => {
     const names = (await indexedDB.databases())
@@ -93,8 +198,24 @@ async function archiveChecklistDirectly(page, id, updatedAt) {
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
-      const tx = db.transaction(["checklists"], "readwrite");
+      const tx = db.transaction(["checklists", "meta"], "readwrite");
       const store = tx.objectStore("checklists");
+      const metaStore = tx.objectStore("meta");
+      const workspaceId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+      const revisionKey = `dataset-revision:${workspaceId}:checklists`;
+      const existingRevision = await new Promise((resolve, reject) => {
+        const request = metaStore.get(revisionKey);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const currentRevision =
+        existingRevision &&
+        typeof existingRevision === "object" &&
+        "value" in existingRevision &&
+        existingRevision.value &&
+        typeof existingRevision.value.revision === "number"
+          ? existingRevision.value.revision
+          : 0;
       const record = await new Promise((resolve, reject) => {
         const request = store.get(checklistId);
         request.onsuccess = () => resolve(request.result);
@@ -108,6 +229,20 @@ async function archiveChecklistDirectly(page, id, updatedAt) {
       record.updatedAt = stamp;
       await new Promise((resolve, reject) => {
         const request = store.put(record);
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
+      await new Promise((resolve, reject) => {
+        const request = metaStore.put({
+          key: revisionKey,
+          value: {
+            kind: "dataset-revision",
+            workspaceId,
+            dataset: "checklists",
+            revision: currentRevision + 1,
+            updatedAt: stamp,
+          },
+        });
         request.onsuccess = () => resolve();
         request.onerror = () => reject(request.error);
       });
@@ -1660,6 +1795,101 @@ try {
   await concurrency.context.close();
   log(
     "FE-09 Scenario H (R2): cross-tab archive reset active pagination and preserved record 050; mutation during a held outstanding page request triggered snapshot conflict, bounded auto-restart and accurate 99-checklist completion; restore/create broadcasts and archived grouping converged to the persisted 101-checklist dataset",
+  );
+
+  // =========================================================================
+  // Scenario I: R3 authoritative revision — 201 persisted checklists with row
+  // 075 archived and row 125 restored below head timestamps
+  // =========================================================================
+  const later = await freshPage("fe09-r3-later-pages");
+  const laterTabA = later.page;
+  const laterTabB = await later.context.newPage();
+  harness.watch(laterTabB, "fe09-r3-later-pages-b");
+  await gotoChecklist(laterTabA);
+  await seedLaterChecklists(laterTabA);
+  await laterTabA.reload({ waitUntil: "networkidle" });
+  await laterTabA
+    .getByRole("heading", { name: "Research tracking" })
+    .waitFor({ timeout: 20_000 });
+  const laterActiveSection = laterTabA.locator(
+    'section[aria-labelledby="active-checklists-heading"]',
+  );
+  const laterActiveCards = laterActiveSection.getByTestId("checklist-card");
+  await laterActiveCards.first().waitFor({ timeout: 10_000 });
+  assert.equal(await laterActiveCards.count(), 50);
+  assert.match(
+    await laterActiveSection
+      .getByRole("heading", { name: /Active checklists/ })
+      .innerText(),
+    /200/,
+  );
+  await laterTabA
+    .getByRole("button", { name: "Load more active checklists" })
+    .click();
+  await laterTabA.waitForFunction(
+    () =>
+      document.querySelectorAll(
+        'section[aria-labelledby="active-checklists-heading"] [data-testid="checklist-card"]',
+      ).length === 100,
+    null,
+    { timeout: 10_000 },
+  );
+  await laterTabA
+    .getByRole("button", { name: "Load more active checklists" })
+    .click();
+  await laterTabA.waitForFunction(
+    () =>
+      document.querySelectorAll(
+        'section[aria-labelledby="active-checklists-heading"] [data-testid="checklist-card"]',
+      ).length === 150,
+    null,
+    { timeout: 10_000 },
+  );
+  assert.ok((await laterActiveSection.innerText()).includes("Later checklist 075"));
+  assert.ok(!(await laterActiveSection.innerText()).includes("Later checklist 125"));
+
+  await gotoChecklist(laterTabB);
+  await mutateLaterChecklists(laterTabB);
+  await laterTabA
+    .getByRole("button", { name: "Load more active checklists" })
+    .click();
+  await laterTabA.waitForFunction(
+    () => {
+      const section = document.querySelector(
+        'section[aria-labelledby="active-checklists-heading"]',
+      );
+      const text = (section?.innerText ?? "").toLowerCase();
+      return (
+        text.includes("all 200 active checklists loaded.") &&
+        !text.includes("later checklist 075")
+      );
+    },
+    null,
+    { timeout: 20_000 },
+  );
+  assert.equal(await laterActiveCards.count(), 200);
+  const laterHrefs = await laterActiveCards
+    .locator("a")
+    .evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("href")),
+    );
+  assert.equal(laterHrefs.length, 200);
+  assert.equal(new Set(laterHrefs).size, 200);
+  assert.ok(
+    laterHrefs.includes(
+      "/checklist/95000000-0000-4000-8000-000000000125",
+    ),
+    "Restored checklist 125 must be discovered after revision conflict",
+  );
+  assert.ok(
+    !laterHrefs.includes(
+      "/checklist/95000000-0000-4000-8000-000000000075",
+    ),
+    "Archived checklist 075 must not remain visible after revision conflict",
+  );
+  await later.context.close();
+  log(
+    "FE-09 Scenario I (R3): 201 persisted checklists (200 active, 125 archived); later-page archive 075 + restore 125 with unchanged head/total and below-head increasing timestamps was rejected by authoritative revision conflict, auto-restarted to a coherent 200-checklist snapshot including 125 and excluding 075 with accurate completion",
   );
 
   await context.close();

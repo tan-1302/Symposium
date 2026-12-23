@@ -32,6 +32,14 @@ export type ISODate = z.infer<typeof isoDateSchema>;
 export const versionSchema = z.number().int().positive();
 export type Version = z.infer<typeof versionSchema>;
 
+/**
+ * Additive dataset revision token carried by workspace list DTOs. Mock
+ * repositories always return it; legacy BE-05 PostgreSQL responses may omit it
+ * until the additive backend extension in BE-05-R3 is approved and implemented.
+ */
+export const datasetRevisionSchema = z.number().int().nonnegative();
+export type DatasetRevision = z.infer<typeof datasetRevisionSchema>;
+
 /* ---------------------------------------------------------------------------
    Mutation options and idempotency (C05)
    ------------------------------------------------------------------------- */

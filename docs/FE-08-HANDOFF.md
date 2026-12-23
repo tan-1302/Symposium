@@ -1,6 +1,6 @@
 # FE-08 — Notes: Handoff
 
-Branch: `frontend-dev` · Starting baseline: `419eb40` (origin/main, PR #7 merge) · Implementation checkpoint commit: `4760962` · Reviewed closure baseline: `64de968` · R1 correction commit: `3a06904` · Status: implementation complete; R1 populated-boundary and R2 concurrent-mutation corrections implemented and verified; independent re-acceptance pending. No push or merge.
+Branch: `frontend-dev` · Starting baseline: `419eb40` (origin/main, PR #7 merge) · Implementation checkpoint commit: `4760962` · Reviewed closure baseline: `64de968` · R1 correction commit: `3a06904` · R2 correction commit: `4e0b7d5` · Status: implementation complete; R1 populated-boundary, R2 concurrent-mutation and R3 authoritative-revision/atomic-backlink corrections implemented and verified; independent re-acceptance pending. No push or merge.
 
 ## 1. Summary
 
@@ -61,15 +61,15 @@ Delivered capabilities:
 |---|---|
 | `npm run lint` | 0 errors, 25 pre-existing warnings (no new warnings) |
 | `npm run typecheck` | Passed |
-| `npm test` | 428 passed tests / 69 passed files; 1 gated PostgreSQL test skipped (70 files, 429 tests) — includes R1 boundary and R2 concurrency tests |
+| `npm test` | 436 passed tests / 70 passed files; 1 gated PostgreSQL test skipped (71 files, 437 tests) — includes R1 boundary, R2 concurrency and R3 authoritative-revision tests |
 | `npm run build` | Passed production build, 39 static-generation units |
-| `npm run verify:fe08` | 12 groups passed, 0 console/page errors (includes Scenario I R1 and Scenario J R2) |
+| `npm run verify:fe08` | 13 groups passed, 0 console/page errors (includes Scenario I R1, Scenario J R2, Scenario K R3) |
 | `node scripts/verify-fe04-r1.mjs` | 18 browser checks passed |
 | `node scripts/verify-fe05.mjs` | 21 groups passed |
 | `node scripts/verify-fe06.mjs` | 16 groups passed |
 | `node scripts/verify-regression.mjs` | 18 checks passed across Obsidian/Pearl/Sand |
 
-FE-08 browser groups: empty state; rich editor + exact LaTeX/code/table/link/entity/attachment bytes after reload; invalid MIME/removal cleanup; search/tags/status/archive/restore; collections lifecycle; backlinks + locked-canary protection + revealed copy; save failure/draft recovery/navigation guard; two-tab conflict resolution; read recovery + isolation/cache; themes/mobile/keyboard/reduced motion; **R1 Scenario I** (101-note paginated browsing/search/tag/archive discovery, bounded reload, 115-entity picker continuation/search association across reload, workspace isolation); **R2 Scenario J** (two-tab archive/restore/create, outstanding held-page mutation snapshot conflict + bounded auto-restart, accurate totals/dedupe/end state, archived lifecycle view).
+FE-08 browser groups: empty state; rich editor + exact LaTeX/code/table/link/entity/attachment bytes after reload; invalid MIME/removal cleanup; search/tags/status/archive/restore; collections lifecycle; backlinks + locked-canary protection + revealed copy; save failure/draft recovery/navigation guard; two-tab conflict resolution; read recovery + isolation/cache; themes/mobile/keyboard/reduced motion; **R1 Scenario I** (101-note paginated browsing/search/tag/archive discovery, bounded reload, 115-entity picker continuation/search association across reload, workspace isolation); **R2 Scenario J** (two-tab archive/restore/create, outstanding held-page mutation conflict + bounded auto-restart, accurate totals/dedupe/end state, archived lifecycle view); **R3 Scenario K** (201 persisted notes with later-page archive 075 + restore 125 below head timestamps, head/total unchanged; authoritative revision conflict, auto-restart to coherent 200-note snapshot including 125 and excluding 075).
 
 ## 6.1 R1 corrective update (populated boundary defects)
 
@@ -91,6 +91,17 @@ The R1 independent review found offset pagination still skipped/kept stale recor
 - Deterministic concurrency verification: 32 new automated tests (mutation matrix notes/checklists/collections/tags/note backlinks, outstanding-request gate, continuous-mutation bound, backlink fallback mutation/pass parity across 1,001 checklists) and FE-08 Scenario J two-tab/held-request browser flow. All 428 automated tests, 12 FE-08 groups and affected regressions pass.
 - No migration/RLS/backend contract change. Existing BE-05 list/mutation semantics (updated_at desc/id ordering, updated_at/version bumps) support the optimistic head/total guarantee; PostgreSQL execution on System 2 and Node 22 CI remain required gates. Exact System 2 checklist is in the R2 report.
 
+## 6.3 R3 corrective update (authoritative revisions and atomic backlink reads)
+
+The R2 independent review showed head fingerprint + total could be unchanged by later-page archive/restore below head timestamps. Full evidence and shared-contract proposal: `FE-08-FE-09-R3-CORRECTIVE-REPORT.md`.
+
+- **Superseded heuristic removed.** `list-consistency.ts` no longer fingerprints the head page or re-reads it. Per-`(workspaceId, dataset)` revisions (`notes`, `checklists`, `collections`) live in the existing `meta` store (no IndexedDB schema-version migration) and are bumped inside the same readwrite transaction as every relevant mutation: notes create/update/archive; checklist create/update/archive/item create/update/archive/reorder; collection create/update/setMembers/archive. Idempotent/stale failures do not bump; workspace B cannot affect workspace A.
+- **Authoritative page/read:** mock `list` methods read revision, records, summaries and links in one read-only transaction and return additive `revision`. List schemas accept optional `revision` for legacy BE-05 single-page compatibility; multi-page legacy responses throw explicit `ListConsistencyUnavailableError` (no heuristic fallback). Continuations must carry the exact same revision and total; mismatch never merges. Hook auto-restart resets to page 1 and resumes up to previously loaded page depth + requested continuation, bounded once per user action; persistent conflict exposes Reload.
+- **Applied consumers:** Notes (active/archived/all/search/tag/entity backlinks), Checklists, Collections, tag catalog; accepted entity picker unchanged. Existing R2 two-pass backlink fallback preserved and now consumes revision pages.
+- **Atomic index backlink read:** mock `listItemBacklinks` uses one read-only transaction across `checklistItemEntities`, `checklistItems`, `checklists`, verifies requested entity membership and lifecycle/workspace within the same snapshot. Deterministic interleavings (removal/addition/archive) return a consistent earlier snapshot or post-commit state, never a linked task with missing membership; indexed/fallback parity holds; workspace B isolated.
+- **Verification:** new `fe08-fe09-r3-authoritative-consistency.test.ts` (8 tests) reproduces the exact 201-note and 201-checklist archive-075/restore-125 below-head scenario (head/total unchanged, revision `0→2`, stale union misses 125/retains 075, continuation rejected, convergence 200/200), revision coverage, filters/workspace isolation and backlink interleavings. FE-08 Scenario K browser reproduces the 201-note flow. Final results: lint 0 errors/25 baseline warnings; typecheck passed; `npm test` **436 passed / 70 files** (1 skipped; 71 files/437 tests); build passed (39 units); `verify:fe08` **13 groups**, `verify:fe09` **15 groups**; FE-04-R1 18 checks, FE-05 21 groups, FE-06 16 groups, verify-regression 18 checks.
+- **Shared contract limitation:** PostgreSQL BE-05 list RPCs return no revision. The additive proposed extension (revision table, atomic mutation upsert, same-snapshot list response `revision`, adapter pass-through, optional indexed backlink RPC) is documented in the R3 report §5; no migration/RLS/backend file was modified and PostgreSQL is not claimed verified.
+
 ## 7. Known limitations and integration gates
 
 - Frontend-to-backend integration is reserved for a later integration milestone. No live PostgreSQL connection or provider call was made. Backend BE-05/R1 implementation remains untouched.
@@ -100,4 +111,5 @@ The R1 independent review found offset pagination still skipped/kept stale recor
 - Collections shown inside Notes are entity collections per BE-05; note-specific collections are not in the accepted backend contract and were not invented.
 - R1 limitations: existing workspace search returns at most 20 active matches and requires two characters; archived entities are discoverable through graph pagination but excluded from search results. PostgreSQL has no entity-scoped checklist backlink RPC, so adapters without an indexed lookup use bounded paged list/detail fallback (documented proposal in the corrective report). No unrestricted fetch-all was introduced.
 - R2 limitations: pagination consistency is an optimistic head+total snapshot guarantee over the existing ordering/mutation contract, not a database MVCC snapshot. It requires adapters to keep `updatedAt desc, id` ordering and bump updatedAt/version/status on list-relevant mutations. Checklist item edits do not bump parent ordering and rely on two-pass detail validation (backlinks) or cross-tab reset/reload (summary freshness). Cross-tab notifications require same-origin `BroadcastChannel`; per-continuation validation remains authoritative if unavailable. Continuous mutation surfaces a recoverable conflict rather than partial completion.
+- R3 state: mock/frontend lists use authoritative atomic revisions; legacy PostgreSQL responses without `revision` support only complete single pages and explicitly reject multi-page pagination until the documented additive backend extension is approved/implemented and verified on System 2. Existing accepted migrations/RLS/services were not changed. Cross-tab BroadcastChannel remains complementary.
 - Independent acceptance, PostgreSQL shared-contract execution on System 2, Node 22 GitHub CI and any push/merge remain outstanding gates.

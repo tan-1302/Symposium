@@ -343,9 +343,17 @@ export interface SuggestionRecord extends Suggestion {
   readonly createdBy: UUID;
 }
 
+export interface DatasetRevisionMeta {
+  readonly kind: "dataset-revision";
+  readonly workspaceId: UUID;
+  readonly dataset: "notes" | "checklists" | "collections";
+  readonly revision: number;
+  readonly updatedAt: ISODate;
+}
+
 export interface MetaRecord {
   readonly key: string;
-  readonly value: DemoFixtureMeta;
+  readonly value: DemoFixtureMeta | DatasetRevisionMeta;
 }
 
 export interface DemoDB extends DBSchema {

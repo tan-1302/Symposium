@@ -49,10 +49,13 @@ import {
   abortIfAborted,
   activityRecord,
   assertEntityRefsExist,
+  bumpDatasetRevision,
   entityLinkKey,
   parseEntityRefs,
+  readDatasetRevision,
   rollbackTransaction,
   sortEntityRefs,
+  type MetaStoreLike,
 } from "@/adapters/mock/indexeddb/mock-workspace-support";
 
 export interface MockChecklistRepositoryOptions {
@@ -65,6 +68,12 @@ export interface MockChecklistRepositoryOptions {
   readonly beforeRead?: () => void;
   /** Demo-only deterministic barrier for in-flight pagination verification. */
   readonly beforeReadWait?: () => Promise<void> | void;
+  /**
+   * Deterministic test seam invoked immediately after the association index
+   * read inside the read-only backlink transaction. Represents a concurrent
+   * mutation being initiated during indexed retrieval.
+   */
+  readonly afterBacklinkIndexRead?: () => void;
 }
 
 function compareChecklists(a: ChecklistRecord, b: ChecklistRecord): number {
@@ -193,29 +202,40 @@ export class MockChecklistRepository implements ChecklistRepository {
     const limit = parsed.limit ?? 50;
     const offset = parsed.offset ?? 0;
     const db = await this.open();
-    const records = await db.getAllFromIndex(
-      "checklists",
-      "by-workspace",
-      this.options.workspaceId,
-    );
-    const filtered = records
-      .filter(
-        (record) =>
-          record.workspaceId === this.options.workspaceId &&
-          (status === "all" || record.status === status),
-      )
-      .sort(compareChecklists);
-    const page = filtered.slice(offset, offset + limit);
-    const items = [];
-    for (const record of page) {
-      const itemRecords = await db.getAllFromIndex(
-        "checklistItems",
-        "by-checklist",
-        [this.options.workspaceId, record.id],
+    const tx = db.transaction(["checklists", "checklistItems", "meta"], "readonly");
+    try {
+      const metaStore = tx.objectStore("meta") as unknown as MetaStoreLike;
+      const revision = await readDatasetRevision(
+        metaStore,
+        this.options.workspaceId,
+        "checklists",
       );
-      items.push(toSummary(record, itemRecords));
+      const checklistStore = tx.objectStore("checklists");
+      const itemStore = tx.objectStore("checklistItems");
+      const records = await checklistStore
+        .index("by-workspace")
+        .getAll(this.options.workspaceId);
+      const filtered = records
+        .filter(
+          (record) =>
+            record.workspaceId === this.options.workspaceId &&
+            (status === "all" || record.status === status),
+        )
+        .sort(compareChecklists);
+      const page = filtered.slice(offset, offset + limit);
+      const items = [];
+      for (const record of page) {
+        const itemRecords = await itemStore
+          .index("by-checklist")
+          .getAll([this.options.workspaceId, record.id]);
+        items.push(toSummary(record, itemRecords));
+      }
+      await tx.done;
+      return { items, total: filtered.length, revision };
+    } catch (error) {
+      await rollbackTransaction(tx);
+      throw error;
     }
-    return { items, total: filtered.length };
   }
 
   async get(id: UUID, signal?: AbortSignal): Promise<Checklist> {
@@ -261,50 +281,76 @@ export class MockChecklistRepository implements ChecklistRepository {
       "entity backlink reference",
     );
     const db = await this.open();
-    const links = await db.getAllFromIndex(
-      "checklistItemEntities",
-      "by-entity",
-      [this.options.workspaceId, ref.type, ref.id],
+    const tx = db.transaction(
+      ["checklistItemEntities", "checklistItems", "checklists"],
+      "readonly",
     );
-    const backlinks: ChecklistItemBacklink[] = [];
-    const seenItems = new Set<UUID>();
-    for (const link of links) {
-      if (
-        link.workspaceId !== this.options.workspaceId ||
-        link.entityType !== ref.type ||
-        link.entityId !== ref.id
-      ) {
-        continue;
+    try {
+      const linkStore = tx.objectStore("checklistItemEntities");
+      const itemStore = tx.objectStore("checklistItems");
+      const checklistStore = tx.objectStore("checklists");
+      const links = await linkStore
+        .index("by-entity")
+        .getAll([this.options.workspaceId, ref.type, ref.id]);
+      this.options.afterBacklinkIndexRead?.();
+      const backlinks: ChecklistItemBacklink[] = [];
+      const seenItems = new Set<UUID>();
+      for (const link of links) {
+        if (
+          link.workspaceId !== this.options.workspaceId ||
+          link.entityType !== ref.type ||
+          link.entityId !== ref.id
+        ) {
+          continue;
+        }
+        if (seenItems.has(link.itemId)) continue;
+        seenItems.add(link.itemId);
+        const itemRecord = await itemStore.get(link.itemId);
+        if (!itemRecord || itemRecord.workspaceId !== this.options.workspaceId) {
+          throw new SymposiumError(
+            "internal",
+            "A linked checklist task could not be loaded.",
+          );
+        }
+        if (itemRecord.archivedAt !== null) continue;
+        const itemLinks = await linkStore
+          .index("by-item")
+          .getAll([this.options.workspaceId, itemRecord.id]);
+        const entities = toEntityRefs(itemLinks);
+        // The returned task must genuinely carry the requested association
+        // within this same consistent read-only transaction snapshot.
+        if (
+          !entities.some(
+            (candidate) =>
+              candidate.type === ref.type && candidate.id === ref.id,
+          )
+        ) {
+          continue;
+        }
+        const checklist = await checklistStore.get(itemRecord.checklistId);
+        if (!checklist || checklist.workspaceId !== this.options.workspaceId) {
+          throw new SymposiumError(
+            "internal",
+            "A linked checklist could not be loaded.",
+          );
+        }
+        backlinks.push({
+          checklistId: checklist.id,
+          checklistTitle: checklist.title,
+          checklistStatus: checklist.status,
+          checklistVersion: checklist.version,
+          item: toItem(itemRecord, entities),
+        });
       }
-      if (seenItems.has(link.itemId)) continue;
-      seenItems.add(link.itemId);
-      const itemRecord = await db.get("checklistItems", link.itemId);
-      if (!itemRecord || itemRecord.workspaceId !== this.options.workspaceId) {
-        throw new SymposiumError(
-          "internal",
-          "A linked checklist task could not be loaded.",
-        );
-      }
-      if (itemRecord.archivedAt !== null) continue;
-      const checklist = await db.get("checklists", itemRecord.checklistId);
-      if (!checklist || checklist.workspaceId !== this.options.workspaceId) {
-        throw new SymposiumError(
-          "internal",
-          "A linked checklist could not be loaded.",
-        );
-      }
-      backlinks.push({
-        checklistId: checklist.id,
-        checklistTitle: checklist.title,
-        checklistStatus: checklist.status,
-        checklistVersion: checklist.version,
-        item: toItem(itemRecord, await this.itemEntitiesFor(db, itemRecord.id)),
+      await tx.done;
+      return backlinks.sort((a, b) => {
+        const byUpdated = b.item.updatedAt.localeCompare(a.item.updatedAt);
+        return byUpdated !== 0 ? byUpdated : a.item.id.localeCompare(b.item.id);
       });
+    } catch (error) {
+      await rollbackTransaction(tx);
+      throw error;
     }
-    return backlinks.sort((a, b) => {
-      const byUpdated = b.item.updatedAt.localeCompare(a.item.updatedAt);
-      return byUpdated !== 0 ? byUpdated : a.item.id.localeCompare(b.item.id);
-    });
   }
 
   async create(
@@ -337,7 +383,7 @@ export class MockChecklistRepository implements ChecklistRepository {
     );
     const db = await this.open();
     const tx = db.transaction(
-      ["checklists", "checklistItems", "idempotency", "activityEvents"],
+      ["checklists", "checklistItems", "idempotency", "activityEvents", "meta"],
       "readwrite",
     );
     try {
@@ -386,6 +432,12 @@ export class MockChecklistRepository implements ChecklistRepository {
         createdAt: now,
       };
       await idempotencyStore.put(idempotencyRecord);
+      await bumpDatasetRevision(
+        tx.objectStore("meta") as unknown as MetaStoreLike,
+        this.options.workspaceId,
+        "checklists",
+        now,
+      );
       await tx.objectStore("activityEvents").put(
         activityRecord({
           id: this.createId(),
@@ -413,7 +465,7 @@ export class MockChecklistRepository implements ChecklistRepository {
     const patch = parseContract(updateChecklistInputSchema, input, "checklist update");
     const db = await this.open();
     const tx = db.transaction(
-      ["checklists", "checklistItems", "activityEvents"],
+      ["checklists", "checklistItems", "activityEvents", "meta"],
       "readwrite",
     );
     try {
@@ -438,6 +490,12 @@ export class MockChecklistRepository implements ChecklistRepository {
         updatedAt: now,
       };
       await store.put(updated);
+      await bumpDatasetRevision(
+        tx.objectStore("meta") as unknown as MetaStoreLike,
+        this.options.workspaceId,
+        "checklists",
+        now,
+      );
       await tx.objectStore("activityEvents").put(
         activityRecord({
           id: this.createId(),
@@ -468,7 +526,7 @@ export class MockChecklistRepository implements ChecklistRepository {
     this.options.beforeWrite?.();
     const db = await this.open();
     const tx = db.transaction(
-      ["checklists", "checklistItems", "activityEvents"],
+      ["checklists", "checklistItems", "activityEvents", "meta"],
       "readwrite",
     );
     try {
@@ -499,6 +557,12 @@ export class MockChecklistRepository implements ChecklistRepository {
         updatedAt: now,
       };
       await store.put(updated);
+      await bumpDatasetRevision(
+        tx.objectStore("meta") as unknown as MetaStoreLike,
+        this.options.workspaceId,
+        "checklists",
+        now,
+      );
       await tx.objectStore("activityEvents").put(
         activityRecord({
           id: this.createId(),
@@ -562,6 +626,7 @@ export class MockChecklistRepository implements ChecklistRepository {
         "connections",
         "idempotency",
         "activityEvents",
+        "meta",
       ],
       "readwrite",
     );
@@ -657,6 +722,12 @@ export class MockChecklistRepository implements ChecklistRepository {
         createdAt: now,
       };
       await idempotencyStore.put(idempotencyRecord);
+      await bumpDatasetRevision(
+        tx.objectStore("meta") as unknown as MetaStoreLike,
+        this.options.workspaceId,
+        "checklists",
+        now,
+      );
       await tx.objectStore("activityEvents").put(
         activityRecord({
           id: this.createId(),
@@ -698,6 +769,7 @@ export class MockChecklistRepository implements ChecklistRepository {
         "observations",
         "connections",
         "activityEvents",
+        "meta",
       ],
       "readwrite",
     );
@@ -803,6 +875,12 @@ export class MockChecklistRepository implements ChecklistRepository {
       } else if (record.status === "done" && nextStatus !== "done") {
         event = "task.reopened";
       }
+      await bumpDatasetRevision(
+        tx.objectStore("meta") as unknown as MetaStoreLike,
+        this.options.workspaceId,
+        "checklists",
+        now,
+      );
       await tx.objectStore("activityEvents").put(
         activityRecord({
           id: this.createId(),
@@ -831,7 +909,7 @@ export class MockChecklistRepository implements ChecklistRepository {
     this.options.beforeWrite?.();
     const db = await this.open();
     const tx = db.transaction(
-      ["checklists", "checklistItems", "checklistItemEntities", "activityEvents"],
+      ["checklists", "checklistItems", "checklistItemEntities", "activityEvents", "meta"],
       "readwrite",
     );
     try {
@@ -874,6 +952,12 @@ export class MockChecklistRepository implements ChecklistRepository {
         updatedAt: now,
       };
       await itemStore.put(updated);
+      await bumpDatasetRevision(
+        tx.objectStore("meta") as unknown as MetaStoreLike,
+        this.options.workspaceId,
+        "checklists",
+        now,
+      );
       await tx.objectStore("activityEvents").put(
         activityRecord({
           id: this.createId(),
@@ -912,7 +996,7 @@ export class MockChecklistRepository implements ChecklistRepository {
     }
     const db = await this.open();
     const tx = db.transaction(
-      ["checklists", "checklistItems", "checklistItemEntities", "activityEvents"],
+      ["checklists", "checklistItems", "checklistItemEntities", "activityEvents", "meta"],
       "readwrite",
     );
     try {
@@ -969,6 +1053,12 @@ export class MockChecklistRepository implements ChecklistRepository {
         updatedAt: now,
       };
       await checklistStore.put(updatedChecklist);
+      await bumpDatasetRevision(
+        tx.objectStore("meta") as unknown as MetaStoreLike,
+        this.options.workspaceId,
+        "checklists",
+        now,
+      );
       await tx.objectStore("activityEvents").put(
         activityRecord({
           id: this.createId(),

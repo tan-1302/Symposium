@@ -70,8 +70,8 @@ export function useConsistentInfiniteList<
   const restartRef = React.useRef<{
     key: string;
     attempts: number;
-    resume: boolean;
-  }>({ key: keyHash, attempts: 0, resume: false });
+    resumeTargetPages: number | null;
+  }>({ key: keyHash, attempts: 0, resumeTargetPages: null });
 
   const result = useInfiniteQuery<
     ConsistentListPage<TPage>,
@@ -82,14 +82,20 @@ export function useConsistentInfiniteList<
   >({
     queryKey,
     enabled,
-    initialPageParam: { offset: 0, snapshot: null },
+    initialPageParam: { offset: 0, revision: null, total: null },
     getNextPageParam: (lastPage, _allPages, lastPageParam) => {
       if (lastPage.items.length === 0) return undefined;
       const nextOffset = lastPageParam.offset + lastPage.items.length;
       if (nextOffset >= lastPage.total) return undefined;
+      if (lastPage.consistencyRevision === null) {
+        // A legacy single page may only be complete when total fits; a
+        // multi-page legacy result is rejected by the page fetcher above.
+        return undefined;
+      }
       return {
         offset: nextOffset,
-        snapshot: lastPage.consistencySnapshot,
+        revision: lastPage.consistencyRevision,
+        total: lastPage.total,
       };
     },
     queryFn: async ({ signal, pageParam }) => {
@@ -97,7 +103,8 @@ export function useConsistentInfiniteList<
       return fetchConsistentListPage({
         pageSize,
         offset: pageParam.offset,
-        expectedSnapshot: pageParam.snapshot,
+        expectedRevision: pageParam.revision,
+        expectedTotal: pageParam.total,
         fetchPage,
         signal,
       });
@@ -125,7 +132,11 @@ export function useConsistentInfiniteList<
     queryRef.current = result;
     if (lastKeyRef.current !== keyHash) {
       lastKeyRef.current = keyHash;
-      restartRef.current = { key: keyHash, attempts: 0, resume: false };
+      restartRef.current = {
+        key: keyHash,
+        attempts: 0,
+        resumeTargetPages: null,
+      };
     }
   }, [keyHash, queryKey, result]);
   const requestInFlight = React.useRef(false);
@@ -150,12 +161,16 @@ export function useConsistentInfiniteList<
 
   const fetchNextPage = React.useCallback(() => {
     restartRef.current.attempts = 0;
-    restartRef.current.resume = false;
+    restartRef.current.resumeTargetPages = null;
     runFetchNext();
   }, [runFetchNext]);
 
   const reload = React.useCallback(() => {
-    restartRef.current = { key: keyHash, attempts: 0, resume: false };
+    restartRef.current = {
+      key: keyHash,
+      attempts: 0,
+      resumeTargetPages: null,
+    };
     void queryClient
       .resetQueries({ queryKey: queryKeyRef.current, exact: true })
       .catch(() => undefined);
@@ -167,21 +182,26 @@ export function useConsistentInfiniteList<
   React.useEffect(() => {
     if (!isConflict) return;
     const state = restartRef.current;
-    if (state.resume) return;
+    if (state.resumeTargetPages !== null) return;
     if (state.attempts >= MAX_AUTO_RESTARTS) return;
     state.attempts += 1;
-    state.resume = true;
+    // Restore the user's requested depth (previously loaded pages plus the
+    // continuation that just conflicted) from the fresh revision snapshot.
+    state.resumeTargetPages = Math.max(
+      2,
+      (result.data?.pages.length ?? 1) + 1,
+    );
     void queryClient
       .resetQueries({ queryKey: queryKeyRef.current, exact: true })
       .catch(() => undefined);
-  }, [isConflict, keyHash, queryClient]);
+  }, [isConflict, keyHash, queryClient, result.data]);
 
   React.useEffect(() => {
     const state = restartRef.current;
-    if (!state.resume) return;
+    if (state.resumeTargetPages === null) return;
     if (result.isFetchNextPageError) return;
     if (result.isError) {
-      state.resume = false;
+      state.resumeTargetPages = null;
       return;
     }
     if (
@@ -192,9 +212,11 @@ export function useConsistentInfiniteList<
       return;
     }
     const pages = result.data?.pages ?? [];
-    if (pages.length !== 1) return;
-    state.resume = false;
-    if (result.hasNextPage) runFetchNext();
+    if (pages.length >= state.resumeTargetPages || !result.hasNextPage) {
+      state.resumeTargetPages = null;
+      return;
+    }
+    runFetchNext();
   }, [
     result.data,
     result.hasNextPage,

@@ -429,7 +429,7 @@ describe("R2 snapshot-validated list pagination", () => {
       const first = await fetchConsistentListPage({
         pageSize: PAGE_SIZE,
         offset: 0,
-        expectedSnapshot: null,
+        expectedRevision: null, expectedTotal: null,
         fetchPage,
       });
       expect(first.items).toHaveLength(PAGE_SIZE);
@@ -443,7 +443,7 @@ describe("R2 snapshot-validated list pagination", () => {
         fetchConsistentListPage({
           pageSize: PAGE_SIZE,
           offset: PAGE_SIZE,
-          expectedSnapshot: first.consistencySnapshot,
+          expectedRevision: first.consistencyRevision, expectedTotal: first.total,
           fetchPage,
         }),
       ).rejects.toBeInstanceOf(ListConsistencyError);
@@ -490,7 +490,7 @@ describe("R2 snapshot-validated list pagination", () => {
     const first = await fetchConsistentListPage({
       pageSize: PAGE_SIZE,
       offset: 0,
-      expectedSnapshot: null,
+      expectedRevision: null, expectedTotal: null,
       fetchPage: (offset, limit) =>
         repository.list({ status: "active", limit, offset }),
     });
@@ -502,7 +502,7 @@ describe("R2 snapshot-validated list pagination", () => {
     const pending = fetchConsistentListPage({
       pageSize: PAGE_SIZE,
       offset: PAGE_SIZE,
-      expectedSnapshot: first.consistencySnapshot,
+      expectedRevision: first.consistencyRevision, expectedTotal: first.total,
       fetchPage: async (offset, limit) => {
         if (!gated) {
           gated = true;
@@ -584,7 +584,7 @@ describe("R2 snapshot-validated list pagination", () => {
       const first = await fetchConsistentListPage({
         pageSize: PAGE_SIZE,
         offset: 0,
-        expectedSnapshot: null,
+        expectedRevision: null, expectedTotal: null,
         fetchPage,
       });
       expect(first.items).toHaveLength(PAGE_SIZE);
@@ -598,7 +598,7 @@ describe("R2 snapshot-validated list pagination", () => {
         fetchConsistentListPage({
           pageSize: PAGE_SIZE,
           offset: PAGE_SIZE,
-          expectedSnapshot: first.consistencySnapshot,
+          expectedRevision: first.consistencyRevision, expectedTotal: first.total,
           fetchPage,
         }),
       ).rejects.toBeInstanceOf(ListConsistencyError);
@@ -646,7 +646,7 @@ describe("R2 snapshot-validated list pagination", () => {
     const first = await fetchConsistentListPage({
       pageSize: PAGE_SIZE,
       offset: 0,
-      expectedSnapshot: null,
+      expectedRevision: null, expectedTotal: null,
       fetchPage: wideFetch,
     });
     await repository.archive(collectionId(90), 1);
@@ -654,7 +654,7 @@ describe("R2 snapshot-validated list pagination", () => {
       fetchConsistentListPage({
         pageSize: PAGE_SIZE,
         offset: PAGE_SIZE,
-        expectedSnapshot: first.consistencySnapshot,
+        expectedRevision: first.consistencyRevision, expectedTotal: first.total,
         fetchPage: wideFetch,
       }),
     ).rejects.toBeInstanceOf(ListConsistencyError);
@@ -753,7 +753,7 @@ describe("R2 snapshot-validated list pagination", () => {
     const first = await fetchConsistentListPage({
       pageSize: PAGE_SIZE,
       offset: 0,
-      expectedSnapshot: null,
+      expectedRevision: null, expectedTotal: null,
       fetchPage: wideFetch,
     });
     expect(first.total).toBe(ACTIVE_COUNT);
@@ -762,7 +762,7 @@ describe("R2 snapshot-validated list pagination", () => {
       fetchConsistentListPage({
         pageSize: PAGE_SIZE,
         offset: PAGE_SIZE,
-        expectedSnapshot: first.consistencySnapshot,
+        expectedRevision: first.consistencyRevision, expectedTotal: first.total,
         fetchPage: wideFetch,
       }),
     ).rejects.toBeInstanceOf(ListConsistencyError);

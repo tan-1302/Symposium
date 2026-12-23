@@ -1,10 +1,10 @@
 import { SymposiumError } from "@/domain/contracts";
 
 /**
- * Raised when a paginated list can no longer be reconciled with the snapshot
- * captured for its first page. Callers must restart from page 1 or surface an
- * explicit recoverable state; they must never merge the page or report
- * completion.
+ * Raised when a continuation page cannot be associated with the authoritative
+ * dataset revision captured on page 1. Callers must restart from page 1 or
+ * surface an explicit recoverable state; they must never merge the page or
+ * report completion.
  */
 export class ListConsistencyError extends SymposiumError {
   constructor(
@@ -12,6 +12,20 @@ export class ListConsistencyError extends SymposiumError {
   ) {
     super("conflict", message);
     this.name = "ListConsistencyError";
+  }
+}
+
+/**
+ * Raised when an adapter's list DTO omits the additive `revision` token and
+ * the list requires more than one page. Pagination must not proceed using an
+ * unreliable heuristic or silently claim completion.
+ */
+export class ListConsistencyUnavailableError extends SymposiumError {
+  constructor(
+    message = "This data source does not provide dataset revisions required for consistent pagination. Apply the additive dataset revision contract before loading further pages.",
+  ) {
+    super("unsupported", message);
+    this.name = "ListConsistencyUnavailableError";
   }
 }
 
@@ -26,18 +40,32 @@ export function isListConsistencyError(
   );
 }
 
+export function isListConsistencyUnavailableError(
+  error: unknown,
+): error is ListConsistencyUnavailableError {
+  return (
+    error instanceof ListConsistencyUnavailableError ||
+    (error instanceof SymposiumError &&
+      error.code === "unsupported" &&
+      error.name === "ListConsistencyUnavailableError")
+  );
+}
+
 export interface PageShape<TItem> {
   readonly items: readonly TItem[];
   readonly total: number;
+  readonly revision?: number;
 }
 
 export interface GuardedPageParam {
   readonly offset: number;
-  readonly snapshot: string | null;
+  readonly revision: number | null;
+  readonly total: number | null;
 }
 
 export type ConsistentListPage<TPage extends object> = TPage & {
-  readonly consistencySnapshot: string;
+  /** Authoritative dataset revision this page was read at, or null for a complete single page from a legacy adapter. */
+  readonly consistencyRevision: number | null;
 };
 
 function stableSerializeValue(value: unknown): string {
@@ -62,23 +90,9 @@ function stableSerializeValue(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
-/** Canonical, order-independent serialization used for snapshot fingerprints. */
+/** Canonical, order-independent serialization used for detail fingerprints. */
 export function stableSerialize(value: unknown): string {
   return stableSerializeValue(value);
-}
-
-/**
- * Fingerprint of the ordered first page plus total. Under BE-05/R1 ordering
- * (`updatedAt desc, id`) every create/update/archive/restore bumps
- * `updatedAt` and either changes `total` (membership change for the active
- * filter) or moves the record into the ordered head page. A stable head +
- * total therefore proves the continuation page belongs to the same ordered
- * snapshot as page 1.
- */
-export function listSnapshotFingerprint<TItem>(
-  page: PageShape<TItem>,
-): string {
-  return stableSerialize({ total: page.total, head: page.items });
 }
 
 function assertUniqueWithinPage<TItem extends { readonly id: string }>(
@@ -91,40 +105,45 @@ function assertUniqueWithinPage<TItem extends { readonly id: string }>(
   }
 }
 
-export function assertConsistentListPage<
+function validRevision(value: number | undefined): number | null {
+  if (typeof value === "number" && Number.isInteger(value) && value >= 0) {
+    return value;
+  }
+  return null;
+}
+
+function assertPageShape<
   TItem extends { readonly id: string },
   TPage extends PageShape<TItem>,
 >(
-  expectedSnapshot: string,
-  head: TPage,
   page: TPage,
   offset: number,
   pageSize: number,
+  expectedTotal: number | null,
 ): void {
-  if (listSnapshotFingerprint(head) !== expectedSnapshot) {
+  if (expectedTotal !== null && page.total !== expectedTotal) {
     throw new ListConsistencyError();
   }
-  if (page.total !== head.total) throw new ListConsistencyError();
   assertUniqueWithinPage(page.items);
-  if (offset >= head.items.length) {
-    const headIds = new Set(head.items.map((item) => item.id));
-    if (page.items.some((item) => headIds.has(item.id))) {
-      throw new ListConsistencyError();
-    }
-  }
   if (
-    offset < head.total &&
+    offset < page.total &&
     (page.items.length === 0 ||
       page.items.length > pageSize ||
-      (page.items.length < pageSize && offset + page.items.length < head.total))
+      (page.items.length < pageSize && offset + page.items.length < page.total))
   ) {
     throw new ListConsistencyError();
   }
 }
 
 /**
- * Fetches one offset page and, for continuations, re-reads the ordered head
- * page to verify the dataset snapshot captured on page 1 is still stable.
+ * Fetches one offset page together with the authoritative workspace-dataset
+ * revision. Page 1 captures the revision/total; every continuation must be
+ * returned at the exact same revision. Because the revision is bumped
+ * atomically with every relevant mutation (regardless of which row/page or
+ * filter is affected), any intervening mutation invalidates the continuation.
+ * Single-page legacy results without a revision are complete and safe; a
+ * multi-page legacy result without revisions fails explicitly rather than
+ * using a heuristic.
  */
 export async function fetchConsistentListPage<
   TItem extends { readonly id: string },
@@ -132,7 +151,8 @@ export async function fetchConsistentListPage<
 >(options: {
   readonly pageSize: number;
   readonly offset: number;
-  readonly expectedSnapshot: string | null;
+  readonly expectedRevision: number | null;
+  readonly expectedTotal: number | null;
   readonly fetchPage: (
     offset: number,
     limit: number,
@@ -140,24 +160,35 @@ export async function fetchConsistentListPage<
   ) => Promise<TPage>;
   readonly signal?: AbortSignal;
 }): Promise<ConsistentListPage<TPage>> {
-  const { pageSize, offset, expectedSnapshot, fetchPage, signal } = options;
+  const {
+    pageSize,
+    offset,
+    expectedRevision,
+    expectedTotal,
+    fetchPage,
+    signal,
+  } = options;
   if (offset === 0) {
-    if (expectedSnapshot !== null) throw new ListConsistencyError();
-    const first = await fetchPage(0, pageSize, signal);
-    assertUniqueWithinPage(first.items);
-    if (first.items.length < pageSize && first.items.length < first.total) {
+    if (expectedRevision !== null || expectedTotal !== null) {
       throw new ListConsistencyError();
     }
-    return {
-      ...first,
-      consistencySnapshot: listSnapshotFingerprint(first),
-    };
+    const first = await fetchPage(0, pageSize, signal);
+    assertPageShape(first, 0, pageSize, null);
+    const revision = validRevision(first.revision);
+    if (revision === null && first.total > first.items.length) {
+      throw new ListConsistencyUnavailableError();
+    }
+    return { ...first, consistencyRevision: revision };
   }
-  if (expectedSnapshot === null) throw new ListConsistencyError();
+  if (expectedRevision === null) {
+    throw new ListConsistencyUnavailableError();
+  }
   const page = await fetchPage(offset, pageSize, signal);
-  const head = await fetchPage(0, pageSize, signal);
-  assertConsistentListPage(expectedSnapshot, head, page, offset, pageSize);
-  return { ...page, consistencySnapshot: expectedSnapshot };
+  if (validRevision(page.revision) !== expectedRevision) {
+    throw new ListConsistencyError();
+  }
+  assertPageShape(page, offset, pageSize, expectedTotal);
+  return { ...page, consistencyRevision: expectedRevision };
 }
 
 export interface ConsistentTraversalOptions<
@@ -183,7 +214,8 @@ export interface ConsistentTraversalOptions<
 
 export interface ConsistentTraversalResult<TResult> {
   readonly value: TResult;
-  readonly snapshot: string;
+  /** Authoritative revision of the traversed pages; null only for a complete single-page legacy result. */
+  readonly revision: number | null;
 }
 
 async function runConsistentTraversalAttempt<
@@ -195,23 +227,26 @@ async function runConsistentTraversalAttempt<
 ): Promise<ConsistentTraversalResult<TResult>> {
   const result = options.createResult();
   const first = await options.fetchPage(0, options.pageSize, options.signal);
-  assertUniqueWithinPage(first.items);
-  if (first.items.length < options.pageSize && first.items.length < first.total) {
-    throw new ListConsistencyError();
+  assertPageShape(first, 0, options.pageSize, null);
+  const revision = validRevision(first.revision);
+  if (revision === null && first.total > first.items.length) {
+    throw new ListConsistencyUnavailableError();
   }
-  const snapshot = listSnapshotFingerprint(first);
+  const total = first.total;
   const seenIds = new Set<string>(first.items.map((item) => item.id));
   await options.visitPage(result, first.items, options.signal);
-  const total = first.total;
   let offset = first.items.length;
   while (offset < total) {
+    if (revision === null) throw new ListConsistencyError();
     const page = await options.fetchPage(
       offset,
       options.pageSize,
       options.signal,
     );
-    const head = await options.fetchPage(0, options.pageSize, options.signal);
-    assertConsistentListPage(snapshot, head, page, offset, options.pageSize);
+    if (validRevision(page.revision) !== revision) {
+      throw new ListConsistencyError();
+    }
+    assertPageShape(page, offset, options.pageSize, total);
     for (const item of page.items) {
       if (seenIds.has(item.id)) throw new ListConsistencyError();
       seenIds.add(item.id);
@@ -220,12 +255,12 @@ async function runConsistentTraversalAttempt<
     offset += page.items.length;
   }
   if (offset < total) throw new ListConsistencyError();
-  return { value: result, snapshot };
+  return { value: result, revision };
 }
 
 /**
- * Walks every offset page with head/total snapshot validation. Conflicts
- * restart from a fresh snapshot up to `maxAttempts`; repository errors
+ * Walks every offset page using authoritative revision validation. Revision
+ * changes restart from a fresh snapshot up to `maxAttempts`; repository errors
  * propagate immediately and continuous mutation surfaces ListConsistencyError
  * after the bounded attempts instead of returning a partial result.
  */
@@ -241,6 +276,7 @@ export async function traverseConsistentList<
     try {
       return await runConsistentTraversalAttempt(options);
     } catch (error) {
+      if (isListConsistencyUnavailableError(error)) throw error;
       if (!isListConsistencyError(error) || options.signal?.aborted) {
         throw error;
       }

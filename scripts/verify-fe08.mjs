@@ -264,6 +264,123 @@ async function seedConcurrentNotes(page) {
   });
 }
 
+async function seedLaterNotes(page) {
+  await page.evaluate(async () => {
+    const names = (await indexedDB.databases())
+      .map((item) => item.name)
+      .filter((name) => name && name.startsWith("symposium-demo"));
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(names[0]);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const tx = db.transaction(["notes"], "readwrite");
+    const base = Date.parse("2026-12-20T09:00:00.000Z");
+    const pad12 = (index) => String(index).padStart(12, "0");
+    const pad3 = (index) => String(index).padStart(3, "0");
+    const stamp = (index) => new Date(base + index * 1000).toISOString();
+    const doc = (text) => ({
+      schemaVersion: 1,
+      doc: {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text }] },
+        ],
+      },
+    });
+    for (let index = 0; index <= 200; index += 1) {
+      const text = `Later note body ${index}`;
+      tx.objectStore("notes").put({
+        id: `90000000-0000-4000-8000-${pad12(index)}`,
+        workspaceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        createdBy: "11111111-1111-4111-8111-111111111111",
+        title: `Later note ${pad3(index)}`,
+        content: doc(text),
+        plainText: text,
+        tags: ["later-all"],
+        status: index === 125 ? "archived" : "active",
+        version: 1,
+        createdAt: stamp(index),
+        updatedAt: stamp(index),
+      });
+    }
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+  });
+}
+
+async function mutateLaterNotes(page) {
+  await page.evaluate(async () => {
+    const names = (await indexedDB.databases())
+      .map((item) => item.name)
+      .filter((name) => name && name.startsWith("symposium-demo"));
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(names[0]);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const workspaceId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const revisionKey = `dataset-revision:${workspaceId}:notes`;
+    const requestValue = (request) =>
+      new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    const mutate = async (noteId, stamp, status) => {
+      const tx = db.transaction(["notes", "meta"], "readwrite");
+      const noteStore = tx.objectStore("notes");
+      const metaStore = tx.objectStore("meta");
+      const existing = await requestValue(metaStore.get(revisionKey));
+      const currentRevision =
+        existing &&
+        typeof existing === "object" &&
+        "value" in existing &&
+        existing.value &&
+        typeof existing.value.revision === "number"
+          ? existing.value.revision
+          : 0;
+      const record = await requestValue(noteStore.get(noteId));
+      if (!record) throw new Error(`Later note ${noteId} not found`);
+      record.status = status;
+      record.version = record.version + 1;
+      record.updatedAt = stamp;
+      await requestValue(noteStore.put(record));
+      await requestValue(
+        metaStore.put({
+          key: revisionKey,
+          value: {
+            kind: "dataset-revision",
+            workspaceId,
+            dataset: "notes",
+            revision: currentRevision + 1,
+            updatedAt: stamp,
+          },
+        }),
+      );
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+    };
+    await mutate(
+      "90000000-0000-4000-8000-000000000075",
+      "2026-12-20T09:01:15.500Z",
+      "archived",
+    );
+    await mutate(
+      "90000000-0000-4000-8000-000000000125",
+      "2026-12-20T09:02:05.500Z",
+      "active",
+    );
+    db.close();
+  });
+}
+
 async function archiveNoteDirectly(page, id, updatedAt) {
   await page.evaluate(
     async ({ noteId, stamp }) => {
@@ -275,8 +392,24 @@ async function archiveNoteDirectly(page, id, updatedAt) {
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
-      const tx = db.transaction(["notes"], "readwrite");
+      const tx = db.transaction(["notes", "meta"], "readwrite");
       const store = tx.objectStore("notes");
+      const metaStore = tx.objectStore("meta");
+      const workspaceId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+      const revisionKey = `dataset-revision:${workspaceId}:notes`;
+      const existingRevision = await new Promise((resolve, reject) => {
+        const request = metaStore.get(revisionKey);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const currentRevision =
+        existingRevision &&
+        typeof existingRevision === "object" &&
+        "value" in existingRevision &&
+        existingRevision.value &&
+        typeof existingRevision.value.revision === "number"
+          ? existingRevision.value.revision
+          : 0;
       const record = await new Promise((resolve, reject) => {
         const request = store.get(noteId);
         request.onsuccess = () => resolve(request.result);
@@ -288,6 +421,20 @@ async function archiveNoteDirectly(page, id, updatedAt) {
       record.updatedAt = stamp;
       await new Promise((resolve, reject) => {
         const request = store.put(record);
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
+      await new Promise((resolve, reject) => {
+        const request = metaStore.put({
+          key: revisionKey,
+          value: {
+            kind: "dataset-revision",
+            workspaceId,
+            dataset: "notes",
+            revision: currentRevision + 1,
+            updatedAt: stamp,
+          },
+        });
         request.onsuccess = () => resolve();
         request.onerror = () => reject(request.error);
       });
@@ -1567,6 +1714,84 @@ try {
   await concurrency.context.close();
   log(
     "FE-08 Scenario J (R2): cross-tab archive reset the list and preserved the previously skipped record; mutation during a held outstanding page request triggered snapshot conflict, bounded auto-restart and accurate 99-note completion; restore/create broadcasts and archived lifecycle view converged to the persisted 101-note dataset",
+  );
+
+  // =========================================================================
+  // Scenario K: R3 authoritative revision — 201 persisted notes with row 075
+  // archived and row 125 restored below head timestamps; head/total unchanged
+  // =========================================================================
+  const later = await freshPage("fe08-r3-later-pages");
+  const laterTabA = later.page;
+  const laterTabB = await later.context.newPage();
+  harness.watch(laterTabB, "fe08-r3-later-pages-b");
+  await gotoNotes(laterTabA);
+  await seedLaterNotes(laterTabA);
+  await laterTabA.reload({ waitUntil: "networkidle" });
+  await waitForNotesHeading(laterTabA);
+  await laterTabA.getByTestId("note-card").first().waitFor({ timeout: 10_000 });
+  assert.equal(await laterTabA.getByTestId("note-card").count(), 50);
+  assert.ok(
+    (await laterTabA.evaluate(() => document.body.innerText)).includes(
+      "200 notes",
+    ),
+  );
+  await laterTabA.getByRole("button", { name: "Load more notes" }).click();
+  await laterTabA.waitForFunction(
+    () => document.querySelectorAll('[data-testid="note-card"]').length === 100,
+    null,
+    { timeout: 10_000 },
+  );
+  await laterTabA.getByRole("button", { name: "Load more notes" }).click();
+  await laterTabA.waitForFunction(
+    () => document.querySelectorAll('[data-testid="note-card"]').length === 150,
+    null,
+    { timeout: 10_000 },
+  );
+  assert.ok(
+    (await laterTabA.evaluate(() => document.body.innerText)).includes(
+      "Later note 075",
+    ),
+  );
+  assert.ok(
+    !(await laterTabA.evaluate(() => document.body.innerText)).includes(
+      "Later note 125",
+    ),
+  );
+
+  await gotoNotes(laterTabB);
+  await mutateLaterNotes(laterTabB);
+  await laterTabA.getByRole("button", { name: "Load more notes" }).click();
+  await laterTabA.waitForFunction(
+    () => {
+      const text = document.body.innerText ?? "";
+      return (
+        text.includes("All 200 notes loaded.") &&
+        !text.includes("Later note 075")
+      );
+    },
+    null,
+    { timeout: 20_000 },
+  );
+  assert.equal(await laterTabA.getByTestId("note-card").count(), 200);
+  const laterHrefs = await laterTabA
+    .getByTestId("note-card")
+    .locator("a")
+    .evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("href")),
+    );
+  assert.equal(laterHrefs.length, 200);
+  assert.equal(new Set(laterHrefs).size, 200);
+  assert.ok(
+    laterHrefs.includes("/notes/90000000-0000-4000-8000-000000000125"),
+    "Restored row 125 must be discovered after authoritative revision conflict",
+  );
+  assert.ok(
+    !laterHrefs.includes("/notes/90000000-0000-4000-8000-000000000075"),
+    "Archived row 075 must not remain visible after revision conflict",
+  );
+  await later.context.close();
+  log(
+    "FE-08 Scenario K (R3): 201 persisted notes (200 active, 125 archived); later-page archive 075 + restore 125 with unchanged first-page head/total and below-head increasing timestamps was rejected by authoritative revision conflict, auto-restarted to a coherent 200-note snapshot including 125 and excluding 075 with accurate completion",
   );
 
   await context.close();

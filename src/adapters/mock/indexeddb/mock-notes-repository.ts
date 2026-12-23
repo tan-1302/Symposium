@@ -49,10 +49,13 @@ import {
   abortIfAborted,
   activityRecord,
   assertEntityRefsExist,
+  bumpDatasetRevision,
   entityLinkKey,
   parseEntityRefs,
+  readDatasetRevision,
   rollbackTransaction,
   sortEntityRefs,
+  type MetaStoreLike,
 } from "@/adapters/mock/indexeddb/mock-workspace-support";
 
 export interface MockNotesRepositoryOptions {
@@ -160,62 +163,76 @@ export class MockNotesRepository implements NotesRepository {
     const parsedQuery = parseContract(noteListQuerySchema, query, "note query");
     const normalized = this.normalizeQuery(parsedQuery);
     const db = await this.open();
-    const records = await db.getAllFromIndex(
-      "notes",
-      "by-workspace",
-      this.options.workspaceId,
-    );
-
-    const q = normalized.q?.toLowerCase() ?? null;
-    const tag = normalized.tag?.toLowerCase() ?? null;
-    const status = normalized.status ?? "active";
-    const links =
-      normalized.entityType && normalized.entityId
-        ? await db.getAllFromIndex("noteEntities", "by-entity", [
-            this.options.workspaceId,
-            normalized.entityType,
-            normalized.entityId,
-          ])
-        : null;
-    const entityNoteIds = links
-      ? new Set(links.map((link) => link.noteId))
-      : null;
-    const limit = normalized.limit ?? 50;
-    const offset = normalized.offset ?? 0;
-
-    const filtered = records
-      .filter((record) => {
-        if (record.workspaceId !== this.options.workspaceId) return false;
-        if (status !== "all" && record.status !== status) return false;
-        if (entityNoteIds && !entityNoteIds.has(record.id)) return false;
-        if (
-          tag &&
-          !record.tags.some((candidate) => candidate.toLowerCase() === tag)
-        ) {
-          return false;
-        }
-        if (q) {
-          const haystack = [
-            record.title,
-            record.plainText,
-            record.tags.join(" "),
-          ]
-            .join(" ")
-            .toLowerCase();
-          if (!haystack.includes(q)) return false;
-        }
-        return true;
-      })
-      .sort(compareNotes);
-
-    const page = filtered.slice(offset, offset + limit);
-    const items: NoteSummary[] = [];
-    for (const record of page) {
-      items.push(
-        toSummary(record, await this.entityRefsFor(db, record.id)),
+    const tx = db.transaction(["notes", "noteEntities", "meta"], "readonly");
+    try {
+      const metaStore = tx.objectStore("meta") as unknown as MetaStoreLike;
+      const revision = await readDatasetRevision(
+        metaStore,
+        this.options.workspaceId,
+        "notes",
       );
+      const noteStore = tx.objectStore("notes");
+      const linkStore = tx.objectStore("noteEntities");
+      const records = await noteStore
+        .index("by-workspace")
+        .getAll(this.options.workspaceId);
+
+      const q = normalized.q?.toLowerCase() ?? null;
+      const tag = normalized.tag?.toLowerCase() ?? null;
+      const status = normalized.status ?? "active";
+      const links =
+        normalized.entityType && normalized.entityId
+          ? await linkStore.index("by-entity").getAll([
+              this.options.workspaceId,
+              normalized.entityType,
+              normalized.entityId,
+            ])
+          : null;
+      const entityNoteIds = links
+        ? new Set(links.map((link) => link.noteId))
+        : null;
+      const limit = normalized.limit ?? 50;
+      const offset = normalized.offset ?? 0;
+
+      const filtered = records
+        .filter((record) => {
+          if (record.workspaceId !== this.options.workspaceId) return false;
+          if (status !== "all" && record.status !== status) return false;
+          if (entityNoteIds && !entityNoteIds.has(record.id)) return false;
+          if (
+            tag &&
+            !record.tags.some((candidate) => candidate.toLowerCase() === tag)
+          ) {
+            return false;
+          }
+          if (q) {
+            const haystack = [
+              record.title,
+              record.plainText,
+              record.tags.join(" "),
+            ]
+              .join(" ")
+              .toLowerCase();
+            if (!haystack.includes(q)) return false;
+          }
+          return true;
+        })
+        .sort(compareNotes);
+
+      const page = filtered.slice(offset, offset + limit);
+      const items: NoteSummary[] = [];
+      for (const record of page) {
+        const noteLinks = await linkStore
+          .index("by-note")
+          .getAll([this.options.workspaceId, record.id]);
+        items.push(toSummary(record, toEntityRefs(noteLinks)));
+      }
+      await tx.done;
+      return { items, total: filtered.length, revision };
+    } catch (error) {
+      await rollbackTransaction(tx);
+      throw error;
     }
-    return { items, total: filtered.length };
   }
 
   private normalizeQuery(query: NoteListQuery): NoteListQuery {
@@ -292,6 +309,7 @@ export class MockNotesRepository implements NotesRepository {
         "connections",
         "idempotency",
         "activityEvents",
+        "meta",
       ],
       "readwrite",
     );
@@ -366,6 +384,12 @@ export class MockNotesRepository implements NotesRepository {
         createdAt: now,
       };
       await idempotencyStore.put(idempotencyRecord);
+      await bumpDatasetRevision(
+        tx.objectStore("meta") as unknown as MetaStoreLike,
+        this.options.workspaceId,
+        "notes",
+        now,
+      );
       await tx.objectStore("activityEvents").put(
         activityRecord({
           id: this.createId(),
@@ -404,7 +428,7 @@ export class MockNotesRepository implements NotesRepository {
       patch.entities !== undefined ? parseEntityRefs(patch.entities) : null;
     const db = await this.open();
     const tx = db.transaction(
-      ["notes", "noteEntities", "observations", "connections", "activityEvents"],
+      ["notes", "noteEntities", "observations", "connections", "activityEvents", "meta"],
       "readwrite",
     );
     try {
@@ -473,6 +497,12 @@ export class MockNotesRepository implements NotesRepository {
         );
       }
 
+      await bumpDatasetRevision(
+        tx.objectStore("meta") as unknown as MetaStoreLike,
+        this.options.workspaceId,
+        "notes",
+        now,
+      );
       await tx.objectStore("activityEvents").put(
         activityRecord({
           id: this.createId(),
@@ -507,7 +537,7 @@ export class MockNotesRepository implements NotesRepository {
     );
     const db = await this.open();
     const tx = db.transaction(
-      ["notes", "noteEntities", "activityEvents"],
+      ["notes", "noteEntities", "activityEvents", "meta"],
       "readwrite",
     );
     try {
@@ -539,6 +569,12 @@ export class MockNotesRepository implements NotesRepository {
         updatedAt: now,
       };
       await store.put(updated);
+      await bumpDatasetRevision(
+        tx.objectStore("meta") as unknown as MetaStoreLike,
+        this.options.workspaceId,
+        "notes",
+        now,
+      );
       await tx.objectStore("activityEvents").put(
         activityRecord({
           id: this.createId(),
