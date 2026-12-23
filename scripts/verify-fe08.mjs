@@ -206,6 +206,102 @@ async function seedBoundaryNotesAndEntities(page) {
   });
 }
 
+async function seedConcurrentNotes(page) {
+  await page.evaluate(async () => {
+    const names = (await indexedDB.databases())
+      .map((item) => item.name)
+      .filter((name) => name && name.startsWith("symposium-demo"));
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(names[0]);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const tx = db.transaction(["notes"], "readwrite");
+    const base = Date.parse("2026-12-20T09:00:00.000Z");
+    const pad12 = (index) => String(index).padStart(12, "0");
+    const pad3 = (index) => String(index).padStart(3, "0");
+    const stamp = (offsetSeconds) =>
+      new Date(base + offsetSeconds * 1000).toISOString();
+    const doc = (text) => ({
+      schemaVersion: 1,
+      doc: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text }],
+          },
+        ],
+      },
+    });
+    for (let index = 0; index < 101; index += 1) {
+      const title = `Concurrent note ${pad3(index)}`;
+      const text = index === 0
+        ? "Concurrent alpha unique phrase beyond first page"
+        : `Concurrent note body ${index}`;
+      tx.objectStore("notes").put({
+        id: `90000000-0000-4000-8000-${pad12(index)}`,
+        workspaceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        createdBy: "11111111-1111-4111-8111-111111111111",
+        title,
+        content: doc(text),
+        plainText: text,
+        tags: index === 0
+          ? ["concurrent-tag", "batch-0", "boundary-tag"]
+          : ["concurrent-tag", `batch-${index % 3}`],
+        status: "active",
+        version: 1,
+        createdAt: stamp(index + 1),
+        updatedAt: stamp(index + 1),
+      });
+    }
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+  });
+}
+
+async function archiveNoteDirectly(page, id, updatedAt) {
+  await page.evaluate(
+    async ({ noteId, stamp }) => {
+      const names = (await indexedDB.databases())
+        .map((item) => item.name)
+        .filter((name) => name && name.startsWith("symposium-demo"));
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open(names[0]);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const tx = db.transaction(["notes"], "readwrite");
+      const store = tx.objectStore("notes");
+      const record = await new Promise((resolve, reject) => {
+        const request = store.get(noteId);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      if (!record) throw new Error(`Note ${noteId} not found for direct mutation`);
+      record.status = "archived";
+      record.version = record.version + 1;
+      record.updatedAt = stamp;
+      await new Promise((resolve, reject) => {
+        const request = store.put(record);
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+      db.close();
+    },
+    { noteId: id, stamp: updatedAt },
+  );
+}
+
 function cachedListItems(entry) {
   if (Array.isArray(entry?.data?.items)) return entry.data.items;
   if (Array.isArray(entry?.data?.pages)) {
@@ -1276,6 +1372,201 @@ try {
   await boundary.context.close();
   log(
     "FE-08 Scenario I (R1): 101 notes paginated with canonical dedupe, search/tag/lifecycle discovery beyond first page, reload persistence; 115-entity picker pagination + workspace-wide search selected and persisted an association across reload; workspace B isolation and direct URL denial passed",
+  );
+
+  // =========================================================================
+  // Scenario J: R2 concurrent mutations — cross-tab archive/restore/create,
+  // outstanding-page mutation validation, auto-restart and accurate completion
+  // =========================================================================
+  const concurrency = await freshPage("fe08-r2-concurrency-a");
+  const tabA = concurrency.page;
+  const tabB = await concurrency.context.newPage();
+  harness.watch(tabB, "fe08-r2-concurrency-b");
+  await gotoNotes(tabA);
+  await seedConcurrentNotes(tabA);
+  await tabA.reload({ waitUntil: "networkidle" });
+  await waitForNotesHeading(tabA);
+  await tabA.getByTestId("note-card").first().waitFor({ timeout: 10_000 });
+  await gotoNotes(tabB);
+  await tabB.getByTestId("note-card").first().waitFor({ timeout: 10_000 });
+  assert.equal(await tabA.getByTestId("note-card").count(), 50);
+  assert.ok(
+    (await tabA.evaluate(() => document.body.innerText)).includes("101 notes"),
+  );
+
+  const tabBCard100 = tabB
+    .getByTestId("note-card")
+    .filter({ hasText: "Concurrent note 100" });
+  await tabBCard100
+    .getByRole("button", { name: "Archive Concurrent note 100" })
+    .click();
+  await tabB
+    .getByRole("dialog")
+    .getByRole("button", { name: "Archive note" })
+    .click();
+  await tabA.waitForFunction(
+    () => {
+      const text = document.body.innerText ?? "";
+      return text.includes("100 notes") && !text.includes("Concurrent note 100");
+    },
+    null,
+    { timeout: 15_000 },
+  );
+  assert.equal(await tabA.getByTestId("note-card").count(), 50);
+  await tabA.getByRole("button", { name: "Load more notes" }).click();
+  await tabA.waitForFunction(
+    () => document.querySelectorAll('[data-testid="note-card"]').length === 100,
+    null,
+    { timeout: 10_000 },
+  );
+  const afterArchiveHrefs = await tabA
+    .getByTestId("note-card")
+    .locator("a")
+    .evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("href")),
+    );
+  assert.equal(afterArchiveHrefs.length, 100);
+  assert.equal(new Set(afterArchiveHrefs).size, 100);
+  assert.ok(
+    afterArchiveHrefs.includes("/notes/90000000-0000-4000-8000-000000000050"),
+    "Record skipped by stale offset pagination must remain reachable after cross-tab archive",
+  );
+  assert.ok(
+    !afterArchiveHrefs.includes("/notes/90000000-0000-4000-8000-000000000100"),
+  );
+  await tabA.getByTestId("notes-end").waitFor();
+  assert.match(
+    await tabA.getByTestId("notes-end").innerText(),
+    /All 100 notes loaded/,
+  );
+
+  await tabA.reload({ waitUntil: "networkidle" });
+  await waitForNotesHeading(tabA);
+  await tabA.getByTestId("note-card").first().waitFor({ timeout: 10_000 });
+  assert.equal(await tabA.getByTestId("note-card").count(), 50);
+  await tabA.evaluate(() =>
+    window.__SYMPOSIUM_DEMO__.workspace.holdNextListRead(),
+  );
+  await tabA.getByRole("button", { name: "Load more notes" }).click();
+  await tabA.getByText("Loading more notes…").waitFor({ timeout: 10_000 });
+  await archiveNoteDirectly(
+    tabB,
+    "90000000-0000-4000-8000-000000000090",
+    "2026-12-21T00:00:00.000Z",
+  );
+  await tabA.evaluate(() =>
+    window.__SYMPOSIUM_DEMO__.workspace.releaseListRead(),
+  );
+  await tabA.waitForFunction(
+    () => {
+      const text = document.body.innerText ?? "";
+      return (
+        text.includes("All 99 notes loaded.") &&
+        !text.includes("Concurrent note 090")
+      );
+    },
+    null,
+    { timeout: 15_000 },
+  );
+  assert.equal(await tabA.getByTestId("note-card").count(), 99);
+  const outstandingHrefs = await tabA
+    .getByTestId("note-card")
+    .locator("a")
+    .evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("href")),
+    );
+  assert.equal(new Set(outstandingHrefs).size, 99);
+  assert.ok(
+    outstandingHrefs.includes("/notes/90000000-0000-4000-8000-000000000050"),
+  );
+  assert.ok(
+    outstandingHrefs.includes("/notes/90000000-0000-4000-8000-000000000000"),
+  );
+  assert.ok(
+    !outstandingHrefs.includes("/notes/90000000-0000-4000-8000-000000000090"),
+  );
+
+  await tabB.reload({ waitUntil: "networkidle" });
+  await waitForNotesHeading(tabB);
+  await tabB.getByLabel("Note status").selectOption("archived");
+  await tabB.waitForTimeout(700);
+  const archived100 = tabB
+    .getByTestId("note-card")
+    .filter({ hasText: "Concurrent note 100" });
+  await archived100.waitFor({ timeout: 10_000 });
+  await archived100
+    .getByRole("button", { name: "Restore Concurrent note 100" })
+    .click();
+  await tabA.waitForFunction(
+    () => {
+      const text = document.body.innerText ?? "";
+      return text.includes("100 notes") && text.includes("Concurrent note 100");
+    },
+    null,
+    { timeout: 15_000 },
+  );
+
+  await tabB.getByLabel("Note status").selectOption("active");
+  await tabB.waitForTimeout(500);
+  await tabB.getByRole("button", { name: "New note" }).click();
+  await tabB.getByLabel("Note title").fill("Concurrent created note");
+  await tabB.getByRole("button", { name: "Create note" }).click();
+  await tabB.waitForURL(/\/notes\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+  await tabA.waitForFunction(
+    () => {
+      const text = document.body.innerText ?? "";
+      return (
+        text.includes("101 notes") && text.includes("Concurrent created note")
+      );
+    },
+    null,
+    { timeout: 15_000 },
+  );
+  await tabA.getByRole("button", { name: "Load more notes" }).click();
+  await tabA.waitForFunction(
+    () => document.querySelectorAll('[data-testid="note-card"]').length === 100,
+    null,
+    { timeout: 10_000 },
+  );
+  await tabA.getByRole("button", { name: "Load more notes" }).click();
+  await tabA.waitForFunction(
+    () => document.querySelectorAll('[data-testid="note-card"]').length === 101,
+    null,
+    { timeout: 10_000 },
+  );
+  const finalHrefs = await tabA
+    .getByTestId("note-card")
+    .locator("a")
+    .evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("href")),
+    );
+  assert.equal(finalHrefs.length, 101);
+  assert.equal(new Set(finalHrefs).size, 101);
+  assert.ok(
+    finalHrefs.includes("/notes/90000000-0000-4000-8000-000000000050"),
+  );
+  assert.ok(
+    finalHrefs.includes("/notes/90000000-0000-4000-8000-000000000000"),
+  );
+  assert.ok(
+    !finalHrefs.includes("/notes/90000000-0000-4000-8000-000000000090"),
+  );
+  assert.match(
+    await tabA.getByTestId("notes-end").innerText(),
+    /All 101 notes loaded/,
+  );
+  await tabA.getByLabel("Note status").selectOption("archived");
+  await tabA.waitForTimeout(700);
+  assert.equal(await tabA.getByTestId("note-card").count(), 1);
+  assert.ok(
+    (await tabA.getByTestId("note-card").first().innerText()).includes(
+      "Concurrent note 090",
+    ),
+    "Archived view must reflect the directly archived record after refresh",
+  );
+  await concurrency.context.close();
+  log(
+    "FE-08 Scenario J (R2): cross-tab archive reset the list and preserved the previously skipped record; mutation during a held outstanding page request triggered snapshot conflict, bounded auto-restart and accurate 99-note completion; restore/create broadcasts and archived lifecycle view converged to the persisted 101-note dataset",
   );
 
   await context.close();

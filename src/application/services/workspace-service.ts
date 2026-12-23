@@ -40,6 +40,12 @@ import type {
   AttachmentUploadTicket,
 } from "@/domain/workspace-attachments";
 
+import {
+  isListConsistencyError,
+  ListConsistencyError,
+  stableSerialize,
+  traverseConsistentList,
+} from "./list-consistency";
 import type {
   ActivityRepository,
   AttachmentService,
@@ -158,6 +164,9 @@ export interface WorkspaceServiceApi {
 }
 
 const BACKLINK_PAGE_SIZE = 100;
+const BACKLINK_STABLE_PASS_PAIRS = 2;
+const CHECKLIST_BACKLINK_CONFLICT_MESSAGE =
+  "Checklist backlinks changed while loading. Retry to load a consistent result.";
 
 function sortBacklinks(
   backlinks: readonly ChecklistItemBacklink[],
@@ -168,43 +177,130 @@ function sortBacklinks(
   });
 }
 
+interface BacklinkPassAccumulator {
+  readonly details: Map<string, string>;
+  readonly matches: ChecklistItemBacklink[];
+  readonly seen: Set<string>;
+}
+
+interface BacklinkPassResult {
+  readonly snapshot: string;
+  readonly details: Map<string, string>;
+  readonly matches: ChecklistItemBacklink[];
+}
+
+async function runChecklistBacklinkPass(
+  repository: ChecklistRepository,
+  entityRef: EntityRef,
+  signal?: AbortSignal,
+): Promise<BacklinkPassResult> {
+  const traversal = await traverseConsistentList<
+    ChecklistList["items"][number],
+    ChecklistList,
+    BacklinkPassAccumulator
+  >({
+    pageSize: BACKLINK_PAGE_SIZE,
+    signal,
+    maxAttempts: 1,
+    fetchPage: (offset, limit, pageSignal) =>
+      repository.list(
+        { status: "all", limit, offset },
+        pageSignal ?? signal,
+      ),
+    createResult: () => ({
+      details: new Map<string, string>(),
+      matches: [],
+      seen: new Set<string>(),
+    }),
+    visitPage: async (accumulator, summaries, pageSignal) => {
+      for (const summary of summaries) {
+        const checklist = await repository.get(
+          summary.id,
+          pageSignal ?? signal,
+        );
+        accumulator.details.set(
+          checklist.id,
+          stableSerialize({ summary, checklist }),
+        );
+        for (const item of checklist.items) {
+          if (item.archivedAt !== null) continue;
+          const linked = item.entities.some(
+            (ref) => ref.type === entityRef.type && ref.id === entityRef.id,
+          );
+          if (!linked) continue;
+          const key = `${checklist.id}:${item.id}`;
+          if (accumulator.seen.has(key)) continue;
+          accumulator.seen.add(key);
+          accumulator.matches.push({
+            checklistId: checklist.id,
+            checklistTitle: checklist.title,
+            checklistStatus: checklist.status,
+            checklistVersion: checklist.version,
+            item,
+          });
+        }
+      }
+    },
+  });
+  return {
+    snapshot: traversal.snapshot,
+    details: traversal.value.details,
+    matches: traversal.value.matches,
+  };
+}
+
+function detailSnapshotsEqual(
+  left: ReadonlyMap<string, string>,
+  right: ReadonlyMap<string, string>,
+): boolean {
+  if (left.size !== right.size) return false;
+  for (const [id, fingerprint] of left) {
+    if (right.get(id) !== fingerprint) return false;
+  }
+  return true;
+}
+
+/**
+ * Fallback traversal for adapters without an indexed entity-backlink lookup.
+ *
+ * Consistency guarantee: two complete passes over the snapshot-validated
+ * checklist ordering must agree on the ordered head/total snapshot and on the
+ * full detail fingerprint (checklist header + active items/entity links) of
+ * every checklist. Any concurrent header/order/membership/link mutation causes
+ * a bounded restart; continuous mutation or permanent instability surfaces
+ * ListConsistencyError instead of returning a partial or false-empty result.
+ * Repository errors propagate immediately.
+ */
 async function collectPagedChecklistBacklinks(
   repository: ChecklistRepository,
   entityRef: EntityRef,
   signal?: AbortSignal,
 ): Promise<ChecklistItemBacklink[]> {
-  const matches: ChecklistItemBacklink[] = [];
-  const seen = new Set<string>();
-  let offset = 0;
-  for (;;) {
-    const page = await repository.list(
-      { status: "all", limit: BACKLINK_PAGE_SIZE, offset },
-      signal,
-    );
-    for (const summary of page.items) {
-      const checklist = await repository.get(summary.id, signal);
-      for (const item of checklist.items) {
-        if (item.archivedAt !== null) continue;
-        const linked = item.entities.some(
-          (ref) => ref.type === entityRef.type && ref.id === entityRef.id,
-        );
-        if (!linked) continue;
-        const key = `${checklist.id}:${item.id}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        matches.push({
-          checklistId: checklist.id,
-          checklistTitle: checklist.title,
-          checklistStatus: checklist.status,
-          checklistVersion: checklist.version,
-          item,
-        });
+  for (let attempt = 0; attempt < BACKLINK_STABLE_PASS_PAIRS; attempt += 1) {
+    try {
+      const firstPass = await runChecklistBacklinkPass(
+        repository,
+        entityRef,
+        signal,
+      );
+      const secondPass = await runChecklistBacklinkPass(
+        repository,
+        entityRef,
+        signal,
+      );
+      if (
+        firstPass.snapshot === secondPass.snapshot &&
+        detailSnapshotsEqual(firstPass.details, secondPass.details)
+      ) {
+        return sortBacklinks(secondPass.matches);
       }
+      throw new ListConsistencyError(CHECKLIST_BACKLINK_CONFLICT_MESSAGE);
+    } catch (error) {
+      if (!isListConsistencyError(error) || signal?.aborted) throw error;
+      if (attempt === BACKLINK_STABLE_PASS_PAIRS - 1) throw error;
     }
-    offset += page.items.length;
-    if (page.items.length === 0 || offset >= page.total) break;
   }
-  return sortBacklinks(matches);
+  throw new ListConsistencyError(CHECKLIST_BACKLINK_CONFLICT_MESSAGE);
 }
 
 export function createWorkspaceService(

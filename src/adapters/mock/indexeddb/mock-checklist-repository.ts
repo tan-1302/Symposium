@@ -63,6 +63,8 @@ export interface MockChecklistRepositoryOptions {
   readonly now?: () => string;
   readonly beforeWrite?: () => void;
   readonly beforeRead?: () => void;
+  /** Demo-only deterministic barrier for in-flight pagination verification. */
+  readonly beforeReadWait?: () => Promise<void> | void;
 }
 
 function compareChecklists(a: ChecklistRecord, b: ChecklistRecord): number {
@@ -180,6 +182,8 @@ export class MockChecklistRepository implements ChecklistRepository {
   ): Promise<ChecklistList> {
     abortIfAborted(signal);
     this.options.beforeRead?.();
+    await this.options.beforeReadWait?.();
+    abortIfAborted(signal);
     const parsed = parseContract(
       checklistListQuerySchema,
       query,

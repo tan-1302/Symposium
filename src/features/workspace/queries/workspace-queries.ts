@@ -15,6 +15,10 @@ import { GRAPH_PAGE_DEFAULT_LIMIT } from "@/domain/graph";
 import type { KnowledgeSearchResult } from "@/domain/graph";
 import type { NoteList, NoteSummary } from "@/domain/notes";
 import type { AttachmentServerDTO } from "@/domain/workspace-attachments";
+import {
+  useConsistentInfiniteList,
+  type ConsistentInfiniteListState,
+} from "@/features/workspace/queries/use-consistent-infinite-list";
 
 export interface EntityOption {
   readonly ref: EntityRef;
@@ -218,116 +222,44 @@ export function entityNotesKey(
   ] as const;
 }
 
-export interface EntityNotesState {
-  readonly items: NoteSummary[];
-  readonly total: number;
-  readonly isPending: boolean;
-  readonly isError: boolean;
-  readonly error: Error | null;
-  readonly refetch: () => Promise<unknown>;
-  readonly hasNextPage: boolean;
-  readonly isFetchingNextPage: boolean;
-  readonly isFetchNextPageError: boolean;
-  readonly fetchNextPage: () => void;
-}
-
-function mergeNotePages(
-  pages: readonly NoteList[],
-): { items: NoteSummary[]; total: number } {
-  const items = new Map<string, NoteSummary>();
-  for (const page of pages) {
-    for (const note of page.items) {
-      if (!items.has(note.id)) items.set(note.id, note);
-    }
-  }
-  return {
-    items: [...items.values()],
-    total: pages[pages.length - 1]?.total ?? 0,
-  };
-}
+export type EntityNotesState = ConsistentInfiniteListState<NoteSummary>;
 
 /**
  * Entity-scoped note backlinks use the existing entity-filtered `listNotes`
- * contract with bounded offset pages and explicit continuation.
+ * contract with snapshot-validated bounded offset pages and explicit
+ * continuation.
  */
 export function useEntityNotes(entityRef: EntityRef | null): EntityNotesState {
   const runtime = useApplicationRuntime();
   const session = runtime.session;
-  const query = useInfiniteQuery<
-    NoteList,
-    Error,
-    InfiniteData<NoteList, number>,
-    readonly unknown[],
-    number
-  >({
-    queryKey: entityRef
-      ? entityNotesKey(session.workspaceId, session.userId, entityRef)
-      : (["workspace-backlinks", "notes", "none"] as const),
+  const queryKey = React.useMemo(
+    () =>
+      entityRef
+        ? entityNotesKey(session.workspaceId, session.userId, entityRef)
+        : (["workspace-backlinks", "notes", "none"] as const),
+    [session.workspaceId, session.userId, entityRef],
+  );
+  return useConsistentInfiniteList<NoteSummary, NoteList>({
+    queryKey,
+    pageSize: ENTITY_BACKLINK_PAGE_SIZE,
     enabled: entityRef !== null,
-    initialPageParam: 0,
-    getNextPageParam: (lastPage, _allPages, lastPageParam) => {
-      const next = lastPageParam + lastPage.items.length;
-      return lastPage.items.length > 0 && next < lastPage.total
-        ? next
-        : undefined;
-    },
-    queryFn: async ({ signal, pageParam }) => {
-      if (!entityRef) return { items: [], total: 0 };
-      await runtime.initialize();
+    prepare: () => runtime.initialize(),
+    fetchPage: (offset, limit, signal) => {
+      if (!entityRef) {
+        return Promise.resolve({ items: [], total: 0 });
+      }
       return runtime.workspace.listNotes(
         {
           entityType: entityRef.type,
           entityId: entityRef.id,
           status: "all",
-          limit: ENTITY_BACKLINK_PAGE_SIZE,
-          offset: pageParam,
+          limit,
+          offset,
         },
         signal,
       );
     },
   });
-
-  const merged = React.useMemo(
-    () => mergeNotePages(query.data?.pages ?? []),
-    [query.data],
-  );
-
-  const queryRef = React.useRef(query);
-  React.useEffect(() => {
-    queryRef.current = query;
-  }, [query]);
-  const requestInFlight = React.useRef(false);
-  const fetchNextPage = React.useCallback(() => {
-    const current = queryRef.current;
-    if (
-      requestInFlight.current ||
-      current.isFetchingNextPage ||
-      !current.hasNextPage ||
-      current.isPending
-    ) {
-      return;
-    }
-    requestInFlight.current = true;
-    void current
-      .fetchNextPage({ cancelRefetch: false })
-      .catch(() => undefined)
-      .finally(() => {
-        requestInFlight.current = false;
-      });
-  }, []);
-
-  return {
-    items: merged.items,
-    total: merged.total,
-    isPending: query.isPending,
-    isError: query.isError,
-    error: query.error,
-    refetch: query.refetch,
-    hasNextPage: Boolean(query.hasNextPage),
-    isFetchingNextPage: query.isFetchingNextPage,
-    isFetchNextPageError: query.isFetchNextPageError,
-    fetchNextPage,
-  };
 }
 
 export type EntityChecklistBacklink = ChecklistItemBacklink;

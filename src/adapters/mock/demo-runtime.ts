@@ -63,6 +63,11 @@ export class DemoRuntime implements IdentityPort {
   private failNextResearchWrite = false;
   private failNextWorkspaceWrite = false;
   private failNextWorkspaceRead = false;
+  private workspaceListHold: {
+    promise: Promise<void>;
+    release: () => void;
+    consumed: boolean;
+  } | null = null;
   private readonly generationSimulator = new GenerationSimulator();
 
   getSnapshot = (): DemoSession => {
@@ -203,16 +208,19 @@ export class DemoRuntime implements IdentityPort {
         ...common,
         beforeRead,
         beforeWrite,
+        beforeReadWait: () => this.waitForWorkspaceListGate(),
       }),
       checklists: new MockChecklistRepository({
         ...common,
         beforeRead,
         beforeWrite,
+        beforeReadWait: () => this.waitForWorkspaceListGate(),
       }),
       collections: new MockCollectionRepository({
         ...common,
         beforeRead,
         beforeWrite,
+        beforeReadWait: () => this.waitForWorkspaceListGate(),
       }),
       activity: new MockActivityRepository({
         ...common,
@@ -242,6 +250,31 @@ export class DemoRuntime implements IdentityPort {
 
   failNextWorkspaceReadOnce(): void {
     this.failNextWorkspaceRead = true;
+  }
+
+  /** Delay exactly one workspace list read until releaseHeldWorkspaceListRead(). */
+  holdNextWorkspaceListReadOnce(): void {
+    if (this.workspaceListHold) return;
+    let release: () => void = () => undefined;
+    const promise = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.workspaceListHold = { promise, release, consumed: false };
+  }
+
+  releaseHeldWorkspaceListRead(): void {
+    const hold = this.workspaceListHold;
+    if (!hold) return;
+    this.workspaceListHold = null;
+    hold.release();
+  }
+
+  private async waitForWorkspaceListGate(): Promise<void> {
+    const hold = this.workspaceListHold;
+    if (!hold || hold.consumed) return;
+    hold.consumed = true;
+    await hold.promise;
+    if (this.workspaceListHold === hold) this.workspaceListHold = null;
   }
 
   /** Delay exactly one graph page read until releaseHeldGraphRead(). */
@@ -338,6 +371,7 @@ export class DemoRuntime implements IdentityPort {
     this.generationSimulator.reset();
     this.failNextWorkspaceWrite = false;
     this.failNextWorkspaceRead = false;
+    this.releaseHeldWorkspaceListRead();
     await this.initialize();
   }
 

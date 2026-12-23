@@ -5,6 +5,7 @@ import { CheckSquare, NotebookPen } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { isListConsistencyError } from "@/application/services/list-consistency";
 import type { EntityRef } from "@/domain/contracts";
 import { humanizeToken } from "@/domain/contracts";
 import { noteUpdatedLabel } from "@/features/notes/notes-model";
@@ -41,11 +42,11 @@ export function WorkspaceBacklinks({ entityRef }: { entityRef: EntityRef }) {
             Open notes
           </Link>
         </div>
-        {notes.isPending ? (
+        {notes.isPending && notes.items.length === 0 ? (
           <p role="status" className="mt-2 text-caption text-subtle-foreground">
-            Loading linked notes…
+            Loading linked notesâ€¦
           </p>
-        ) : notes.isError ? (
+        ) : notes.isError && notes.items.length === 0 ? (
           <div role="alert" className="mt-2 flex items-center gap-2">
             <p className="text-caption text-foreground">
               Linked notes could not be loaded.
@@ -105,17 +106,26 @@ export function WorkspaceBacklinks({ entityRef }: { entityRef: EntityRef }) {
               ))}
             </ul>
             {notes.isFetchNextPageError ? (
-              <div role="alert" className="mt-3 flex items-center gap-2">
+              <div
+                role="alert"
+                data-testid="linked-notes-continuation-error"
+                className="mt-3 flex items-center gap-2"
+              >
                 <p className="text-caption text-foreground">
-                  More linked notes could not be loaded.
+                  {notes.isConflict
+                    ? "Linked notes changed while more records were loading. Reload to continue from a consistent view."
+                    : "More linked notes could not be loaded."}
                 </p>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => notes.fetchNextPage()}
+                  onClick={() => {
+                    if (notes.isConflict) notes.reload();
+                    else notes.fetchNextPage();
+                  }}
                 >
-                  Retry
+                  {notes.isConflict ? "Reload linked notes" : "Retry"}
                 </Button>
               </div>
             ) : notes.hasNextPage ? (
@@ -160,7 +170,9 @@ export function WorkspaceBacklinks({ entityRef }: { entityRef: EntityRef }) {
         ) : tasks.isError ? (
           <div role="alert" className="mt-2 flex items-center gap-2">
             <p className="text-caption text-foreground">
-              Linked checklist tasks could not be loaded.
+              {isListConsistencyError(tasks.error)
+                ? tasks.error.message
+                : "Linked checklist tasks could not be loaded."}
             </p>
             <Button
               type="button"

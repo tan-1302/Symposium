@@ -2,15 +2,14 @@
 
 import * as React from "react";
 import {
-  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
-  type InfiniteData,
   type QueryClient,
 } from "@tanstack/react-query";
 
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
+import { traverseConsistentList } from "@/application/services/list-consistency";
 import type { MutationOptions, UUID } from "@/domain/contracts";
 import type {
   ArchiveNoteInput,
@@ -26,6 +25,11 @@ import type { Collection, CollectionList } from "@/domain/collections";
 import {
   workspaceAttachmentsKey,
 } from "@/features/workspace/queries/workspace-queries";
+import {
+  useConsistentInfiniteList,
+  type ConsistentInfiniteListState,
+} from "@/features/workspace/queries/use-consistent-infinite-list";
+import { broadcastWorkspaceMutation } from "@/features/workspace/queries/workspace-mutation-sync";
 
 export const NOTES_PAGE_SIZE = 50;
 export const NOTE_TAG_PAGE_SIZE = 100;
@@ -71,19 +75,19 @@ export async function invalidateNoteState(
   noteId?: UUID,
 ): Promise<void> {
   await Promise.all([
-    queryClient.invalidateQueries({
+    queryClient.resetQueries({
       queryKey: ["workspace", "notes", workspaceId, userId],
     }),
     queryClient.invalidateQueries({
       queryKey: ["workspace", "note", workspaceId, userId],
     }),
-    queryClient.invalidateQueries({
+    queryClient.resetQueries({
       queryKey: ["workspace-backlinks", "notes", workspaceId, userId],
     }),
     queryClient.invalidateQueries({
       queryKey: ["workspace", "activity", workspaceId, userId],
     }),
-    queryClient.invalidateQueries({
+    queryClient.resetQueries({
       queryKey: ["workspace", "collections", workspaceId, userId],
     }),
     ...(noteId
@@ -94,6 +98,7 @@ export async function invalidateNoteState(
         ]
       : [queryClient.invalidateQueries({ queryKey: ["workspace-attachments"] })]),
   ]);
+  broadcastWorkspaceMutation({ workspaceId, userId }, ["notes"]);
 }
 
 export function useNotesList(query: NoteListQuery) {
@@ -108,37 +113,12 @@ export function useNotesList(query: NoteListQuery) {
   });
 }
 
-export interface NotesListState {
-  readonly items: NoteSummary[];
-  readonly total: number;
-  readonly isPending: boolean;
-  readonly isError: boolean;
-  readonly error: Error | null;
-  readonly refetch: () => Promise<unknown>;
-  readonly hasNextPage: boolean;
-  readonly isFetchingNextPage: boolean;
-  readonly isFetchNextPageError: boolean;
-  readonly fetchNextPage: () => void;
-}
-
-function mergeNotePages(
-  pages: readonly NoteList[],
-): { items: NoteSummary[]; total: number } {
-  const items = new Map<string, NoteSummary>();
-  for (const page of pages) {
-    for (const note of page.items) {
-      if (!items.has(note.id)) items.set(note.id, note);
-    }
-  }
-  return {
-    items: [...items.values()],
-    total: pages[pages.length - 1]?.total ?? 0,
-  };
-}
+export type NotesListState = ConsistentInfiniteListState<NoteSummary>;
 
 /**
- * Bounded offset pagination over the existing `listNotes` contract. Query
- * changes reset the infinite pages through the query key; merged pages are
+ * Bounded offset pagination over the existing `listNotes` contract with
+ * per-continuation head/total snapshot validation and bounded auto-recovery.
+ * Query changes reset pages through the query key; merged pages are
  * deduplicated by canonical note UUID.
  */
 export function useNotesInfiniteList(
@@ -151,76 +131,23 @@ export function useNotesInfiniteList(
     () => ({ ...query, limit: pageSize }),
     [query, pageSize],
   );
-  const result = useInfiniteQuery<
-    NoteList,
-    Error,
-    InfiniteData<NoteList, number>,
-    ReturnType<typeof notesListKey>,
-    number
-  >({
-    queryKey: notesListKey(session.workspaceId, session.userId, listQuery),
-    initialPageParam: 0,
-    getNextPageParam: (lastPage, _allPages, lastPageParam) => {
-      const next = lastPageParam + lastPage.items.length;
-      return lastPage.items.length > 0 && next < lastPage.total
-        ? next
-        : undefined;
-    },
-    queryFn: async ({ signal, pageParam }) => {
-      await runtime.initialize();
-      return runtime.workspace.listNotes(
-        { ...listQuery, offset: pageParam },
-        signal,
-      );
-    },
-  });
-
-  const merged = React.useMemo(
-    () => mergeNotePages(result.data?.pages ?? []),
-    [result.data],
+  const queryKey = React.useMemo(
+    () =>
+      notesListKey(session.workspaceId, session.userId, listQuery),
+    [session.workspaceId, session.userId, listQuery],
   );
-
-  const queryRef = React.useRef(result);
-  React.useEffect(() => {
-    queryRef.current = result;
-  }, [result]);
-  const requestInFlight = React.useRef(false);
-  const fetchNextPage = React.useCallback(() => {
-    const current = queryRef.current;
-    if (
-      requestInFlight.current ||
-      current.isFetchingNextPage ||
-      !current.hasNextPage ||
-      current.isPending
-    ) {
-      return;
-    }
-    requestInFlight.current = true;
-    void current
-      .fetchNextPage({ cancelRefetch: false })
-      .catch(() => undefined)
-      .finally(() => {
-        requestInFlight.current = false;
-      });
-  }, []);
-
-  return {
-    items: merged.items,
-    total: merged.total,
-    isPending: result.isPending,
-    isError: result.isError,
-    error: result.error,
-    refetch: result.refetch,
-    hasNextPage: Boolean(result.hasNextPage),
-    isFetchingNextPage: result.isFetchingNextPage,
-    isFetchNextPageError: result.isFetchNextPageError,
-    fetchNextPage,
-  };
+  return useConsistentInfiniteList<NoteSummary, NoteList>({
+    queryKey,
+    pageSize,
+    prepare: () => runtime.initialize(),
+    fetchPage: (offset, limit, signal) =>
+      runtime.workspace.listNotes({ ...listQuery, limit, offset }, signal),
+  });
 }
 
 /**
- * Builds the complete tag filter catalog from bounded pages of active and
- * archived notes instead of deriving options from only the first page.
+ * Builds the complete tag filter catalog from snapshot-validated bounded
+ * pages of active and archived notes instead of only the first page.
  */
 export function useAllNoteTags() {
   const runtime = useApplicationRuntime();
@@ -235,20 +162,27 @@ export function useAllNoteTags() {
     ] as const,
     queryFn: async ({ signal }) => {
       await runtime.initialize();
-      const tags = new Set<string>();
-      let offset = 0;
-      for (;;) {
-        const page = await runtime.workspace.listNotes(
-          { status: "all", limit: NOTE_TAG_PAGE_SIZE, offset },
-          signal,
-        );
-        for (const note of page.items) {
-          for (const tag of note.tags) tags.add(tag);
-        }
-        offset += page.items.length;
-        if (page.items.length === 0 || offset >= page.total) break;
-      }
-      return [...tags].sort((a, b) => a.localeCompare(b));
+      const traversal = await traverseConsistentList<
+        NoteSummary,
+        NoteList,
+        Set<string>
+      >({
+        pageSize: NOTE_TAG_PAGE_SIZE,
+        signal,
+        maxAttempts: 2,
+        fetchPage: (offset, limit, pageSignal) =>
+          runtime.workspace.listNotes(
+            { status: "all", limit, offset },
+            pageSignal ?? signal,
+          ),
+        createResult: () => new Set<string>(),
+        visitPage: (tags, items) => {
+          for (const note of items) {
+            for (const tag of note.tags) tags.add(tag);
+          }
+        },
+      });
+      return [...traversal.value].sort((a, b) => a.localeCompare(b));
     },
   });
 }
@@ -312,102 +246,33 @@ export function collectionKey(
   return ["workspace", "collection", workspaceId, userId, id] as const;
 }
 
-export interface CollectionsListState {
-  readonly items: CollectionList["items"];
-  readonly total: number;
-  readonly isPending: boolean;
-  readonly isError: boolean;
-  readonly error: Error | null;
-  readonly refetch: () => Promise<unknown>;
-  readonly hasNextPage: boolean;
-  readonly isFetchingNextPage: boolean;
-  readonly isFetchNextPageError: boolean;
-  readonly fetchNextPage: () => void;
-}
+export type CollectionsListState = ConsistentInfiniteListState<
+  CollectionList["items"][number]
+>;
 
-function mergeCollectionPages(
-  pages: readonly CollectionList[],
-): { items: CollectionList["items"]; total: number } {
-  const items = new Map<string, CollectionList["items"][number]>();
-  for (const page of pages) {
-    for (const collection of page.items) {
-      if (!items.has(collection.id)) items.set(collection.id, collection);
-    }
-  }
-  return {
-    items: [...items.values()],
-    total: pages[pages.length - 1]?.total ?? 0,
-  };
-}
-
-export function useCollectionsList(status: "active" | "archived" | "all" = "all"): CollectionsListState {
+export function useCollectionsList(
+  status: "active" | "archived" | "all" = "all",
+): CollectionsListState {
   const runtime = useApplicationRuntime();
   const session = runtime.session;
-  const result = useInfiniteQuery<
-    CollectionList,
-    Error,
-    InfiniteData<CollectionList, number>,
-    ReturnType<typeof collectionsListKey>,
-    number
-  >({
-    queryKey: collectionsListKey(session.workspaceId, session.userId, status),
-    initialPageParam: 0,
-    getNextPageParam: (lastPage, _allPages, lastPageParam) => {
-      const next = lastPageParam + lastPage.items.length;
-      return lastPage.items.length > 0 && next < lastPage.total
-        ? next
-        : undefined;
-    },
-    queryFn: async ({ signal, pageParam }) => {
-      await runtime.initialize();
-      return runtime.workspace.listCollections(
-        { status, limit: COLLECTIONS_PAGE_SIZE, offset: pageParam },
-        signal,
-      );
-    },
-  });
-
-  const merged = React.useMemo(
-    () => mergeCollectionPages(result.data?.pages ?? []),
-    [result.data],
+  const queryKey = React.useMemo(
+    () =>
+      collectionsListKey(session.workspaceId, session.userId, status),
+    [session.workspaceId, session.userId, status],
   );
-
-  const queryRef = React.useRef(result);
-  React.useEffect(() => {
-    queryRef.current = result;
-  }, [result]);
-  const requestInFlight = React.useRef(false);
-  const fetchNextPage = React.useCallback(() => {
-    const current = queryRef.current;
-    if (
-      requestInFlight.current ||
-      current.isFetchingNextPage ||
-      !current.hasNextPage ||
-      current.isPending
-    ) {
-      return;
-    }
-    requestInFlight.current = true;
-    void current
-      .fetchNextPage({ cancelRefetch: false })
-      .catch(() => undefined)
-      .finally(() => {
-        requestInFlight.current = false;
-      });
-  }, []);
-
-  return {
-    items: merged.items,
-    total: merged.total,
-    isPending: result.isPending,
-    isError: result.isError,
-    error: result.error,
-    refetch: result.refetch,
-    hasNextPage: Boolean(result.hasNextPage),
-    isFetchingNextPage: result.isFetchingNextPage,
-    isFetchNextPageError: result.isFetchNextPageError,
-    fetchNextPage,
-  };
+  return useConsistentInfiniteList<
+    CollectionList["items"][number],
+    CollectionList
+  >({
+    queryKey,
+    pageSize: COLLECTIONS_PAGE_SIZE,
+    prepare: () => runtime.initialize(),
+    fetchPage: (offset, limit, signal) =>
+      runtime.workspace.listCollections(
+        { status, limit, offset },
+        signal,
+      ),
+  });
 }
 
 export function useCollection(id: UUID | null) {
@@ -430,15 +295,17 @@ export function useInvalidateCollections() {
   const runtime = useApplicationRuntime();
   const session = runtime.session;
   const queryClient = useQueryClient();
-  return () =>
-    Promise.all([
-      queryClient.invalidateQueries({
+  return async () => {
+    await Promise.all([
+      queryClient.resetQueries({
         queryKey: ["workspace", "collections", session.workspaceId, session.userId],
       }),
       queryClient.invalidateQueries({
         queryKey: ["workspace", "collection", session.workspaceId, session.userId],
       }),
     ]);
+    broadcastWorkspaceMutation(session, ["collections"]);
+  };
 }
 
 export function useArchiveNote() {

@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { asAppSession } from "@/adapters/mock/demo-sessions";
 import { demoRuntime } from "@/adapters/mock/demo-runtime";
 import { ApplicationProvider } from "@/application/runtime/application-provider";
+import { useWorkspaceMutationSync } from "@/features/workspace/queries/workspace-mutation-sync";
 import type {
   ApplicationRuntime,
   DemoGenerationFault,
@@ -30,6 +31,7 @@ export function DemoApplicationProvider({
     demoRuntime.getSnapshot,
     demoRuntime.getServerSnapshot,
   );
+  useWorkspaceMutationSync(session.workspaceId, session.userId);
 
   const runtime = React.useMemo<ApplicationRuntime>(() => {
     const sessions: DemoSessionOption[] = demoRuntime
@@ -120,6 +122,8 @@ export function DemoApplicationProvider({
       workspace: {
         failNextWrite: () => demoRuntime.failNextWorkspaceWriteOnce(),
         failNextRead: () => demoRuntime.failNextWorkspaceReadOnce(),
+        holdNextListRead: () => demoRuntime.holdNextWorkspaceListReadOnce(),
+        releaseListRead: () => demoRuntime.releaseHeldWorkspaceListRead(),
       },
       queryCache: () =>
         queryClient.getQueryCache().getAll().map((query) => ({

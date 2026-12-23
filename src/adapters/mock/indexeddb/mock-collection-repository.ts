@@ -58,6 +58,8 @@ export interface MockCollectionRepositoryOptions {
   readonly now?: () => string;
   readonly beforeWrite?: () => void;
   readonly beforeRead?: () => void;
+  /** Demo-only deterministic barrier for in-flight pagination verification. */
+  readonly beforeReadWait?: () => Promise<void> | void;
 }
 
 function compareCollections(a: CollectionRecord, b: CollectionRecord): number {
@@ -142,6 +144,8 @@ export class MockCollectionRepository implements CollectionRepository {
   ): Promise<CollectionList> {
     abortIfAborted(signal);
     this.options.beforeRead?.();
+    await this.options.beforeReadWait?.();
+    abortIfAborted(signal);
     const parsed = parseContract(
       collectionListQuerySchema,
       query,

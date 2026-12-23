@@ -44,6 +44,84 @@ function pad(value) {
   return String(value).padStart(2, "0");
 }
 
+async function seedConcurrentChecklists(page) {
+  await page.evaluate(async () => {
+    const names = (await indexedDB.databases())
+      .map((item) => item.name)
+      .filter((name) => name && name.startsWith("symposium-demo"));
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(names[0]);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const tx = db.transaction(["checklists"], "readwrite");
+    const base = Date.parse("2026-12-20T09:00:00.000Z");
+    const pad12 = (index) => String(index).padStart(12, "0");
+    const pad3 = (index) => String(index).padStart(3, "0");
+    const stamp = (offsetSeconds) =>
+      new Date(base + offsetSeconds * 1000).toISOString();
+    for (let index = 0; index < 101; index += 1) {
+      tx.objectStore("checklists").put({
+        id: `95000000-0000-4000-8000-${pad12(index)}`,
+        workspaceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        createdBy: "11111111-1111-4111-8111-111111111111",
+        title: `Concurrent checklist ${pad3(index)}`,
+        description: `Concurrent checklist description ${index}`,
+        status: "active",
+        version: 1,
+        createdAt: stamp(index + 1),
+        updatedAt: stamp(index + 1),
+      });
+    }
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+  });
+}
+
+async function archiveChecklistDirectly(page, id, updatedAt) {
+  await page.evaluate(
+    async ({ checklistId, stamp }) => {
+      const names = (await indexedDB.databases())
+        .map((item) => item.name)
+        .filter((name) => name && name.startsWith("symposium-demo"));
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open(names[0]);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const tx = db.transaction(["checklists"], "readwrite");
+      const store = tx.objectStore("checklists");
+      const record = await new Promise((resolve, reject) => {
+        const request = store.get(checklistId);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      if (!record) {
+        throw new Error(`Checklist ${checklistId} not found for direct mutation`);
+      }
+      record.status = "archived";
+      record.version = record.version + 1;
+      record.updatedAt = stamp;
+      await new Promise((resolve, reject) => {
+        const request = store.put(record);
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+      db.close();
+    },
+    { checklistId: id, stamp: updatedAt },
+  );
+}
+
 async function seedBoundaryChecklistsAndEntities(page) {
   await page.evaluate(async () => {
     const names = (await indexedDB.databases())
@@ -1320,6 +1398,268 @@ try {
   await boundary.context.close();
   log(
     "FE-09 Scenario G (R1): 101 checklists paginated with canonical dedupe and lifecycle grouping; linked task in oldest checklist surfaced, navigated, reloaded and unrelated/archived links excluded; 115-entity picker search associated a persisted checklist task across reload; workspace B isolation passed",
+  );
+
+  // =========================================================================
+  // Scenario H: R2 concurrent mutations — cross-tab archive/restore/create,
+  // outstanding-page mutation validation, auto-restart and accurate totals
+  // =========================================================================
+  const concurrency = await freshPage("fe09-r2-concurrency-a");
+  const tabA = concurrency.page;
+  const tabB = await concurrency.context.newPage();
+  harness.watch(tabB, "fe09-r2-concurrency-b");
+  await gotoChecklist(tabA);
+  await seedConcurrentChecklists(tabA);
+  await tabA.reload({ waitUntil: "networkidle" });
+  await tabA
+    .getByRole("heading", { name: "Research tracking" })
+    .waitFor({ timeout: 20_000 });
+  await tabA
+    .getByTestId("checklist-card")
+    .first()
+    .waitFor({ timeout: 10_000 });
+  await gotoChecklist(tabB);
+  await tabB
+    .getByTestId("checklist-card")
+    .first()
+    .waitFor({ timeout: 10_000 });
+  const activeSectionA = tabA.locator(
+    'section[aria-labelledby="active-checklists-heading"]',
+  );
+  const archivedSectionA = tabA.locator(
+    'section[aria-labelledby="archived-checklists-heading"]',
+  );
+  const activeCardsA = activeSectionA.getByTestId("checklist-card");
+  assert.equal(await activeCardsA.count(), 50);
+  assert.match(
+    await activeSectionA
+      .getByRole("heading", { name: /Active checklists/ })
+      .innerText(),
+    /101/,
+  );
+
+  const tabBCard100 = tabB
+    .getByTestId("checklist-card")
+    .filter({ hasText: "Concurrent checklist 100" });
+  await tabBCard100
+    .getByRole("button", { name: "Archive Concurrent checklist 100" })
+    .click();
+  await tabB
+    .getByRole("dialog")
+    .getByRole("button", { name: "Archive checklist" })
+    .click();
+  await tabA.waitForFunction(
+    () => {
+      const section = document.querySelector(
+        'section[aria-labelledby="active-checklists-heading"]',
+      );
+      const text = (section?.innerText ?? "").toLowerCase();
+      return (
+        text.includes("active checklists (100)") &&
+        !text.includes("concurrent checklist 100")
+      );
+    },
+    null,
+    { timeout: 15_000 },
+  );
+  assert.equal(await activeCardsA.count(), 50);
+  await tabA
+    .getByRole("button", { name: "Load more active checklists" })
+    .click();
+  await tabA.waitForFunction(
+    () =>
+      document.querySelectorAll(
+        'section[aria-labelledby="active-checklists-heading"] [data-testid="checklist-card"]',
+      ).length === 100,
+    null,
+    { timeout: 10_000 },
+  );
+  const afterArchiveHrefs = await activeCardsA
+    .locator("a")
+    .evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("href")),
+    );
+  assert.equal(afterArchiveHrefs.length, 100);
+  assert.equal(new Set(afterArchiveHrefs).size, 100);
+  assert.ok(
+    afterArchiveHrefs.includes(
+      "/checklist/95000000-0000-4000-8000-000000000050",
+    ),
+    "Checklist skipped by stale offsets must remain reachable after cross-tab archive",
+  );
+  assert.ok(
+    !afterArchiveHrefs.includes(
+      "/checklist/95000000-0000-4000-8000-000000000100",
+    ),
+  );
+  await tabA.getByTestId("checklists-active-end").waitFor();
+  assert.match(
+    await tabA.getByTestId("checklists-active-end").innerText(),
+    /All 100 active checklists loaded/,
+  );
+
+  await tabA.reload({ waitUntil: "networkidle" });
+  await tabA
+    .getByRole("heading", { name: "Research tracking" })
+    .waitFor({ timeout: 20_000 });
+  await tabA
+    .getByTestId("checklist-card")
+    .first()
+    .waitFor({ timeout: 10_000 });
+  assert.equal(await activeCardsA.count(), 50);
+  await tabA.evaluate(() =>
+    window.__SYMPOSIUM_DEMO__.workspace.holdNextListRead(),
+  );
+  await tabA
+    .getByRole("button", { name: "Load more active checklists" })
+    .click();
+  await tabA
+    .getByText("Loading more active checklists…")
+    .waitFor({ timeout: 10_000 });
+  await archiveChecklistDirectly(
+    tabB,
+    "95000000-0000-4000-8000-000000000090",
+    "2026-12-21T00:00:00.000Z",
+  );
+  await tabA.evaluate(() =>
+    window.__SYMPOSIUM_DEMO__.workspace.releaseListRead(),
+  );
+  await tabA.waitForFunction(
+    () => {
+      const section = document.querySelector(
+        'section[aria-labelledby="active-checklists-heading"]',
+      );
+      const text = (section?.innerText ?? "").toLowerCase();
+      return (
+        text.includes("all 99 active checklists loaded.") &&
+        !text.includes("concurrent checklist 090")
+      );
+    },
+    null,
+    { timeout: 15_000 },
+  );
+  assert.equal(await activeCardsA.count(), 99);
+  const outstandingHrefs = await activeCardsA
+    .locator("a")
+    .evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("href")),
+    );
+  assert.equal(new Set(outstandingHrefs).size, 99);
+  assert.ok(
+    outstandingHrefs.includes(
+      "/checklist/95000000-0000-4000-8000-000000000050",
+    ),
+  );
+  assert.ok(
+    outstandingHrefs.includes(
+      "/checklist/95000000-0000-4000-8000-000000000000",
+    ),
+  );
+  assert.ok(
+    !outstandingHrefs.includes(
+      "/checklist/95000000-0000-4000-8000-000000000090",
+    ),
+  );
+
+  await tabB.reload({ waitUntil: "networkidle" });
+  await tabB
+    .getByRole("heading", { name: "Research tracking" })
+    .waitFor({ timeout: 20_000 });
+  const archived100Card = tabB
+    .getByTestId("checklist-card")
+    .filter({ hasText: "Concurrent checklist 100" });
+  await archived100Card.waitFor({ timeout: 10_000 });
+  await archived100Card
+    .getByRole("button", { name: "Restore Concurrent checklist 100" })
+    .click();
+  await tabA.waitForFunction(
+    () => {
+      const active = (
+        document.querySelector(
+          'section[aria-labelledby="active-checklists-heading"]',
+        )?.innerText ?? ""
+      ).toLowerCase();
+      return (
+        active.includes("active checklists (100)") &&
+        active.includes("concurrent checklist 100")
+      );
+    },
+    null,
+    { timeout: 15_000 },
+  );
+
+  await tabB.getByRole("button", { name: "New checklist" }).click();
+  await tabB.getByLabel("Checklist title").fill("Concurrent created checklist");
+  await tabB.getByRole("button", { name: "Create checklist" }).click();
+  await tabB.waitForURL(/\/checklist\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+  await tabA.waitForFunction(
+    () => {
+      const active = (
+        document.querySelector(
+          'section[aria-labelledby="active-checklists-heading"]',
+        )?.innerText ?? ""
+      ).toLowerCase();
+      return (
+        active.includes("active checklists (101)") &&
+        active.includes("concurrent created checklist")
+      );
+    },
+    null,
+    { timeout: 15_000 },
+  );
+  await tabA
+    .getByRole("button", { name: "Load more active checklists" })
+    .click();
+  await tabA.waitForFunction(
+    () =>
+      document.querySelectorAll(
+        'section[aria-labelledby="active-checklists-heading"] [data-testid="checklist-card"]',
+      ).length === 100,
+    null,
+    { timeout: 10_000 },
+  );
+  await tabA
+    .getByRole("button", { name: "Load more active checklists" })
+    .click();
+  await tabA.waitForFunction(
+    () =>
+      document.querySelectorAll(
+        'section[aria-labelledby="active-checklists-heading"] [data-testid="checklist-card"]',
+      ).length === 101,
+    null,
+    { timeout: 10_000 },
+  );
+  const finalHrefs = await activeCardsA
+    .locator("a")
+    .evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("href")),
+    );
+  assert.equal(finalHrefs.length, 101);
+  assert.equal(new Set(finalHrefs).size, 101);
+  assert.ok(
+    finalHrefs.includes("/checklist/95000000-0000-4000-8000-000000000050"),
+  );
+  assert.ok(
+    finalHrefs.includes("/checklist/95000000-0000-4000-8000-000000000000"),
+  );
+  assert.ok(
+    !finalHrefs.includes("/checklist/95000000-0000-4000-8000-000000000090"),
+  );
+  assert.match(
+    await tabA.getByTestId("checklists-active-end").innerText(),
+    /All 101 active checklists loaded/,
+  );
+  assert.equal(
+    await archivedSectionA.getByTestId("checklist-card").count(),
+    1,
+  );
+  assert.ok(
+    (await archivedSectionA.innerText()).includes("Concurrent checklist 090"),
+    "Archived checklist group must reflect the directly archived record",
+  );
+  await concurrency.context.close();
+  log(
+    "FE-09 Scenario H (R2): cross-tab archive reset active pagination and preserved record 050; mutation during a held outstanding page request triggered snapshot conflict, bounded auto-restart and accurate 99-checklist completion; restore/create broadcasts and archived grouping converged to the persisted 101-checklist dataset",
   );
 
   await context.close();

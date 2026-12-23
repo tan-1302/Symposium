@@ -474,11 +474,11 @@ export function CollectionsPanel() {
           </form>
         ) : null}
 
-        {list.isPending ? (
+        {list.isPending && list.items.length === 0 ? (
           <p className="text-caption text-subtle-foreground" role="status">
             Loading collections...
           </p>
-        ) : list.isError ? (
+        ) : list.isError && list.items.length === 0 ? (
           <div role="alert" className="flex items-center gap-2">
             <p className="text-caption text-foreground">
               Collections could not be loaded.
@@ -511,17 +511,26 @@ export function CollectionsPanel() {
               />
             ) : null}
             {list.isFetchNextPageError ? (
-              <div role="alert" className="flex flex-wrap items-center gap-2">
+              <div
+                role="alert"
+                data-testid="collections-continuation-error"
+                className="flex flex-wrap items-center gap-2"
+              >
                 <p className="text-caption text-foreground">
-                  More collections could not be loaded.
+                  {list.isConflict
+                    ? "Collections changed while more records were loading. Reload to continue from a consistent view."
+                    : "More collections could not be loaded."}
                 </p>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => list.fetchNextPage()}
+                  onClick={() => {
+                    if (list.isConflict) list.reload();
+                    else list.fetchNextPage();
+                  }}
                 >
-                  Retry
+                  {list.isConflict ? "Reload collections" : "Retry"}
                 </Button>
               </div>
             ) : list.hasNextPage ? (

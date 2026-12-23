@@ -64,6 +64,8 @@ export interface MockNotesRepositoryOptions {
   /** Demo-only fault injection for save recovery verification. */
   readonly beforeWrite?: () => void;
   readonly beforeRead?: () => void;
+  /** Demo-only deterministic barrier for in-flight pagination verification. */
+  readonly beforeReadWait?: () => Promise<void> | void;
 }
 
 function compareNotes(a: NoteRecord, b: NoteRecord): number {
@@ -153,6 +155,8 @@ export class MockNotesRepository implements NotesRepository {
   ): Promise<NoteList> {
     abortIfAborted(signal);
     this.options.beforeRead?.();
+    await this.options.beforeReadWait?.();
+    abortIfAborted(signal);
     const parsedQuery = parseContract(noteListQuerySchema, query, "note query");
     const normalized = this.normalizeQuery(parsedQuery);
     const db = await this.open();

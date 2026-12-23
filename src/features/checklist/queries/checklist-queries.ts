@@ -2,11 +2,9 @@
 
 import * as React from "react";
 import {
-  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
-  type InfiniteData,
   type QueryClient,
 } from "@tanstack/react-query";
 
@@ -22,6 +20,11 @@ import type {
   UpdateChecklistInput,
   UpdateChecklistItemInput,
 } from "@/domain/checklist";
+import {
+  useConsistentInfiniteList,
+  type ConsistentInfiniteListState,
+} from "@/features/workspace/queries/use-consistent-infinite-list";
+import { broadcastWorkspaceMutation } from "@/features/workspace/queries/workspace-mutation-sync";
 
 export function checklistListKey(
   workspaceId: string,
@@ -42,7 +45,7 @@ export async function invalidateChecklistState(
   checklistId?: UUID,
 ): Promise<void> {
   await Promise.all([
-    queryClient.invalidateQueries({
+    queryClient.resetQueries({
       queryKey: ["workspace", "checklists", workspaceId, userId],
     }),
     queryClient.invalidateQueries({
@@ -62,22 +65,14 @@ export async function invalidateChecklistState(
       queryKey: ["workspace", "activity", workspaceId, userId],
     }),
   ]);
+  broadcastWorkspaceMutation({ workspaceId, userId }, ["checklists"]);
 }
 
 export const CHECKLIST_PAGE_SIZE = 50;
 
-export interface ChecklistsListState {
-  readonly items: ChecklistList["items"];
-  readonly total: number;
-  readonly isPending: boolean;
-  readonly isError: boolean;
-  readonly error: Error | null;
-  readonly refetch: () => Promise<unknown>;
-  readonly hasNextPage: boolean;
-  readonly isFetchingNextPage: boolean;
-  readonly isFetchNextPageError: boolean;
-  readonly fetchNextPage: () => void;
-}
+export type ChecklistsListState = ConsistentInfiniteListState<
+  ChecklistList["items"][number]
+>;
 
 export function useChecklistsList(
   status: "active" | "archived" | "all" = "active",
@@ -85,80 +80,23 @@ export function useChecklistsList(
 ): ChecklistsListState {
   const runtime = useApplicationRuntime();
   const session = runtime.session;
-  const result = useInfiniteQuery<
-    ChecklistList,
-    Error,
-    InfiniteData<ChecklistList, number>,
-    ReturnType<typeof checklistListKey>,
-    number
+  const queryKey = React.useMemo(
+    () => checklistListKey(session.workspaceId, session.userId, status),
+    [session.workspaceId, session.userId, status],
+  );
+  return useConsistentInfiniteList<
+    ChecklistList["items"][number],
+    ChecklistList
   >({
-    queryKey: checklistListKey(session.workspaceId, session.userId, status),
-    initialPageParam: 0,
-    getNextPageParam: (lastPage, _allPages, lastPageParam) => {
-      const next = lastPageParam + lastPage.items.length;
-      return lastPage.items.length > 0 && next < lastPage.total
-        ? next
-        : undefined;
-    },
-    queryFn: async ({ signal, pageParam }) => {
-      await runtime.initialize();
-      return runtime.workspace.listChecklists(
-        { status, limit: pageSize, offset: pageParam },
+    queryKey,
+    pageSize,
+    prepare: () => runtime.initialize(),
+    fetchPage: (offset, limit, signal) =>
+      runtime.workspace.listChecklists(
+        { status, limit, offset },
         signal,
-      );
-    },
+      ),
   });
-
-  const merged = React.useMemo(() => {
-    const items = new Map<string, ChecklistList["items"][number]>();
-    for (const page of result.data?.pages ?? []) {
-      for (const checklist of page.items) {
-        if (!items.has(checklist.id)) items.set(checklist.id, checklist);
-      }
-    }
-    const pages = result.data?.pages ?? [];
-    return {
-      items: [...items.values()],
-      total: pages[pages.length - 1]?.total ?? 0,
-    };
-  }, [result.data]);
-
-  const queryRef = React.useRef(result);
-  React.useEffect(() => {
-    queryRef.current = result;
-  }, [result]);
-  const requestInFlight = React.useRef(false);
-  const fetchNextPage = React.useCallback(() => {
-    const current = queryRef.current;
-    if (
-      requestInFlight.current ||
-      current.isFetchingNextPage ||
-      !current.hasNextPage ||
-      current.isPending
-    ) {
-      return;
-    }
-    requestInFlight.current = true;
-    void current
-      .fetchNextPage({ cancelRefetch: false })
-      .catch(() => undefined)
-      .finally(() => {
-        requestInFlight.current = false;
-      });
-  }, []);
-
-  return {
-    items: merged.items,
-    total: merged.total,
-    isPending: result.isPending,
-    isError: result.isError,
-    error: result.error,
-    refetch: result.refetch,
-    hasNextPage: Boolean(result.hasNextPage),
-    isFetchingNextPage: result.isFetchingNextPage,
-    isFetchNextPageError: result.isFetchNextPageError,
-    fetchNextPage,
-  };
 }
 
 export function useChecklist(id: UUID) {

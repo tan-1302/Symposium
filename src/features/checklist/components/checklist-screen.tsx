@@ -144,17 +144,26 @@ function ChecklistContinuation({
 }) {
   if (state.isFetchNextPageError) {
     return (
-      <div role="alert" className="mt-4 flex flex-wrap items-center gap-2">
+      <div
+        role="alert"
+        data-testid={`checklists-${section}-continuation-error`}
+        className="mt-4 flex flex-wrap items-center gap-2"
+      >
         <p className="text-ui-sm text-foreground">
-          More {section} checklists could not be loaded.
+          {state.isConflict
+            ? `The ${section} checklist list changed while more records were loading. Reload to continue from a consistent view.`
+            : `More ${section} checklists could not be loaded.`}
         </p>
         <Button
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => state.fetchNextPage()}
+          onClick={() => {
+            if (state.isConflict) state.reload();
+            else state.fetchNextPage();
+          }}
         >
-          Retry
+          {state.isConflict ? `Reload ${section} checklists` : "Retry"}
         </Button>
       </div>
     );
@@ -302,7 +311,9 @@ export function ChecklistScreen() {
   }
 
   const loading = active.isPending || archived.isPending;
-  const error = active.isError || archived.isError;
+  const error =
+    (active.isError && active.items.length === 0) ||
+    (archived.isError && archived.items.length === 0);
   const activeItems = active.items;
   const archivedItems = archived.items;
   const previewLinkCount =
@@ -365,7 +376,14 @@ export function ChecklistScreen() {
                 Checklists could not be loaded
               </h2>
               <p className="mt-1 text-ui-sm text-muted-foreground">
-                {taskErrorMessage(active.error ?? archived.error)}
+                {taskErrorMessage(
+                  (active.isError && active.items.length === 0
+                    ? active.error
+                    : null) ??
+                    (archived.isError && archived.items.length === 0
+                      ? archived.error
+                      : null),
+                )}
               </p>
             </div>
             <Button
@@ -373,8 +391,12 @@ export function ChecklistScreen() {
               variant="outline"
               size="sm"
               onClick={() => {
-                if (active.isError) void active.refetch();
-                if (archived.isError) void archived.refetch();
+                if (active.isError && active.items.length === 0) {
+                  void active.refetch();
+                }
+                if (archived.isError && archived.items.length === 0) {
+                  void archived.refetch();
+                }
               }}
             >
               Retry

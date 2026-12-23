@@ -362,16 +362,35 @@ export function NotesScreen() {
               </label>
             </section>
 
+            {allTags.isError ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center gap-2 rounded-xl border border-hairline bg-surface px-3 py-2"
+              >
+                <p className="text-caption text-foreground">
+                  Tag options could not be refreshed from a consistent snapshot.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void allTags.refetch()}
+                >
+                  Retry tags
+                </Button>
+              </div>
+            ) : null}
+
             {actionError ? (
               <p role="alert" className="text-ui-sm text-foreground">
                 {actionError}
               </p>
             ) : null}
 
-            {notes.isPending ? (
+            {notes.isPending && items.length === 0 ? (
               <div role="status" className="flex flex-col gap-3">
                 <p className="text-caption text-subtle-foreground">
-                  Loading notes…
+                  Loading notesâ€¦
                 </p>
                 {[0, 1].map((index) => (
                   <div
@@ -380,7 +399,7 @@ export function NotesScreen() {
                   />
                 ))}
               </div>
-            ) : notes.isError ? (
+            ) : notes.isError && items.length === 0 ? (
               <div
                 role="alert"
                 className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-5"
@@ -462,18 +481,24 @@ export function NotesScreen() {
                 {notes.isFetchNextPageError ? (
                   <div
                     role="alert"
+                    data-testid="notes-continuation-error"
                     className="mt-4 flex flex-wrap items-center gap-2"
                   >
                     <p className="text-ui-sm text-foreground">
-                      More notes could not be loaded.
+                      {notes.isConflict
+                        ? "Notes changed while more records were loading. Reload to continue from a consistent view."
+                        : "More notes could not be loaded."}
                     </p>
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => notes.fetchNextPage()}
+                      onClick={() => {
+                        if (notes.isConflict) notes.reload();
+                        else notes.fetchNextPage();
+                      }}
                     >
-                      Retry
+                      {notes.isConflict ? "Reload notes" : "Retry"}
                     </Button>
                   </div>
                 ) : notes.hasNextPage ? (
