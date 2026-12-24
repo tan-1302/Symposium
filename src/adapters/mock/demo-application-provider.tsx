@@ -34,6 +34,7 @@ const GUEST_SESSION: AppSession = {
 };
 
 const demoAuthService: AuthServiceApi = {
+  getState: () => demoRuntime.getAuthSnapshot(),
   listDemoAccounts: () => demoRuntime.listDemoAccounts(),
   signIn: (input) => demoRuntime.signIn(input),
   register: (input) => demoRuntime.register(input),
@@ -62,7 +63,10 @@ export function DemoApplicationProvider({
   );
 
   React.useEffect(() => {
-    void demoRuntime.initialize().catch(() => undefined);
+    void demoRuntime
+      .initialize()
+      .then(() => demoRuntime.restoreAuthFromStorage())
+      .catch(() => undefined);
   }, []);
 
   // Cross-tab account/session synchronization.

@@ -2,6 +2,7 @@ import type { AppSession } from "@/domain/identity";
 import type { LoginInput, RegisterInput } from "@/domain/identity";
 import type {
   Account,
+  AuthState,
   PasswordResetResult,
   UserProfile,
 } from "@/domain/account";
@@ -21,6 +22,8 @@ export interface PasswordResetInput {
  * tokens are stored, and password reset reports honestly that no email is sent.
  */
 export interface AuthServiceApi {
+  /** Live synchronous auth state for route guards across suspended routes. */
+  getState(): AuthState;
   listDemoAccounts(signal?: AbortSignal): Promise<Account[]>;
   signIn(input: LoginInput): Promise<AuthResult>;
   register(input: RegisterInput): Promise<AuthResult>;

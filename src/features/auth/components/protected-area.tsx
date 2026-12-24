@@ -30,14 +30,15 @@ export function ProtectedArea({ children }: { children: React.ReactNode }) {
   const next = safeNext(pathname);
 
   React.useEffect(() => {
-    if (authState.status === "anonymous") {
+    const liveStatus = runtime.auth.getState().status;
+    if (liveStatus === "anonymous") {
       router.replace(`/login?next=${encodeURIComponent(next)}`);
-    } else if (authState.status === "expired") {
+    } else if (liveStatus === "expired") {
       router.replace(
         `/login?expired=1&next=${encodeURIComponent(next)}`,
       );
     }
-  }, [authState.status, next, router]);
+  }, [authState.status, next, router, runtime]);
 
   if (authState.status === "loading") {
     return (

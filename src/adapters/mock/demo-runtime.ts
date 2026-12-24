@@ -669,4 +669,20 @@ function accountDemoSafe(account: Account): Account {
   return accountSchema.parse(account);
 }
 
-export const demoRuntime = new DemoRuntime();
+function sharedDemoRuntime(): DemoRuntime {
+  const scope = globalThis as unknown as {
+    __SYMPOSIUM_DEMO_RUNTIME__?: DemoRuntime;
+  };
+  if (!scope.__SYMPOSIUM_DEMO_RUNTIME__) {
+    scope.__SYMPOSIUM_DEMO_RUNTIME__ = new DemoRuntime();
+  }
+  return scope.__SYMPOSIUM_DEMO_RUNTIME__;
+}
+
+/**
+ * One demo runtime per browser document. Sharing through globalThis keeps
+ * auth/session state consistent even when bundlers instantiate route-group
+ * chunks separately during client navigation between auth, workspace and admin
+ * layouts.
+ */
+export const demoRuntime = sharedDemoRuntime();

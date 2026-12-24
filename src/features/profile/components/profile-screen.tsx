@@ -746,7 +746,7 @@ export function ProfileScreen() {
               id="profile-collections-heading"
               className="mt-1 text-title-md font-medium text-foreground"
             >
-              Collections
+              Research collections
             </h2>
             <p className="mt-1 max-w-2xl text-caption text-muted-foreground">
               Create collections, edit details, order typed observation and

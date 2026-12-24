@@ -28,6 +28,8 @@
     "verify:fe07-r1": "node scripts/verify-fe07-r1.mjs",
     "verify:fe08": "node scripts/verify-fe08.mjs",
     "verify:fe09": "node scripts/verify-fe09.mjs",
+    "verify:fe10": "node scripts/verify-fe10.mjs",
+    "verify:fe11": "node scripts/verify-fe11.mjs",
     "db:start": "npx --yes supabase@3.6.0 start",
     "db:stop": "npx --yes supabase@3.6.0 stop",
     "db:reset": "npx --yes supabase@3.6.0 db reset",
