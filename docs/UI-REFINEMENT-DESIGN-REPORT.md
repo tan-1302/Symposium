@@ -90,6 +90,7 @@ The sign-in route was **not missing**: `/login`, `/register`, `/reset-password` 
 | Test expectation only | `scripts/verify-fe07.mjs` and `scripts/verify-fe07-r1.mjs` updated their stale IndexedDB version expectation from 8 to 9 (accepted FE-08/09 additive migration). No other assertion or threshold was changed. |
 | Script command | `package.json` adds `verify:ui-refinement`. |
 | Accessibility helper | `use-restore-focus.tsx` + Dialog/Sheet wrapping restore focus after controlled modals close. |
+| Draft recovery robustness | `research-editor-sheet.tsx` now clears a saved draft only when the stored draft still matches the saved title/blocks (plus per-mount ownership tracking). A post-save cleanup completing after another tab or interrupted-save simulation wrote a newer draft no longer deletes that recoverable draft. This fixed the intermittent FE-04-R2 failure (3/3 consecutive passes; FE-05/FE-06 unchanged and passing). |
 | New dependencies | **None.** Source Serif 4 is build-time self-hosted via existing `next/font` infrastructure. |
 
 ## 6. Known limitations and FE-12B integration notes

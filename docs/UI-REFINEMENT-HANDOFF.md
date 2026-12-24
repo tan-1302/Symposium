@@ -5,7 +5,8 @@
 - **Branch:** `frontend-ui-polish` (local only; **not pushed or merged**).
 - **Starting checkpoint:** accepted `frontend-dev` commit `6cf5e72224da91610b3c1720110a9b316c2788dbaab1c7fa1b16d02ad2e6748e`.
 - **Implementation commit:** `be8c14f61fa53b5f2a245cf7581b60f8577ea716a308b9511cb4dd32376c785f` (code, tests, verification script, screenshots).
-- **Documentation commit:** the commit containing this handoff and the companion reports.
+- **Draft-recovery race fix commit:** `17d5448fefc17a3c22971a1f0078623454ba4a991476f157af0dc2978270ca85` (`research-editor-sheet.tsx`; preserves newer local drafts on post-save cleanup; FE-04-R2 3/3 final-build passes).
+- **Documentation commits:** `6741bb2` and the follow-up docs commit containing this handoff update.
 - **Untouched:** `main`, `backend-dev`, `frontend-dev` (local and remote refs unchanged during this assignment).
 - **Working tree:** clean after the documentation commit; no secrets, environment files, caches or temporary scripts committed.
 

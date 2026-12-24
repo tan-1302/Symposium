@@ -42,7 +42,7 @@ All runs used `SYMPOSIUM_URL=http://localhost:3100` against the production build
 | `verify-fe03d.mjs` | PASS | 24 checks — intro/home/playground/theme/perf |
 | `verify-fe04.mjs` | PASS | 20 checks |
 | `verify-fe04-r1.mjs` | PASS | 18 checks |
-| `verify-fe04-r2.mjs` | PASS | 8 groups — one transient timeout occurred while three browser suites ran concurrently; standalone reruns passed |
+| `verify-fe04-r2.mjs` | PASS | 8 groups — initially timed out intermittently at the interrupted-response draft-recovery step. Root cause: post-save draft cleanup could run after the test wrote a newer draft in the same localStorage slot and deleted it. Corrected in `research-editor-sheet.tsx` (only clear drafts that still match saved content); verified **3/3 consecutive passes** on the final build. |
 | `verify-fe05.mjs` | PASS | 21 groups |
 | `verify-fe06.mjs` | PASS | 16 groups |
 | `verify-fe06-r1.mjs` | PASS | 6 groups |
@@ -57,7 +57,8 @@ All runs used `SYMPOSIUM_URL=http://localhost:3100` against the production build
 
 **Failures / skipped / blocked:**
 - **Failed (resolved):** FE-07 and FE-07-R1 Scenario L/O initially failed on `IndexedDB version 9 !== 8`. This is a pre-existing stale literal from before the accepted FE-08/FE-09 v8→v9 additive migration; the assertion was updated to the current accepted version 9 and both suites passed. No thresholds or other assertions changed.
-- **Failed (resolved, flaky):** first FE-07-R1 Scenario P run measured 1,000-node `focusReadyMs = 1009.2` vs the unchanged 1,000 ms gate; immediate rerun passed at **995.6 ms**. Also first FE-04-R2 run timed out during a 3-way parallel browser load; standalone reruns passed. Both are recorded rather than hidden.
+- **Failed (resolved — app race):** FE-04-R2 Scenario 2 timed out after the sheet showed "Save hypothesis"/"Saved state up to date" instead of restoring the injected draft. Trace instrumentation (localStorage write/remove stack logging) showed the post-save cleanup (`clearResearchDraft` after an awaited query invalidation) deleting the draft that the test wrote in the same slot after `waitSaved()`. Fixed in `research-editor-sheet.tsx` by clearing only when the stored draft still matches the saved title/blocks and by not clearing externally written drafts from a clean editor mount. Three consecutive final-build runs passed; FE-05/FE-06 re-ran and passed. No test assertions were changed.
+- **Failed (resolved, flaky):** first FE-07-R1 Scenario P run measured 1,000-node `focusReadyMs = 1009.2` vs the unchanged 1,000 ms gate; immediate rerun passed at **995.6 ms**. Recorded rather than hidden.
 - **Skipped:** 1 gated PostgreSQL integration unit test (no local PostgreSQL/`.env.local`).
 - **Blocked by unavailable infrastructure:** live BE-06/BE-07/Supabase/PostgreSQL integration, real Groq/Exa provider calls, production auth/RLS verification. These remain for the separate live integration assignment.
 
