@@ -538,3 +538,95 @@ Owner-authorized backend implementation of the C05 notes / checklists / tasks / 
 - **Attachment lifecycle contract:** upload intent → direct private Storage upload via signed upload ticket → server finalization (byte count + MIME signature measured server-side; authoritative conditional DB transition) → authorized read via short-lived signed URL → removal/failure/expiry enqueues durable `attachment_cleanup` rows processed by idempotent cleanup. PostgreSQL metadata is authoritative; PostgreSQL and Storage are not atomically transactional; removed/expired/failed intents never become ready (FE-04-R2 race). Bucket `attachments` is private with no permissive Storage policies.
 - **Errors:** shared envelope; malformed path UUID → 400 `invalid_request`; unknown/foreign workspace resource → 404; stale `expectedVersion` / idempotency conflict / expired intent → 409; domain validation → 422; direct browser calls to `finalize_attachment` / `complete_attachment_cleanup` are refused (42501).
 - **Verification:** pgTAP 17 files / 575 assertions; mapping 19/19; 15 concurrency scenarios; 29/29 gated PostgreSQL contract + recovery parity; `verify:be05` 34 HTTP/PostgreSQL/Storage checks; FE-06 synchronized tree re-verified (334 unit tests, 169 browser checks). Details: `docs/BE-05-WORKSPACE-SERVICES.md`.
+
+## C11 � BE-06 backend implementation addendum (2026-12-23)
+
+Owner-authorized implementation of D02/D09 profile settings, derived statistics,
+encrypted provider credentials, sponsorship, usage-policy configuration,
+administration and audit. **No C03�C10 field names, DTOs, enums or accepted
+behavior change**; the frontend remains on the IndexedDB demo adapter and no
+frontend source was modified.
+
+- **Shared contracts (additive, browser-safe):** `src/domain/account.ts`
+  (`Provider`, settings/theme/generation/notifications schemas, statistics,
+  credential metadata/input/availability, sponsorship, usage summary, admin
+  list/settings/provider/usage-policy/audit DTOs and input schemas) and
+  `src/domain/credential-policy.ts` (identical precedence to SQL resolution).
+- **Account endpoints (authenticated owner; `/api/v1`; existing BE-02 cookies +
+  exact-origin CSRF on mutations):**
+  - Existing `GET/PATCH /profile` preserved. `GET /profile/statistics` returns
+    derived workspace-scoped counts (observations/connections formal/self/
+    structured/self-strings/active/archived, research entries, notes, checklists
+    + items open/completed, collections, sources, actor-ready attachments,
+    activity total/last transcript timestamp); no private content.
+  - `GET/PATCH /settings`: versioned typed `appearance.theme` (`obsidian|pearl|
+    sand`), `locale`, `generation.defaultProviderMode` (`byok|sponsored`) +
+    `language`, notification booleans; partial patch + `expectedVersion`; stale
+    ? 409; protected fields rejected 422; direct `profiles.preferences` browser
+    writes revoked.
+  - `GET /credentials`: metadata for both providers; unconfigured entries shown
+    with null masked suffix/updated time. `PUT /credentials/{provider}`
+    write-only `{apiKey, expectedVersion?}` (strict printable-ASCII/no-whitespace;
+    Exa =256, Groq =512): returns masked metadata only, never plaintext or
+    ciphertext. `DELETE /credentials/{provider}` idempotent revocation.
+    `POST /credentials/{provider}/test` validates supplied format or decrypts the
+    stored credential locally; `connectivityTested` is always `false` (no paid
+    provider request in BE-06).
+  - `GET /credentials/availability`: per-provider `{available, source:
+    personal|sponsored|null, reason}`. Precedence: provider disabled ? usage
+    policy disabled ? personal preferred (never falls back) ? sponsored disabled
+    ? sponsorship not active ? sponsored credential unavailable ? sponsored.
+  - `GET /sponsorship`: own grants and per-provider `sponsoredEligible`/reason.
+  - `GET /usage`: `liveUsageAvailable:false`, `period:"utc_day"`, effective
+    configured limits, personal credential metadata and sponsor grants; no
+    fabricated usage rows. The FE-06 demo quota (5/actor/UTC day) is not
+    production policy.
+- **Administrative endpoints (all require verified `private.admin_roles` admin;
+  every `admin_api` RPC re-verifies admin inside PostgreSQL; non-admin ? 403):**
+  - Bounded cursor lists (`limit` 1�100, default 50; opaque base64url cursor;
+    malformed/tampered ? 400): `GET /admin/users`, `GET /admin/sponsors`
+    (`userId`/`provider` filters), `GET /admin/usage-policies`,
+    `GET /admin/audit` (`action`/`targetType` filters).
+  - `PATCH /admin/sponsors/{userId}` `{provider, active, dailyUnits?,
+    monthlyUnits?, concurrencyLimit?, expectedVersion?}` � one effective
+    `(user, provider)` grant; omitted limits preserve existing values; explicit
+    null clears; identical replay idempotent; `active:false` revokes.
+  - `GET/PATCH /admin/settings` typed provider policy
+    `{schemaVersion:1, exa:{enabled,sponsoredEnabled}, groq:{...}}` with
+    `expectedVersion`; `PATCH /admin/providers/{provider}` updates one flag set.
+  - `GET /admin/providers` safe status only; `PUT /admin/providers/{provider}/
+    credential` write-only encrypted credential (same key ring, provider AAD),
+    returns metadata with version; `DELETE .../credential` idempotent revocation.
+  - `PUT /admin/usage-policies` upsert with non-negative required
+    `dailyUnits`/`monthlyUnits`/`concurrencyLimit`, `enabled`, optional
+    `userId`/`provider`/`expectedVersion` (null = global/all-provider scope).
+  - `GET /admin/usage` honest summary (`liveUsageAvailable:false`,
+    `usageRecords:[]`, counts); `GET /admin/health` honest
+    `liveAiWorker:"not_configured"`; `GET /admin/jobs` honest
+    `{available:false, items:[], nextCursor:null}` until durable jobs exist.
+  - Administrators never receive plaintext credentials, ciphertext or private
+    research content; admin responses are safe projections only.
+- **Encryption/secret contract:** server-only AES-256-GCM via Node crypto,
+  strict env key ring `CREDENTIAL_ENCRYPTION_KEYS` +
+  `CREDENTIAL_ENCRYPTION_ACTIVE_KEY_VERSION` (never `NEXT_PUBLIC_*`); unique
+  12-byte nonce, 16-byte tag, per-record key version, AAD binding owner/type/
+  provider; stored ciphertext never returned by any API; failures fail closed;
+  key-version rotation strategy documented in `docs/BE-06-HANDOFF.md`.
+- **Errors:** shared envelope preserved. Malformed path provider/cursor/JSON ?
+  400 `invalid_request`; unauthenticated ? 401; non-admin/CSRF/direct service-
+  role RPC ? 403 `forbidden`; missing target ? 404; stale version ? 409
+  `conflict`; invalid settings/key format/limits/protected fields ? 422
+  `validation`; invalid encryption config/decrypt failure ? 500 `internal`;
+  missing encryption/privileged DB config or transient DB ? 503 `transient`.
+- **Audit:** append-only `private.audit_logs` records credential personal
+  configure/replace/remove, provider credential configure/replace/revoke,
+  sponsor grant/update/revoke, admin settings change and usage-policy change;
+  metadata is allowlisted/redacted and never includes keys, ciphertext,
+  ciphertext envelope fields, tokens or research content. Retrieval is admin-only
+  via bounded cursor `GET /admin/audit`.
+- **Verification:** 20 migrations; pgTAP **19 files / 731 assertions**; mapping
+  **20/20**; concurrency **19/19**; gated PostgreSQL contracts **37/37**
+  (29 prior + 8 BE-06); `verify:be06` **34 checks**; regressions BE-02 51,
+  BE-03 13, BE-04 19, BE-05 34; unit **64 passed + 1 skipped files / 419 passed
+  + 1 skipped tests**; lint/typecheck/build exit 0. Details:
+  `docs/BE-06-HANDOFF.md` and `docs/BE-06-VERIFICATION-REPORT.md`.
