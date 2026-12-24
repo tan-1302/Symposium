@@ -32,6 +32,10 @@ export type ISODate = z.infer<typeof isoDateSchema>;
 export const versionSchema = z.number().int().positive();
 export type Version = z.infer<typeof versionSchema>;
 
+/** Authoritative non-negative dataset revision for workspace-scoped pagination. */
+export const datasetRevisionSchema = z.number().int().nonnegative();
+export type DatasetRevision = z.infer<typeof datasetRevisionSchema>;
+
 /* ---------------------------------------------------------------------------
    Mutation options and idempotency (C05)
    ------------------------------------------------------------------------- */

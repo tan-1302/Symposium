@@ -691,6 +691,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"workspace_dataset_revisions": {
+                  Row: {
+                    "dataset": string,"revision": number,"updated_at": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "dataset": string,"revision"?: number,"updated_at"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "dataset"?: string,"revision"?: number,"updated_at"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "workspace_dataset_revisions_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"workspaces": {
                   Row: {
                     "created_at": string,"id": string,"name": string,"owner_id": string,"updated_at": string,"version": number
@@ -826,6 +846,9 @@ isOneToOne: false
 "get_collection":
 { Args: { "p_collection_id": string }; Returns: Json
                            },
+"get_dataset_revision":
+{ Args: { "p_dataset": string,"p_workspace_id": string }; Returns: number
+                           },
 "get_note":
 { Args: { "p_note_id": string }; Returns: Json
                            },
@@ -837,6 +860,9 @@ isOneToOne: false
                            },
 "list_attachments":
 { Args: { "p_parent": Json }; Returns: Json
+                           },
+"list_checklist_item_backlinks":
+{ Args: { "p_entity_id": string,"p_entity_type": string,"p_limit"?: number,"p_offset"?: number,"p_workspace_id": string }; Returns: Json
                            },
 "list_checklists":
 { Args: { "p_query"?: Json,"p_workspace_id": string }; Returns: Json

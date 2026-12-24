@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  datasetRevisionSchema,
   entityRefSchema,
   isoDateSchema,
   uuidSchema,
@@ -68,6 +69,7 @@ export const checklistListSchema = z
   .object({
     items: z.array(checklistSummarySchema),
     total: z.number().int().nonnegative(),
+    revision: datasetRevisionSchema.optional(),
   })
   .strict();
 export type ChecklistList = z.infer<typeof checklistListSchema>;
@@ -153,3 +155,47 @@ export const checklistListQuerySchema = z
     offset: z.coerce.number().int().nonnegative().optional(),
   })
   .strict();
+
+export const checklistItemBacklinkSchema = z
+  .object({
+    id: uuidSchema,
+    checklistId: uuidSchema,
+    checklistTitle: z.string().min(1).max(160),
+    checklistDescription: z.string().max(10_000),
+    checklistStatus: z.enum(["active", "archived"]),
+    checklistVersion: versionSchema,
+    itemId: uuidSchema,
+    itemTitle: z.string().min(1).max(160),
+    itemDescription: z.string().max(10_000),
+    itemStatus: taskStatusSchema,
+    itemPriority: taskPrioritySchema,
+    dueAt: isoDateSchema.nullable(),
+    sortOrder: z.number().int().nonnegative(),
+    completedAt: isoDateSchema.nullable(),
+    archivedAt: isoDateSchema.nullable(),
+    itemVersion: versionSchema,
+    entities: checklistEntitiesSchema,
+    createdAt: isoDateSchema,
+    updatedAt: isoDateSchema,
+  })
+  .strict();
+export type ChecklistItemBacklink = z.infer<typeof checklistItemBacklinkSchema>;
+
+export const checklistItemBacklinkListSchema = z
+  .object({
+    items: z.array(checklistItemBacklinkSchema),
+    total: z.number().int().nonnegative(),
+    revision: datasetRevisionSchema.optional(),
+  })
+  .strict();
+export type ChecklistItemBacklinkList = z.infer<typeof checklistItemBacklinkListSchema>;
+
+export const checklistItemBacklinkQuerySchema = z
+  .object({
+    entityType: z.enum(["observation", "connection"]),
+    entityId: uuidSchema,
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    offset: z.coerce.number().int().nonnegative().optional(),
+  })
+  .strict();
+export type ChecklistItemBacklinkQuery = z.infer<typeof checklistItemBacklinkQuerySchema>;

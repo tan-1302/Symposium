@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { richDocSchema } from "@/domain/content";
 import {
+  datasetRevisionSchema,
   entityRefSchema,
   isoDateSchema,
   tagsSchema,
@@ -41,6 +42,7 @@ export const noteListSchema = z
   .object({
     items: z.array(noteSummarySchema),
     total: z.number().int().nonnegative(),
+    revision: datasetRevisionSchema.optional(),
   })
   .strict();
 export type NoteList = z.infer<typeof noteListSchema>;

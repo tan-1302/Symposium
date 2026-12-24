@@ -16,6 +16,8 @@ import type {
 import type {
   Checklist,
   ChecklistItem,
+  ChecklistItemBacklinkList,
+  ChecklistItemBacklinkQuery,
   ChecklistList,
   CreateChecklistInput,
   CreateChecklistItemInput,
@@ -73,6 +75,10 @@ export interface ChecklistRepository {
   updateItem(id: UUID, input: UpdateChecklistItemInput): Promise<ChecklistItem>;
   archiveItem(id: UUID, expectedVersion: number): Promise<ChecklistItem>;
   reorder(checklistId: UUID, input: ReorderChecklistItemsInput): Promise<Checklist>;
+  listItemBacklinks(
+    query: ChecklistItemBacklinkQuery,
+    signal?: AbortSignal,
+  ): Promise<ChecklistItemBacklinkList>;
 }
 
 export interface CollectionListQuery {

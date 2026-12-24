@@ -15,6 +15,7 @@
     "verify:be04": "node scripts/research/verify-be04.mjs",
     "verify:be05": "node scripts/workspace/verify-be05.mjs",
     "verify:be06": "node scripts/account/verify-be06.mjs",
+    "verify:be07": "node scripts/verify-be07.mjs",
     "verify:fe03c": "node scripts/verify-fe03c.mjs",
     "verify:fe03d": "node scripts/verify-fe03d.mjs",
     "verify:regression": "node scripts/verify-regression.mjs",
