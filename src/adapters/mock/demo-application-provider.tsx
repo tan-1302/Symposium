@@ -86,7 +86,6 @@ export function DemoApplicationProvider({
 
   const authenticatedAccount =
     authState.status === "authenticated" ? authState.account : null;
-  const authenticated = authenticatedAccount !== null;
   const effectiveSession = React.useMemo<AppSession>(
     () =>
       authenticatedAccount
@@ -106,25 +105,30 @@ export function DemoApplicationProvider({
   );
 
   // Cancel outstanding requests, clear actor-scoped caches and reset transient
-  // selection/editor state whenever the authenticated actor/workspace changes
-  // or the session ends.
-  const previousScopeRef = React.useRef<string | null>(null);
+  // selection/editor state synchronously when the actor/workspace changes or
+  // the session ends. Subscribing directly (rather than clearing in a passive
+  // effect) guarantees the reset happens before React renders the next scope's
+  // queries, so newly created queries are never cancelled by a late reset.
   React.useEffect(() => {
-    const nextScope = authenticated
-      ? `${effectiveSession.userId}:${effectiveSession.workspaceId}`
-      : null;
-    const previous = previousScopeRef.current;
-    if (previous !== null && previous !== nextScope) {
-      void queryClient.cancelQueries().catch(() => undefined);
-      queryClient.clear();
-      useGraphSelectionStore.getState().clearSelection();
-      useKnowledgeEditorStore.getState().close();
-      useKnowledgeEditorStore.getState().closeArchive();
-      useGraphViewStore.getState().reset();
-      useGraphDrawStore.getState().reset();
-    }
-    previousScopeRef.current = nextScope;
-  }, [authenticated, effectiveSession.userId, effectiveSession.workspaceId, queryClient]);
+    const scopeOf = (state: typeof authState): string | null =>
+      state.status === "authenticated"
+        ? `${state.account.userId}:${state.account.workspaceId}`
+        : null;
+    let lastScope = scopeOf(demoRuntime.getAuthSnapshot());
+    return demoRuntime.subscribe(() => {
+      const nextScope = scopeOf(demoRuntime.getAuthSnapshot());
+      if (lastScope !== null && lastScope !== nextScope) {
+        void queryClient.cancelQueries().catch(() => undefined);
+        queryClient.clear();
+        useGraphSelectionStore.getState().clearSelection();
+        useKnowledgeEditorStore.getState().close();
+        useKnowledgeEditorStore.getState().closeArchive();
+        useGraphViewStore.getState().reset();
+        useGraphDrawStore.getState().reset();
+      }
+      lastScope = nextScope;
+    });
+  }, [queryClient]);
 
   const runtime = React.useMemo<ApplicationRuntime>(() => {
     const sessions: DemoSessionOption[] = demoRuntime

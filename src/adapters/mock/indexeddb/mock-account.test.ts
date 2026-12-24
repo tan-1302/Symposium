@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { demoIds } from "@/adapters/mock/fixtures/demo-ids";
-import { STAGE2_CANARY } from "@/adapters/mock/fixtures/demo-seed";
 import { DemoDatabase } from "@/adapters/mock/indexeddb/demo-database";
 import { initializeAccountData } from "@/adapters/mock/indexeddb/account-seed";
 import { initializeDemoData } from "@/adapters/mock/indexeddb/seed";
@@ -124,6 +123,84 @@ describe("FE-10 account repository", () => {
       code: "conflict",
       fieldErrors: { username: ["That username is already taken."] },
     });
+  });
+
+  it("initializes account metadata additively without touching existing dataset revisions or workspace state", async () => {
+    const database = new DemoDatabase(`fe10-additive-${crypto.randomUUID()}`);
+    const additiveDb = await database.open();
+    await initializeDemoData(additiveDb);
+    const revisionKey = `dataset-revision:${A.workspaceId}:notes`;
+    await additiveDb.put("meta", {
+      key: revisionKey,
+      value: {
+        kind: "dataset-revision",
+        workspaceId: A.workspaceId,
+        dataset: "notes",
+        revision: 7,
+        updatedAt: "2026-12-20T10:00:00.000Z",
+      },
+    });
+    await additiveDb.put("generationJobs", {
+      id: "88888888-8888-4888-8888-888888888888",
+      workspaceId: A.workspaceId,
+      requestedBy: A.userId,
+      operation: "observation",
+      target: { type: "observation", id: demoIds.observations.light },
+      targetVersion: 1,
+      memberSnapshot: null,
+      fixtureKey: "fixture-existing-job",
+      state: "queued",
+      attempt: 1,
+      maxAttempts: 3,
+      safeErrorCode: null,
+      retryable: false,
+      result: null,
+      revisionId: null,
+      cacheStatus: "miss",
+      cacheKey: null,
+      quotaUnits: 1,
+      quotaState: "reserved",
+      quotaPeriodKey: "2026-12-20",
+      createdAt: "2026-12-20T10:00:00.000Z",
+      updatedAt: "2026-12-20T10:00:00.000Z",
+      startedAt: null,
+      completedAt: null,
+    } as never);
+    const before = {
+      metaRevision: await additiveDb.get("meta", revisionKey),
+      observations: await additiveDb.getAll("observations"),
+      connections: await additiveDb.getAll("connections"),
+      revisions: await additiveDb.getAll("revisions"),
+      reveals: await additiveDb.getAll("reveals"),
+      notes: await additiveDb.getAll("notes"),
+      attachments: await additiveDb.getAll("attachments"),
+      generationJobs: await additiveDb.getAll("generationJobs"),
+    };
+
+    await expect(initializeAccountData(additiveDb)).resolves.toBe(true);
+    const after = {
+      metaRevision: await additiveDb.get("meta", revisionKey),
+      observations: await additiveDb.getAll("observations"),
+      connections: await additiveDb.getAll("connections"),
+      revisions: await additiveDb.getAll("revisions"),
+      reveals: await additiveDb.getAll("reveals"),
+      notes: await additiveDb.getAll("notes"),
+      attachments: await additiveDb.getAll("attachments"),
+      generationJobs: await additiveDb.getAll("generationJobs"),
+    };
+    expect(after).toEqual(before);
+    expect(await additiveDb.get("meta", `fe10:account:${A.userId}`)).toBeTruthy();
+
+    // A second initialization is idempotent and never overwrites user edits.
+    const account = repo(additiveDb, A);
+    await account.updateProfile({
+      expectedVersion: 1,
+      displayName: "Preserved Across Seed",
+    });
+    await expect(initializeAccountData(additiveDb)).resolves.toBe(false);
+    expect((await repo(additiveDb, A).getProfile()).displayName).toBe(
+      "Preserved Across Seed",
+    );
   });
 
   it("computes research statistics from persisted active workspace records", async () => {

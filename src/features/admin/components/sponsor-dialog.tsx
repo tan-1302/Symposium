@@ -20,7 +20,10 @@ import {
   type SponsorGrant,
 } from "@/domain/account";
 import type { AdminUserSummary } from "@/domain/admin";
-import { useAdminInvalidate } from "@/features/admin/queries/admin-queries";
+import {
+  useAdminInvalidate,
+  useAdminUsagePolicy,
+} from "@/features/admin/queries/admin-queries";
 import { broadcastAccountMutation } from "@/features/account/account-sync";
 
 function parseLimit(value: string, label: string, max: number): number | string {
@@ -47,6 +50,7 @@ export function SponsorDialog({
 }) {
   const runtime = useApplicationRuntime();
   const invalidate = useAdminInvalidate();
+  const policy = useAdminUsagePolicy();
   const initialProvider: CredentialProvider =
     user.sponsorships.find((grant) => grant.active)?.provider ??
     credentialProviders[0];
@@ -91,12 +95,30 @@ export function SponsorDialog({
     setFieldErrors({});
   }
 
+  const providerCeiling = policy.data?.providerLimits[provider];
+  const dailyCeiling = Math.min(
+    policy.data?.sponsoredDailyUnits ?? 1_000_000,
+    providerCeiling?.dailyUnits ?? 1_000_000,
+  );
+  const monthlyCeiling = Math.min(
+    policy.data?.sponsoredMonthlyUnits ?? 10_000_000,
+    providerCeiling?.monthlyUnits ?? 10_000_000,
+  );
+  const concurrencyCeiling = Math.min(
+    policy.data?.defaultConcurrencyLimit ?? 100,
+    providerCeiling?.maxConcurrent ?? 100,
+  );
+
   function validateGrantInputs():
     | { dailyUnits: number; monthlyUnits: number; concurrencyLimit: number }
     | null {
-    const daily = parseLimit(dailyUnits, "Daily units", 1_000_000);
-    const monthly = parseLimit(monthlyUnits, "Monthly units", 10_000_000);
-    const concurrency = parseLimit(concurrencyLimit, "Concurrency limit", 100);
+    const daily = parseLimit(dailyUnits, "Daily units", dailyCeiling);
+    const monthly = parseLimit(monthlyUnits, "Monthly units", monthlyCeiling);
+    const concurrency = parseLimit(
+      concurrencyLimit,
+      "Concurrency limit",
+      concurrencyCeiling,
+    );
     const errors: Record<string, string> = {};
     if (typeof daily === "string") errors.dailyUnits = daily;
     if (typeof monthly === "string") errors.monthlyUnits = monthly;
@@ -245,6 +267,14 @@ export function SponsorDialog({
             <legend className="px-1 text-caption text-subtle-foreground">
               Usage restrictions for active sponsorship
             </legend>
+            <p
+              className="text-caption text-subtle-foreground sm:col-span-3"
+              data-testid="sponsor-policy-ceilings"
+            >
+              Policy ceilings for {provider}: {dailyCeiling} units/day ·{" "}
+              {monthlyCeiling} units/month · {concurrencyCeiling} concurrent
+              {policy.isPending ? " (loading current policy...)" : ""}
+            </p>
             <label className="flex flex-col gap-1.5">
               <span className="label-mono text-subtle-foreground">
                 Daily units

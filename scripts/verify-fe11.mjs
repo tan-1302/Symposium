@@ -30,9 +30,6 @@ async function waitForIncludes(page, selector, expected, timeout = 20_000) {
   );
 }
 
-async function waitForUrlPath(page, predicate, timeout = 20_000) {
-  await page.waitForFunction(predicate, undefined, { timeout });
-}
 
 async function dumpAllStores(page) {
   return page.evaluate(async () => {

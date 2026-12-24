@@ -3,23 +3,30 @@
 **Learning Across Dimensions.** A private, cross-dimensional learning workstation
 for observations, relationships and research.
 
-> **Milestone status:** Frontend FE-06-R2 — quota reset integrity and final
-> verification — complete on `frontend-dev` (not pushed or merged; awaiting
-> final focused independent review). FE-06-R2 fixes the reproduced quota-reset
-> defect by rejecting demo resets transactionally while generation reservations
-> are outstanding (invariants `used + reserved ≤ allowance` are enforced without
-> clamping), adds exact canonical-identity cache verification, proves attachment
-> bytes/research references/pending legacy jobs survive the actual populated
-> v5→v6 migration, and strengthens FE-05 populated query-cache verification.
-> All simulated quota/cache functionality remains clearly labelled demo-only
-> with no real AI provider, credits, billing or production cache. **54 test
-> files (53 passed, 1 gated PostgreSQL suite skipped) / 335 tests (334 passed,
-> 1 skipped)** and **169 browser checks/groups** pass across all gates
-> (FE-06-R2 2/2; Scenario S covered by the full automated migration test).
-> The running frontend remains on the IndexedDB demo adapter (schema v6). See
-> [`docs/FE-06-R2-CORRECTIVE-REPORT.md`](docs/FE-06-R2-CORRECTIVE-REPORT.md),
-> [`docs/FE-06-HANDOFF.md`](docs/FE-06-HANDOFF.md) and
-> [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md).
+> **Milestone status:** Frontend **FE-10 (Profile and Settings) and FE-11
+> (Administrative interface)** are implemented on `frontend-dev` (local
+> checkpoints `0e50840` and `70b5d34`, final closure commit HEAD; not pushed or
+> merged; awaiting combined independent acceptance). FE-10 delivers the
+> persisted profile editor, real workspace statistics, safe recent activity,
+> collections, versioned settings/preferences, write-only simulated BYOK
+> credential metadata, honest usage/sponsorship views and the mock
+> authentication/account experience. FE-11 delivers the protected `/admin`
+> area (overview, bounded/revision-consistent user management, sponsored Exa/
+> Groq provider metadata, sponsorship grants with confirmation and policy
+> ceilings, validated usage policies, redacted generation monitoring and
+> append-only safe audit) with repository/service authorization as well as
+> route guards. Both milestones preserve the accepted FE-08/FE-09 R3 dataset
+> revisions and IndexedDB v9 schema without a migration. **461 automated tests
+> pass (1 gated PostgreSQL suite skipped)**; FE-10 (16 groups), FE-11
+> (15 groups), FE-08 (13), FE-09 (15), FE-03C (14) and `verify:regression` (18)
+> pass on the production build. The frontend remains on the IndexedDB demo
+> adapter: no live Supabase/HTTP/provider integration, real credentials,
+> billing or server-side authorization is activated yet (FE-12). See
+> [`docs/FE-10-FE-11-REQUIREMENTS-MATRIX.md`](docs/FE-10-FE-11-REQUIREMENTS-MATRIX.md),
+> [`docs/FE-10-HANDOFF.md`](docs/FE-10-HANDOFF.md),
+> [`docs/FE-11-HANDOFF.md`](docs/FE-11-HANDOFF.md),
+> [`docs/FE-10-FE-11-VERIFICATION-REPORT.md`](docs/FE-10-FE-11-VERIFICATION-REPORT.md)
+> and [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md).
 
 ## Requirements
 
@@ -54,6 +61,8 @@ npm run dev        # http://localhost:3000 → Intro (first visit) or /home
 | `npm run verify:fe06` | FE-06 simulated generation lifecycle, all ten integrity scenarios, reveal protection, revision history, sources, themes, mobile, keyboard, reduced motion + screenshots |
 | `npm run verify:fe06-r1` | FE-06-R1 simulated quotas (K quota lifecycle, L concurrent allowance), cache miss/hit (M), invalidation (N), cached Stage 2 isolation (O), recovery accounting (P) + screenshots |
 | `npm run verify:fe06-r2` | FE-06-R2 reset with outstanding reservation (Q) and cache concurrency/recovery (R); Scenario S attachment-byte migration is covered by the automated migration test |
+| `npm run verify:fe10` | FE-10 profile editing/statistics/collections/activity, settings/themes/preferences/conflict recovery, write-only BYOK canaries, usage/sponsorship, export, deletion reset, auth/account isolation/cross-tab/mobile + screenshots |
+| `npm run verify:fe11` | FE-11 protected admin route/overview, bounded user management, sponsored provider configuration/conflicts, sponsorship confirmation/reflection, validated usage policies, redacted job monitoring/audit, keyboard/mobile + screenshots |
 | `npm run db:*` | Local Supabase/PostgreSQL (BE-01): start/stop/reset/test/types/verify/concurrency |
 
 CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, tests and the

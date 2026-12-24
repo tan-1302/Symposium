@@ -679,7 +679,7 @@ function ActivitySection() {
   );
 }
 
-export function ProfileScreen() {
+function ProfileContent() {
   const runtime = useApplicationRuntime();
   const profile = useProfile();
   const session = runtime.session;
@@ -765,5 +765,13 @@ export function ProfileScreen() {
         <CollectionsPanel />
       </section>
     </div>
+  );
+}
+
+export function ProfileScreen() {
+  const runtime = useApplicationRuntime();
+  const session = runtime.session;
+  return (
+    <ProfileContent key={`${session.workspaceId}:${session.userId}`} />
   );
 }

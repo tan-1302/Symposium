@@ -8,8 +8,15 @@ const baseUrl = process.env.SYMPOSIUM_URL ?? "http://localhost:3100";
 const shotDir = path.resolve("docs/screenshots/fe-10");
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const harness = createHarness(browser, baseUrl, shotDir);
-const { consoleErrors, log, freshPage, readStore, queryCacheEntries, shot } =
-  harness;
+const {
+  consoleErrors,
+  log,
+  freshPage,
+  readStore,
+  queryCacheEntries,
+  openDemoControls,
+  shot,
+} = harness;
 
 const IDS = {
   workspaceA: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -61,10 +68,6 @@ async function statNumber(page, key) {
   return Number(match[0]);
 }
 
-async function gotoLoginForm(page) {
-  await page.goto(`${baseUrl}/login`, { waitUntil: "networkidle" });
-  await page.getByTestId("login-email").waitFor({ timeout: 20_000 });
-}
 
 async function signInWithQuickAccount(page, username) {
   if (!page.url().includes("/login")) {
@@ -435,6 +438,27 @@ async function setThemeCard(page, name) {
   assert.equal(await page.locator("#settings-language").inputValue(), "hi");
   await waitForIncludes(page, '[data-testid="credential-card-exa"]', "Configured");
   assert.ok(!(await page.locator("body").innerText()).includes(canary));
+
+  // Cross-tab account change updates this tab, clears actor-scoped caches and
+  // isolates the new account's preferences.
+  const tab2 = await context.newPage();
+  harness.watch(tab2, "fe10-cross-tab");
+  await tab2.goto(`${baseUrl}/playground`, { waitUntil: "networkidle" });
+  await openDemoControls(tab2);
+  await tab2.getByRole("button", { name: /Rowan Diaz/ }).first().click();
+  await tab2.waitForTimeout(1500);
+  await waitForIncludes(page, '[data-testid="settings-account-email"]', "rowan@symposium.test");
+  await waitForIncludes(page, '[data-testid="settings-version"]', "Version 1");
+  assert.equal(await page.locator("#settings-language").inputValue(), "en");
+  const crossTabCache = JSON.stringify(await queryCacheEntries(page));
+  assert.ok(!crossTabCache.includes(IDS.userA), "previous actor leaked after cross-tab switch");
+  assert.ok(!crossTabCache.includes(IDS.workspaceA));
+  await tab2.close();
+  log("FE-10 cross-tab account switch clears caches and isolates the new actor");
+
+  await signInWithQuickAccount(page, "avery.chen");
+  await page.goto(`${baseUrl}/settings`, { waitUntil: "networkidle" });
+  await waitForIncludes(page, '[data-testid="settings-version"]', "Version 2");
 
   // Session expiry returns to sign in with an explicit expired state.
   await page.evaluate(() => window.__SYMPOSIUM_DEMO__.auth.expire());

@@ -408,6 +408,8 @@ describe("FE-11 administrative authorization and functionality", () => {
       { ...base, monthlyUnits: "100" },
       { ...base, concurrencyLimit: 0 },
       { ...base, concurrencyLimit: 101 },
+      { ...base, dailyUnits: 26 },
+      { ...base, concurrencyLimit: 3 },
       { ...base, expectedVersion: 0 },
     ];
     for (const input of invalidInputs) {

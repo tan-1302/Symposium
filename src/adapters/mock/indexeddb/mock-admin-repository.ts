@@ -833,23 +833,71 @@ export class MockAdminRepository implements AdminServiceApi {
           updatedAt: now,
         });
       } else {
+        const dailyUnits = parsed.dailyUnits;
+        const monthlyUnits = parsed.monthlyUnits;
+        const concurrencyLimit = parsed.concurrencyLimit;
+        if (
+          dailyUnits === undefined ||
+          monthlyUnits === undefined ||
+          concurrencyLimit === undefined
+        ) {
+          throw new SymposiumError(
+            "validation",
+            "Active sponsorship requires daily, monthly and concurrency limits.",
+          );
+        }
         if (
           existing &&
           existing.active &&
-          existing.dailyUnits === parsed.dailyUnits &&
-          existing.monthlyUnits === parsed.monthlyUnits &&
-          existing.concurrencyLimit === parsed.concurrencyLimit
+          existing.dailyUnits === dailyUnits &&
+          existing.monthlyUnits === monthlyUnits &&
+          existing.concurrencyLimit === concurrencyLimit
         ) {
           await tx.done;
           return existing;
+        }
+        const policy = await this.readUsagePolicy(meta, actor.userId);
+        const providerCeiling = policy.providerLimits[parsed.provider];
+        const dailyCeiling = Math.min(
+          policy.sponsoredDailyUnits,
+          providerCeiling.dailyUnits,
+        );
+        const monthlyCeiling = Math.min(
+          policy.sponsoredMonthlyUnits,
+          providerCeiling.monthlyUnits,
+        );
+        const concurrencyCeiling = Math.min(
+          policy.defaultConcurrencyLimit,
+          providerCeiling.maxConcurrent,
+        );
+        if (dailyUnits > dailyCeiling) {
+          throw new SymposiumError(
+            "validation",
+            `Daily units cannot exceed the sponsored policy ceiling of ${dailyCeiling}.`,
+            { fieldErrors: { dailyUnits: [`Daily units cannot exceed ${dailyCeiling}.`] } },
+          );
+        }
+        if (monthlyUnits > monthlyCeiling) {
+          throw new SymposiumError(
+            "validation",
+            `Monthly units cannot exceed the sponsored policy ceiling of ${monthlyCeiling}.`,
+            { fieldErrors: { monthlyUnits: [`Monthly units cannot exceed ${monthlyCeiling}.`] } },
+          );
+        }
+        if (concurrencyLimit > concurrencyCeiling) {
+          throw new SymposiumError(
+            "validation",
+            `Concurrency limit cannot exceed the sponsored policy ceiling of ${concurrencyCeiling}.`,
+            { fieldErrors: { concurrencyLimit: [`Concurrency cannot exceed ${concurrencyCeiling}.`] } },
+          );
         }
         next = sponsorGrantSchema.parse({
           userId: parsed.userId,
           provider: parsed.provider,
           active: true,
-          dailyUnits: parsed.dailyUnits,
-          monthlyUnits: parsed.monthlyUnits,
-          concurrencyLimit: parsed.concurrencyLimit,
+          dailyUnits,
+          monthlyUnits,
+          concurrencyLimit,
           version: currentVersion + 1,
           grantedBy: actor.userId,
           createdAt: existing?.createdAt ?? now,
