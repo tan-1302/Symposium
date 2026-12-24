@@ -24,6 +24,7 @@ import { HttpSourceRepository } from "@/adapters/http/source-repository";
 import {
   HttpAttachmentRepository,
   HttpAttachmentService,
+  type PendingKnowledgeUpload,
 } from "@/adapters/http/attachment-repository";
 import {
   HttpActivityRepository,
@@ -39,6 +40,7 @@ import {
   UnsupportedSuggestionRepository,
 } from "@/adapters/http/unsupported-repositories";
 import { unsupportedOperation } from "@/adapters/http/mappers";
+import { authContextSupersededError } from "@/adapters/http/request-context";
 
 export interface ApiRuntimeOptions {
   readonly apiBaseUrl: string;
@@ -60,6 +62,8 @@ export class ApiRuntime {
   readonly authClient: ApiAuthClient;
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => string;
+  private pendingKnowledgeUploadsEpoch = -1;
+  private pendingKnowledgeUploads = new Map<string, PendingKnowledgeUpload>();
 
   constructor(options: ApiRuntimeOptions) {
     this.baseUrl = options.apiBaseUrl;
@@ -71,8 +75,8 @@ export class ApiRuntime {
       fetchImpl: this.fetchImpl,
       timeoutMs: options.timeoutMs,
       retryDelayMs: options.retryDelayMs,
-      onUnauthenticated: (error) => {
-        this.authClient.handleUnauthenticated(error);
+      onUnauthenticated: (error, context) => {
+        this.authClient.handleUnauthenticated(error, context);
       },
     });
     this.authClient = new ApiAuthClient({
@@ -156,24 +160,56 @@ export class ApiRuntime {
     }
   }
 
+  /**
+   * Bind a service graph to the captured session epoch. Every method invocation
+   * captures one immutable auth context and builds a fresh operation-scoped
+   * service graph whose repositories share the context-bound HttpClient. Thus
+   * every request inside a multi-request operation (preliminary reads,
+   * mutations, retries, upload/download continuations) validates the same
+   * originating context before dispatch, across body consumption and before
+   * returning a result.
+   */
   private bindServiceToSession<T extends object>(
-    service: T,
+    factory: (client: HttpClient) => T,
     session: AppSession,
   ): T {
     const epoch = this.authClient.getSessionEpoch();
-    const wrap = (target: object): object =>
+    const probe = factory(this.client);
+
+    const wrap = (target: object, path: readonly string[]): object =>
       new Proxy(target, {
         get: (current, property, receiver) => {
           const value = Reflect.get(current, property, receiver);
           if (typeof value === "function") {
             return async (...args: unknown[]) => {
+              // Reject calls through an old service instance before building
+              // any operation graph or dispatching any request.
               this.assertSessionActive(session, epoch);
+              const authContext = this.authClient.beginProtectedOperation(
+                session,
+                epoch,
+              );
+              const boundClient = this.client.bindAuthContext(authContext);
+              const operationService = factory(boundClient);
+              let holder: unknown = operationService;
+              for (const key of path) {
+                holder = (holder as Record<string, unknown>)[key];
+              }
+              const method = (holder as Record<string, unknown>)[String(property)];
+              if (typeof method !== "function") {
+                throw new SymposiumError(
+                  "internal",
+                  "The bound operation service is missing the requested method.",
+                );
+              }
               const result = await (
-                value as (...params: unknown[]) => unknown
-              ).apply(current, args);
-              // Never deliver an in-flight result from a session that was
-              // invalidated, expired or switched while the request ran.
-              this.assertSessionActive(session, epoch);
+                method as (...params: unknown[]) => unknown
+              ).apply(holder, args);
+              // No late result may be delivered after the originating context
+              // was invalidated by sign-out, expiry, switch or refresh/switch.
+              if (!authContext.isActive()) {
+                throw authContextSupersededError();
+              }
               return result;
             };
           }
@@ -185,72 +221,93 @@ export class ApiRuntime {
               (entry) => typeof entry === "function",
             )
           ) {
-            return wrap(value as object);
+            return wrap(value as object, [...path, String(property)]);
           }
           return value;
         },
       });
-    return wrap(service) as T;
+    return wrap(probe, []) as T;
   }
 
   createKnowledgeService(sessionOverride?: AppSession) {
     const session = sessionOverride ?? this.authClient.getSnapshot();
-    const service = new KnowledgeService({
-      graph: new HttpGraphRepository(this.client),
-      learning: new HttpLearningRepository(this.client),
-      research: new HttpResearchRepository(this.client),
-      sources: new HttpSourceRepository(this.client),
-      attachments: new HttpAttachmentRepository(this.client, {
-        fetchImpl: this.fetchImpl,
-        apiBaseUrl: this.baseUrl,
-      }),
-      generation: new UnsupportedGenerationRepository(),
-      clusters: new UnsupportedClusterRepository(),
-      suggestions: new UnsupportedSuggestionRepository(),
+    const sessionEpoch = this.authClient.getSessionEpoch();
+    if (this.pendingKnowledgeUploadsEpoch !== sessionEpoch) {
+      // Pending signed tickets are scoped to one authenticated session epoch;
+      // switching/signing out discards them so they cannot cross actors.
+      this.pendingKnowledgeUploadsEpoch = sessionEpoch;
+      this.pendingKnowledgeUploads = new Map<string, PendingKnowledgeUpload>();
+    }
+    const pendingUploads = this.pendingKnowledgeUploads;
+    return this.bindServiceToSession(
+      (client) =>
+        new KnowledgeService({
+          graph: new HttpGraphRepository(client),
+          learning: new HttpLearningRepository(client),
+          research: new HttpResearchRepository(client),
+          sources: new HttpSourceRepository(client),
+          attachments: new HttpAttachmentRepository(client, {
+            fetchImpl: this.fetchImpl,
+            apiBaseUrl: this.baseUrl,
+            pendingUploads,
+          }),
+          generation: new UnsupportedGenerationRepository(),
+          clusters: new UnsupportedClusterRepository(),
+          suggestions: new UnsupportedSuggestionRepository(),
+          session,
+        }),
       session,
-    });
-    return this.bindServiceToSession(service, session);
+    );
   }
 
   createWorkspaceService(sessionOverride?: AppSession) {
     const session = sessionOverride ?? this.authClient.getSnapshot();
-    const service = createWorkspaceService({
+    return this.bindServiceToSession(
+      (client) =>
+        createWorkspaceService({
+          session,
+          notes: new HttpNotesRepository(client),
+          checklists: new HttpChecklistRepository(client),
+          collections: new HttpCollectionRepository(client),
+          activity: new HttpActivityRepository(client),
+          attachments: new HttpAttachmentService(client, {
+            fetchImpl: this.fetchImpl,
+            apiBaseUrl: this.baseUrl,
+          }),
+        }),
       session,
-      notes: new HttpNotesRepository(this.client),
-      checklists: new HttpChecklistRepository(this.client),
-      collections: new HttpCollectionRepository(this.client),
-      activity: new HttpActivityRepository(this.client),
-      attachments: new HttpAttachmentService(this.client, {
-        fetchImpl: this.fetchImpl,
-        apiBaseUrl: this.baseUrl,
-      }),
-    });
-    return this.bindServiceToSession(service, session);
+    );
   }
 
   createAccountService(sessionOverride?: AppSession): AccountServiceApi {
     const session = sessionOverride ?? this.authClient.getSnapshot();
-    const service = new HttpAccountRepository({
-      client: this.client,
-      userId: session.userId as UUID,
-      workspaceId: session.workspaceId as UUID,
-      now: this.now,
-    });
-    return this.bindServiceToSession(service, session);
+    return this.bindServiceToSession(
+      (client) =>
+        new HttpAccountRepository({
+          client,
+          userId: session.userId as UUID,
+          workspaceId: session.workspaceId as UUID,
+          now: this.now,
+        }),
+      session,
+    );
   }
 
   createAdminService(actorIdOverride?: UUID): AdminServiceApi {
     const session = this.authClient.getSnapshot();
     const actorId = actorIdOverride ?? (session.userId as UUID);
-    const service = new HttpAdminRepository({
-      client: this.client,
-      actorId,
-    });
     const boundSession =
       session.userId === actorId
         ? session
         : { ...session, userId: actorId };
-    return this.bindServiceToSession(service, boundSession);
+    return this.bindServiceToSession(
+      (client) =>
+        new HttpAdminRepository({
+          client,
+          actorId,
+        }),
+      boundSession,
+    );
   }
 }
 

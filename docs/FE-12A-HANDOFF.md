@@ -5,9 +5,10 @@
 - **Checkpoints:**
   - `2ffc3df` — accepted BE-06 handoff/C11 baseline and supplied screenshot changes preserved
   - `961f32d` — typed HTTP runtime, auth, repositories and API-mode UI integration
-  - final commit at HEAD — FE-12A verification tests, `verify:fe12a`, and documentation (not pushed or merged)
+  - `9965539` — FE-12A verification tests, `verify:fe12a`, and documentation
+  - **FE-12A-R1 corrective commit** at HEAD — session-bound HTTP operation contexts, monotonic auth operation ordering, end-to-end request deadlines/cancellation, 43 new regressions and R1 documentation (not pushed or merged). See `docs/FE-12A-R1-CORRECTIVE-REPORT.md`.
 - **Scope:** Reconcile accepted BE-02 … BE-06/C11 backend contracts with the accepted frontend application/domain contracts; implement centralized HTTP infrastructure, real HTTP auth/session wiring, non-AI HTTP repositories, API-mode composition and UI mode differences; add authorized HTTP test-double verification; document backend dependencies. **No backend migration, route, RLS policy, server service or seed was changed.**
-- **Status:** FE-12A implementation and focused verification complete for the accepted local boundary; live PostgreSQL/Supabase/BE-06 execution is pending System 2 (BE-06 migrations/routes are not in this checkout). See `docs/FE-12A-VERIFICATION-REPORT.md` and `docs/FE-12-REQUIREMENTS-MATRIX.md`.
+- **R1 status:** Independent acceptance defects P1-A/P1-B/P2 are fixed at the centralized client/runtime/auth boundaries and verified locally (5 files / 74 FE-12A tests; original 4 probes pass; full suite 541 passed +1 skipped gated PostgreSQL; browser FE-10/FE-11/regression/FE-03C pass). Live PostgreSQL/Supabase/BE-06 execution and FE-12B remain pending external verification.
 
 ## 1. Architecture
 
@@ -31,7 +32,9 @@ src/features/demo/app-providers.tsx  (single composition root)
 ```
 
 - API mode never imports or falls back to mock repositories/fixtures at runtime. `ApiRuntime` validates configuration via `assertApiWiringAllowed`; demo mode is still guarded by `assertDemoWiringAllowed`.
-- Services are wrapped in an epoch-scoped proxy (`ApiRuntime.bindServiceToSession`). Calls are rejected with `forbidden` if the session changed/expired before or during the request, so stale in-flight results cannot leak across actors.
+- **R1 originating-session binding:** Each top-level protected service invocation captures one immutable `BoundAuthContext` (`src/adapters/http/request-context.ts`) via `ApiAuthClient.beginProtectedOperation` and builds a fresh operation-scoped service graph whose repositories share `client.bindAuthContext(context)`. Every request/retry/body read and signed Storage upload/download (`HttpClient.requestMedia`) validates that context before dispatch, after headers, during/after body consumption, before/after retry delay, before 401 callbacks and before returning. Context carries session epoch, protected-context generation, actor/workspace, lifecycle, cancellation `AbortSignal`, auth-operation sequence and live `isActive()`. Sign-out starts by aborting/invalidating old contexts; sign-in/verify/expiry/401 expiry/actor or workspace change supersede them; legitimate same-account token refresh keeps them active. Old service instances reject with `forbidden` before any dispatch. Pending FE-04 upload tickets are scoped to the session epoch.
+- **R1 auth ordering:** `ApiAuthClient` assigns a monotonic `authOperationSeq` token before any async auth work. Newer operations abort/supersede older ones; session restore, refresh, login, register, verify-email, sign-out, expiry, initialize and admin role probe re-check token currency after every async boundary before applying state/broadcast/epoch changes. Superseded restorations wait for the superseding operation and return authoritative state. Background refresh never overtakes a pending explicit auth mutation. `handleUnauthenticated` only expires the active originating context and ignores stale/older 401 responses. No tokens/roles stored in browser storage; cookie/server session authority remains server-side (frontend cannot order/roll back server cookie rotation or committed server work).
+- **R1 deadlines/cancellation:** `HttpClient.withDeadline` keeps one AbortController, timeout timer and caller/context listeners active through request dispatch, delayed headers, success/error body consumption, processing and cleanup. Fetch and chunked body reads race against abort/timeout/context signals, so delayed/stalled bodies reject promptly even if a transport ignores AbortSignal; the signal is still forwarded to real fetch for transport cancellation. Timeout budgets are per attempt; retries remain bounded and unsafe mutations never retry. Timers/listeners clean up on all paths.
 - `ApiApplicationProvider` restores the session on mount, revalidates on focus/visibility and cross-tab auth pings, cancels/clears React Query caches and graph/editor/view/draw stores synchronously on auth scope transition, and wires existing workspace mutation sync.
 
 ## 2. Runtime configuration
@@ -89,7 +92,7 @@ Server-side BE-02 … BE-05 routes also require their existing server environmen
 ### Retry, timeout, cancellation
 
 - `HttpClient` validates outgoing bodies and incoming `{data}` envelopes; malformed/contract-invalid responses become typed `internal` errors (never partial data).
-- GET retries once on network/timeout/429/502/503/504; mutations retry only when an idempotency key is present (same key reused); unsafe mutations never retry. External `AbortSignal` aborts reject with typed transient cancellation; per-request timeout rejects with typed transient timeout. 401 handling is normalized except when suppressed.
+- Each attempt's timeout and caller/context cancellation cover fetch dispatch, headers, response/error body consumption and cleanup. GET retries once on network/timeout/429/502/503/504; mutations retry only when an idempotency key is present (same key reused); unsafe mutations never retry. Timeouts are per attempt. External `AbortSignal` aborts reject with typed transient cancellation; auth-context invalidation rejects `forbidden`; timeout rejects with typed transient timeout. 401 handling is normalized only for the active originating context.
 - No files in `src/adapters/http/` import `src/adapters/mock`, IndexedDB, React or Next.js server modules.
 
 ### Pagination / consistency
@@ -114,12 +117,14 @@ See `docs/FE-12A-CONTRACT-COMPATIBILITY.md` for exact endpoint-level decisions a
 ## 6. Running verification
 
 ```powershell
-npm run verify:fe12a   # 4 files / 31 focused HTTP client + runtime + adapter tests
+npm run verify:fe12a   # 5 files / 74 focused HTTP client + runtime + adapter + R1 regression tests
 npm run typecheck
 npm run lint           # 0 errors; existing legacy-script warnings only
-npm test               # 78 passed files + 1 skipped; 498 passed +1 skipped tests
+npm test               # 79 passed files + 1 skipped; 541 passed +1 skipped tests
 npm run build
 ```
+
+R1 regressions live in `src/adapters/http/fe12a-r1-regressions.test.ts` (43 tests incl. preserved original 4 independent probes, P1-A request-family isolation, P1-B auth ordering, P2 deadline/cancellation/cleanup). Details and actual counts: `docs/FE-12A-VERIFICATION-REPORT.md` and `docs/FE-12A-R1-CORRECTIVE-REPORT.md`.
 
 `verify:fe12a` uses `src/adapters/http/testing/http-test-backend.ts`, an authorized in-process HTTP test double implementing the accepted BE-02 … BE-06 endpoints on real `Request`/`Response` objects through fetch injection. It checks server-side session/admin authorization, CSRF-relevant same-origin credentials mode, expected-version conflicts, cursor pagination, write-only credential handling and secret absence from responses/state. It is **not** a live PostgreSQL/Supabase/BE-06 test and is not reported as one.
 
@@ -132,5 +137,6 @@ To verify against a real backend later (System 2):
 ## 7. Git and preservation
 
 - Pre-existing working tree changes (BE-06 handoff, C11 addendum, regenerated screenshots) were committed as baseline `2ffc3df`; nothing was reset, discarded, pushed or merged.
-- No changes to `main`, `backend-dev`, `origin/*`, migrations, RLS, server routes, server services or seeds.
+- FE-12A-R1 corrective commit at HEAD adds session-bound operation contexts, auth ordering, end-to-end deadlines/cancellation, 43 regressions and R1 report on `frontend-dev`; accepted screenshots were restored after browser runs.
+- No changes to `main`, `backend-dev`, `origin/*`, migrations, RLS, server routes, server services, seeds or graph hot-path files.
 - Working tree is clean after the final commit.

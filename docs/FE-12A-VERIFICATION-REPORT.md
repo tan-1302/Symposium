@@ -4,22 +4,40 @@
 - **Starting baseline:** `203e752` plus supplied accepted BE-06 handoff/C11 contract/screenshot changes
 - **Baseline preservation commit:** `2ffc3df`
 - **Implementation checkpoint:** `961f32d`
-- **Final tests/docs commit:** HEAD on `frontend-dev` (this report is part of that commit; not pushed or merged)
-- **Verdict:** **FE-12A implementation complete and locally verified for the accepted frontend boundary; live BE-06/PostgreSQL/Supabase execution and BE-07/AI backend work are NOT verified and are recorded as pending.**
+- **FE-12A tests/docs commit:** `9965539`
+- **FE-12A-R1 corrective commit:** HEAD on `frontend-dev` (P1-A session-bound HTTP operations, P1-B auth ordering, P2 end-to-end timeout/cancellation; not pushed or merged). Full corrective detail: `docs/FE-12A-R1-CORRECTIVE-REPORT.md`.
+- **Verdict:** **FE-12A-R1 fixes all three independent-acceptance defects and passes expanded local verification for the accepted frontend boundary; live BE-06/PostgreSQL/Supabase execution and BE-07/AI backend work are NOT verified and remain pending.**
 
-## 1. Commands executed and results
+## 1. Commands executed and results (final FE-12A-R1 state)
 
 | Command | Result | Details |
 | --- | --- | --- |
-| `npm run verify:fe12a` | **PASS** | `vitest run src/adapters/http`: 4 test files passed; **31 tests passed** (`http-client.test.ts` 8, `fe12a-auth-runtime.test.ts` 5, `fe12a-repositories.test.ts` 9, `fe12a-account-admin.test.ts` 9). |
-| `npm test` | **PASS** | **78 passed files / 1 skipped (79)**; **498 passed tests / 1 skipped (499)**. The skipped test is the pre-existing gated `src/tests/integration/postgres-contracts.test.ts` (requires `SYMPOSIUM_DB_CONTRACTS=1` and a live local stack); it is not counted as passed. Baseline 467 passed tests all preserved; +31 new FE-12A tests. |
+| `npm run verify:fe12a` | **PASS** | `vitest run src/adapters/http`: **5 files passed; 74 tests passed** (8 http-client + 5 auth-runtime + 9 repositories + 9 account-admin + **43 R1 regressions** including the 4 original independent probes). |
+| Independent original probes (`review.test.ts` in supplied temp review config, unchanged) | **PASS** | **4/4**. Before R1 all 4 failed; after R1 all 4 pass. |
+| `npm test` | **PASS** | **79 passed files / 1 skipped (80)**; **541 passed tests / 1 skipped (542)**. Baseline 498 + 43 new R1 regressions. Gated `src/tests/integration/postgres-contracts.test.ts` skipped (requires `SYMPOSIUM_DB_CONTRACTS=1` and local stack); not counted as passed. |
 | `npm run typecheck` | **PASS** | `tsc --noEmit` exit 0. |
-| `npm run lint` | **PASS** | Exit 0, 0 errors, 25 pre-existing legacy-script warnings (same category as baseline; no new warnings in FE-12A files as checked with focused `eslint` on `src/adapters/http`, settings/auth/admin changes). |
+| `npm run lint` | **PASS** | Exit 0, 0 errors, 25 pre-existing legacy-script warnings only; focused `npx eslint src/adapters/http` 0 errors/0 warnings. |
 | `npm run build` | **PASS** | Next.js 16.5.1 production build compiled and generated 44 pages/routes including BE-02…BE-05 API routes and all frontend routes. |
-| Local PostgreSQL/Supabase `db:*`/`verify:be*` | **NOT RUN / BLOCKED** | No Docker/psql/local Supabase stack or `.env.local` in this environment; BE-06 backend migrations/routes (20 migrations on System 2) are not present in this checkout (local `supabase/migrations` still has 18 BE-05 migrations). Not claimed as passed. |
-| Demo browser suites (`verify:fe10`, `verify:fe11`, `verify:regression`) | **NOT RUN in this recovery session** | No dev server was running; unit suite + production build pass. UI changes are mode-gated with demo copy/test IDs preserved. Prior FE-10/11 R1 browser results remain historical evidence, not re-claimed here. |
+| `verify:fe10` (browser, production server) | **PASS** | 17 checks passed. |
+| `verify:fe11` (browser) | **PASS** | 17 checks passed. |
+| `verify:regression` (browser) | **PASS** | 18 checks passed. |
+| `verify:fe03c` (focused browser/perf) | **PASS** | 14 checks passed; large dataset 120 nodes/110 relationships; large drag 53.4 FPS (threshold 30 unchanged; see R1 report §7 for assessment of independent 25/26 FPS observation). |
+| Local PostgreSQL/Supabase `db:*`/`verify:be*` | **NOT RUN / BLOCKED** | No Docker/psql/local Supabase stack or `.env.local`; BE-06 backend migrations/routes (20 migrations on System 2) are not present in this checkout (local `supabase/migrations` still has 18 BE-05 migrations). Not claimed as passed. |
 
-## 2. Focused automated verification (31 tests)
+### Original pre-R1 verification (historical baseline)
+
+The initial FE-12A verification recorded 31 FE-12A tests, 498 passing tests, FE-10/FE-11/regression browser passes, 0 lint errors, typecheck/build passes, and no local PostgreSQL execution. R1 corrected the three independent-acceptance defects and added 43 deterministic regressions while preserving all prior accepted tests and browser suites.
+
+## 2. Focused automated verification
+
+### FE-12A-R1 regressions (`src/adapters/http/fe12a-r1-regressions.test.ts`, 43 tests)
+
+- **Original 4 independent probes preserved:** delayed restore vs sign-out; delayed restore vs switch; profile preflight race asserting zero B PATCH/draft transmission/B bio unchanged; 5 ms timeout vs 60 ms body.
+- **P1-A session-bound contexts (15 tests):** settings preflight sign-out race; expiry before PATCH; multiple outstanding reads across account/credentials/notes/collections/research/graph; old service instances across all families (account/graph/connection/research/source/note/checklist/collection/attachment/generation boundary) reject before dispatch; workspace switch invalidates epoch/context; retry scheduled before switch never dispatches; legitimate same-account token refresh preserves active op/service; manual source link continuation blocked; checklist backlink multi-request fallback aborted before detail reads; admin credential continuation blocked with no secret dispatch; old admin instance rejected; attachment upload/finalize/download continuation races plus active split flow; failed sign-out invalidates old contexts while keeping fresh operations working.
+- **P1-B auth ordering (15 tests):** restore→sign-out; restore→switch; delayed admin probe→sign-out; delayed admin probe→switch (no stale admin grant); overlapping restorations; token refresh superseded by sign-out/switch; late 401 from old session does not expire B; cross-tab transition; ordinary sequential flow; delayed sign-in/registration/verify-email superseded; delayed initialization restore; background refresh skipped during pending sign-in; context-bound password update cancelled before dispatch; failed sign-out state/context semantics.
+- **P2 deadlines/cancellation (12 tests):** delayed headers (signal-ignoring fetch), delayed success body, delayed error body, stalled body, caller cancel after headers, success within deadline, timeout normalization + timer/listener cleanup (incl. fake timers), bounded per-attempt timeout retry and no unsafe retry, prompt caller cancellation with signal-ignoring fetch, protected operation invalidated during body consumption.
+
+### Existing baseline suites (unchanged assertions)
 
 ### `src/adapters/http/http-client.test.ts` (8 tests)
 
@@ -74,7 +92,11 @@ See `docs/FE-12-REQUIREMENTS-MATRIX.md` for the full requirement-by-requirement 
 
 ## 4. Honest limitations
 
+- R1 deterministic tests use the authorized in-process HTTP double and synthetic delayed streams; they validate frontend request dispatch, ordering, cancellation, mapping and server-authority behaviors simulated on real `Request`/`Response`. They are **not** live BE-06/Supabase/PostgreSQL evidence.
+- Frontend cancel/ordering cannot roll back a request already committed server-side under its original authenticated identity; server cookie rotation/revocation ordering, CSRF/RLS authorization and signed Storage behavior require backend verification.
 - The HTTP test double validates frontend request/response handling, server-authority behaviors simulated for tests, and DTO mapping; it is **not** evidence that System 2's BE-06 runtime matches every handoff detail. In particular `ProfileStatistics` exact JSON key spelling and live provider credential/availability semantics must be confirmed against real BE-06.
+- FE-03C focused run passed with large-graph drag 53.4 FPS vs independent observation 25/26 FPS; no graph hot-path files changed since `9965539`, and threshold was not lowered. Environment/load variance must be considered by independent review.
+- Browser suites (`verify:fe10`, `verify:fe11`, `verify:regression`, `verify:fe03c`) ran in demo mode against the production build; API-mode browser verification requires a live backend. Regenerated screenshot artifacts were restored to accepted versions.
 - Existing BE-05/BE-06 list routes do not return R3 `revision`; under the accepted R3 policy multi-page API lists fail explicitly until BE-07/backend adds the additive field. Single-page complete lists work.
 - FE-11's mock-shaped admin panels for overview/users/policies/audit/jobs cannot be truthfully populated from BE-06's cursor/scoped DTOs; the adapter exposes native methods and explicit `unsupported` errors. This is documented as follow-up work rather than emulated with placeholders.
 - Profile display name, credential version/test-state, sponsor grant provenance, settings subset and manual-source citation keys are mapped projections documented in the compatibility matrix; no unavailable value is invented from secrets or mock fixtures.

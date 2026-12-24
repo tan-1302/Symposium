@@ -2,8 +2,8 @@
 
 - **System:** System 1 — Frontend, branch `frontend-dev`
 - **Starting state:** `203e752` plus supplied accepted BE-06 handoff and C11 contract addition
-- **Checkpoints:** `2ffc3df` (accepted BE-06/C11 docs baseline), `961f32d` (HTTP runtime, auth, repositories, API-mode UI integration), final verification/docs commit is HEAD on `frontend-dev` (not pushed or merged)
-- **Status:** **FE-12A implementation complete for the accepted local boundary; live PostgreSQL/backend verification pending System 2/BE-07.** FE-12B and AI/provider work are explicitly out of scope and remain fail-closed/absent.
+- **Checkpoints:** `2ffc3df` (accepted BE-06/C11 docs baseline), `961f32d` (HTTP runtime, auth, repositories, API-mode UI integration), `9965539` (FE-12A tests/docs), and **FE-12A-R1 corrective commit** at HEAD on `frontend-dev` resolving the three independent-acceptance defects (P1-A session-bound HTTP operations, P1-B auth operation ordering, P2 end-to-end timeout/cancellation) — not pushed or merged. See `docs/FE-12A-R1-CORRECTIVE-REPORT.md`.
+- **R1 status:** All three independent FE-12A acceptance defects are structurally corrected and locally verified (74 FE-12A tests incl. 43 R1 regressions; original 4 probes pass; FE-10 17, FE-11 17, regression 18, FE-03C 14 browser checks pass; full suite 541 passed +1 gated skipped). Live BE-06/PostgreSQL/Supabase execution and FE-12B remain pending external verification.
 - **Companion documents:** `docs/FE-12A-CONTRACT-COMPATIBILITY.md`, `docs/FE-12A-HANDOFF.md`, `docs/FE-12A-VERIFICATION-REPORT.md`
 
 This matrix distinguishes requirements completed in FE-12A from backend/AI capabilities that are not implemented by the accepted BE-02 … BE-06 contracts. No backend migration, route, RLS policy, service or seed was modified.

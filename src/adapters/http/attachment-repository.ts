@@ -40,7 +40,7 @@ import {
 } from "@/adapters/http/contracts";
 import { unsupportedOperation } from "@/adapters/http/mappers";
 
-interface PendingKnowledgeUpload {
+export interface PendingKnowledgeUpload {
   readonly ticket: AttachmentUploadTicket;
   readonly entityRef: EntityRef;
 }
@@ -79,6 +79,12 @@ function assertParentMatches(
 export interface HttpMediaOptions {
   readonly fetchImpl?: typeof fetch;
   readonly apiBaseUrl?: string;
+  /**
+   * Shared in-memory pending upload ticket store for the FE-04 split
+   * createUploadIntent -> finalizeUpload/failUpload flow. Scoped by the runtime
+   * to one authenticated session epoch; never persisted or logged.
+   */
+  readonly pendingUploads?: Map<string, PendingKnowledgeUpload>;
 }
 
 function resolveMediaUrl(url: string, apiBaseUrl?: string): string {
@@ -96,70 +102,32 @@ function resolveMediaUrl(url: string, apiBaseUrl?: string): string {
 }
 
 async function fetchRequiredBlob(
-  fetchImpl: typeof fetch,
+  client: HttpClient,
   url: string,
   signal?: AbortSignal,
 ): Promise<Blob> {
-  let response: Response;
-  try {
-    response = await fetchImpl(url, {
-      method: "GET",
-      credentials: "omit",
-      signal,
-    });
-  } catch (error) {
-    if (signal?.aborted) {
-      throw new SymposiumError("transient", "The request was cancelled.");
-    }
-    throw new SymposiumError(
-      "transient",
-      "The attachment content could not be downloaded. Please try again.",
-      { cause: error },
-    );
-  }
-  if (!response.ok) {
-    throw new SymposiumError(
-      response.status === 401 || response.status === 403
-        ? "forbidden"
-        : "transient",
-      "The attachment content could not be downloaded.",
-    );
-  }
-  return response.blob();
+  const result = await client.requestMedia(url, {
+    method: "GET",
+    responseType: "blob",
+    signal,
+  });
+  return result instanceof Blob ? result : new Blob([]);
 }
 
 async function putRequiredBlob(
-  fetchImpl: typeof fetch,
+  client: HttpClient,
   url: string,
   blob: Blob,
   mime: string,
   signal?: AbortSignal,
 ): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetchImpl(url, {
-      method: "PUT",
-      body: blob,
-      headers: { "content-type": mime },
-      credentials: "omit",
-      signal,
-    });
-  } catch (error) {
-    if (signal?.aborted) {
-      throw new SymposiumError("transient", "The request was cancelled.");
-    }
-    throw new SymposiumError(
-      "transient",
-      "The attachment upload could not be completed. Please try again.",
-      { cause: error },
-    );
-  }
-  if (!response.ok) {
-    throw new SymposiumError(
-      "transient",
-      "The attachment upload could not be completed. Please try again.",
-    );
-  }
+  await client.requestMedia(url, {
+    method: "PUT",
+    body: blob,
+    headers: { "content-type": mime },
+    signal,
+    responseType: "void",
+  });
 }
 
 /**
@@ -170,17 +138,15 @@ async function putRequiredBlob(
  * nothing secret is persisted or logged.
  */
 export class HttpAttachmentRepository implements AttachmentRepository {
-  private readonly pending = new Map<string, PendingKnowledgeUpload>();
-  private readonly fetchImpl: typeof fetch;
+  private readonly pending: Map<string, PendingKnowledgeUpload>;
   private readonly apiBaseUrl?: string;
 
   constructor(
     private readonly client: HttpClient,
     options: HttpMediaOptions = {},
   ) {
-    this.fetchImpl =
-      options.fetchImpl ?? ((...args) => globalThis.fetch(...args));
     this.apiBaseUrl = options.apiBaseUrl;
+    this.pending = options.pendingUploads ?? new Map();
   }
 
   private entityPathId(id: string): string {
@@ -267,7 +233,7 @@ export class HttpAttachmentRepository implements AttachmentRepository {
     }
     try {
       await putRequiredBlob(
-        this.fetchImpl,
+        this.client,
         resolveMediaUrl(pending.ticket.signedUrl, this.apiBaseUrl),
         blob,
         pending.ticket.attachment.mime,
@@ -326,7 +292,7 @@ export class HttpAttachmentRepository implements AttachmentRepository {
     );
     assertParentMatches(ticket.attachment, ref);
     const blob = await fetchRequiredBlob(
-      this.fetchImpl,
+      this.client,
       resolveMediaUrl(ticket.url, this.apiBaseUrl),
       signal,
     );
@@ -357,15 +323,12 @@ export class HttpAttachmentRepository implements AttachmentRepository {
  * Workspace attachment service backed by BE-05 `/api/v1/attachments/*`.
  */
 export class HttpAttachmentService implements AttachmentService {
-  private readonly fetchImpl: typeof fetch;
   private readonly apiBaseUrl?: string;
 
   constructor(
     private readonly client: HttpClient,
     options: HttpMediaOptions = {},
   ) {
-    this.fetchImpl =
-      options.fetchImpl ?? ((...args) => globalThis.fetch(...args));
     this.apiBaseUrl = options.apiBaseUrl;
   }
 
@@ -407,7 +370,7 @@ export class HttpAttachmentService implements AttachmentService {
       "attachment upload ticket",
     );
     await putRequiredBlob(
-      this.fetchImpl,
+      this.client,
       resolveMediaUrl(parsed.signedUrl, this.apiBaseUrl),
       blob,
       parsed.attachment.mime,
@@ -478,7 +441,7 @@ export class HttpAttachmentService implements AttachmentService {
     const attachmentId = parseContract(uuidSchema, id, "attachment id");
     const ticket = await this.content(attachmentId);
     return fetchRequiredBlob(
-      this.fetchImpl,
+      this.client,
       resolveMediaUrl(ticket.url, this.apiBaseUrl),
     );
   }
