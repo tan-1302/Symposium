@@ -7,7 +7,7 @@
 
 create extension if not exists pgtap;
 begin;
-select plan(77);
+select plan(84);
 
 reset role;
 insert into auth.users (id, aud, role, email)
@@ -380,6 +380,73 @@ select is(
        'observation', '10000000-0000-4000-8000-000000000001', 50, 0) -> 'items') b
     where b ->> 'itemId' = current_setting('b7.backlink_item')), 0,
   'archived items are excluded from backlinks');
+
+-- 9. Backlink pagination --------------------------------------------------------
+
+select set_config('b7.pag_list', (workspace_api.create_checklist('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '{"title":"BE07 pagination checklist"}'::jsonb, repeat('5', 64), 'be07-pagination-1') ->> 'id'), true);
+
+select set_config('b7.pag_item_1', (workspace_api.create_checklist_item(current_setting('b7.pag_list')::uuid,
+  '{"title":"Pag Item 1","entities":[{"type":"observation","id":"10000000-0000-4000-8000-000000000001"}]}'::jsonb,
+  repeat('6', 64), 'be07-pagination-item-1') ->> 'id'), true);
+
+select set_config('b7.pag_item_2', (workspace_api.create_checklist_item(current_setting('b7.pag_list')::uuid,
+  '{"title":"Pag Item 2","entities":[{"type":"observation","id":"10000000-0000-4000-8000-000000000001"}]}'::jsonb,
+  repeat('7', 64), 'be07-pagination-item-2') ->> 'id'), true);
+
+select set_config('b7.pag_item_3', (workspace_api.create_checklist_item(current_setting('b7.pag_list')::uuid,
+  '{"title":"Pag Item 3","entities":[{"type":"observation","id":"10000000-0000-4000-8000-000000000001"}]}'::jsonb,
+  repeat('8', 64), 'be07-pagination-item-3') ->> 'id'), true);
+
+select set_config('b7.pag_item_4', (workspace_api.create_checklist_item(current_setting('b7.pag_list')::uuid,
+  '{"title":"Pag Item 4","entities":[{"type":"observation","id":"10000000-0000-4000-8000-000000000001"}]}'::jsonb,
+  repeat('9', 64), 'be07-pagination-item-4') ->> 'id'), true);
+
+select set_config('b7.pag_item_5', (workspace_api.create_checklist_item(current_setting('b7.pag_list')::uuid,
+  '{"title":"Pag Item 5","entities":[{"type":"observation","id":"10000000-0000-4000-8000-000000000001"}]}'::jsonb,
+  repeat('0', 64), 'be07-pagination-item-5') ->> 'id'), true);
+
+select is(jsonb_array_length(
+  workspace_api.list_checklist_item_backlinks('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'observation', '10000000-0000-4000-8000-000000000001', 2, 0) -> 'items'), 2,
+  'backlink page 1 returns 2 items with limit 2 offset 0');
+
+select is((workspace_api.list_checklist_item_backlinks('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  'observation', '10000000-0000-4000-8000-000000000001', 2, 0) ->> 'total')::text, '5',
+  'backlink total reflects all 5 items, not current page size');
+
+select is(jsonb_array_length(
+  workspace_api.list_checklist_item_backlinks('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'observation', '10000000-0000-4000-8000-000000000001', 2, 2) -> 'items'), 2,
+  'backlink page 2 returns 2 items with limit 2 offset 2');
+
+select is(jsonb_array_length(
+  workspace_api.list_checklist_item_backlinks('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'observation', '10000000-0000-4000-8000-000000000001', 2, 4) -> 'items'), 1,
+  'backlink page 3 returns 1 item with limit 2 offset 4');
+
+select is(jsonb_array_length(
+  workspace_api.list_checklist_item_backlinks('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'observation', '10000000-0000-4000-8000-000000000001', 2, 6) -> 'items'), 0,
+  'backlink page 4 returns 0 items beyond dataset');
+
+select is((select count(*)::int from jsonb_array_elements(
+    workspace_api.list_checklist_item_backlinks('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'observation', '10000000-0000-4000-8000-000000000001', 2, 0) -> 'items') a
+  where exists (
+    select 1 from jsonb_array_elements(
+      workspace_api.list_checklist_item_backlinks('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        'observation', '10000000-0000-4000-8000-000000000001', 2, 2) -> 'items') b
+    where a ->> 'itemId' = b ->> 'itemId'
+  )), 0,
+  'backlink pages have no overlapping items');
+
+select is((select string_agg(x->>'itemTitle', '|' order by (x->>'sortOrder')::int, x->>'itemId')
+    from jsonb_array_elements(
+      workspace_api.list_checklist_item_backlinks('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        'observation', '10000000-0000-4000-8000-000000000001', 100, 0) -> 'items') x),
+  'Pag Item 1|Pag Item 2|Pag Item 3|Pag Item 4|Pag Item 5',
+  'backlink items are canonically ordered by sort_order then id');
 
 reset role;
 

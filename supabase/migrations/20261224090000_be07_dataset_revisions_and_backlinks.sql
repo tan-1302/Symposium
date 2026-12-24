@@ -1221,7 +1221,7 @@ begin
         'createdAt', private.iso_utc(x.created_at),
         'updatedAt', private.iso_utc(x.updated_at)
       ) order by x.sort_order, x.id)
-      from backlinks x), '[]'::jsonb),
+      from (select * from backlinks order by sort_order, id limit v_limit offset v_offset) x), '[]'::jsonb),
     coalesce((select revision from public.workspace_dataset_revisions r
               where r.workspace_id = p_workspace_id and r.dataset = 'checklists'), 0::bigint)
   into v_total, v_items, v_revision;
