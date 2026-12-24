@@ -326,6 +326,47 @@ export class CredentialService {
   }
 
   /**
+   * AI-01: Resolve and decrypt the personal provider credential for server-side
+   * provider calls. Personal credentials are preferred and are never silently
+   * replaced by sponsored fallback. Never logs or externally returns the key
+   * beyond the immediate provider call site.
+   */
+  async resolveCredentialKey(provider: Provider): Promise<string> {
+    const availability = await this.resolveSource(provider);
+    if (!availability.available || availability.source !== "personal") {
+      throw new SymposiumError(
+        "forbidden",
+        "No personal credential is configured for this provider.",
+        {
+          fieldErrors: {
+            provider: [`${provider}_personal_credential_unavailable`],
+          },
+        },
+      );
+    }
+
+    const record = await callAccountRpcNullable(
+      this.getServiceClient(),
+      "load_credential_ciphertext",
+      { p_actor_id: this.options.userId, p_provider: provider },
+      storedCredentialSchema,
+      "stored credential",
+    );
+    if (!record) {
+      throw new SymposiumError(
+        "validation",
+        "No credential is configured for this provider.",
+        { fieldErrors: { apiKey: ["not_configured"] } },
+      );
+    }
+    const vault = this.getVault();
+    return vault.decrypt(
+      toStoredCiphertext(record),
+      userCredentialAad(this.options.userId, provider),
+    );
+  }
+
+  /**
    * Operational key-version rotation for personal credentials: decrypts with
    * the stored key version and re-encrypts with the active version. Each update
    * uses optimistic version checking. No scheduler invokes this automatically.
