@@ -56,7 +56,9 @@ export function ProtectedArea({ children }: { children: React.ReactNode }) {
             className="size-2 animate-pulse rounded-full bg-foreground"
           />
           <p role="status" className="text-ui-sm text-muted-foreground">
-            Restoring demo session...
+            {runtime.mode === "api"
+              ? "Restoring session..."
+              : "Restoring demo session..."}
           </p>
         </div>
       </main>
@@ -78,8 +80,9 @@ export function ProtectedArea({ children }: { children: React.ReactNode }) {
             Sign in required
           </h1>
           <p className="mt-2 text-ui-sm text-muted-foreground">
-            This workspace route is protected. Sign in with a demo account to
-            continue.
+            {runtime.mode === "api"
+              ? "This workspace route is protected. Sign in with your verified account to continue."
+              : "This workspace route is protected. Sign in with a demo account to continue."}
           </p>
           <Link
             href={`/login?next=${encodeURIComponent(next)}`}
@@ -107,8 +110,9 @@ export function ProtectedArea({ children }: { children: React.ReactNode }) {
             Session expired
           </h1>
           <p className="mt-2 text-ui-sm text-muted-foreground">
-            Your demo session expired or its account was disabled. Sign in
-            again to restore authorized access.
+            {runtime.mode === "api"
+              ? "Your session expired. Sign in again to restore authorized access."
+              : "Your demo session expired or its account was disabled. Sign in again to restore authorized access."}
           </p>
           <Link
             href={`/login?expired=1&next=${encodeURIComponent(next)}`}

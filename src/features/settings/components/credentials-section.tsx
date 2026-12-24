@@ -57,6 +57,7 @@ function formatDate(value: string | null): string {
 
 export function CredentialsSection() {
   const runtime = useApplicationRuntime();
+  const isApiMode = runtime.mode === "api";
   const credentials = useCredentials();
   const invalidate = useAccountQueryInvalidation();
   const [pending, setPending] = React.useState<{
@@ -96,7 +97,9 @@ export function CredentialsSection() {
     setTestResult(null);
     if (value.trim().length < 8) {
       setError(
-        "Enter at least 8 characters for the synthetic test credential. Use test values only; real provider keys are not required and must not be entered.",
+        isApiMode
+          ? "Enter at least 8 characters. The value is sent only to the configured credential endpoint and is never stored or cached in this browser."
+          : "Enter at least 8 characters for the synthetic test credential. Use test values only; real provider keys are not required and must not be entered.",
       );
       return;
     }
@@ -110,7 +113,9 @@ export function CredentialsSection() {
       await invalidate("credentials");
       await invalidate("usage");
       setFeedback(
-        `${PROVIDER_LABELS[provider].title} simulated credential metadata saved (${status.maskedSuffix ?? "masked"}). The submitted value was discarded and never stored or cached.`,
+        isApiMode
+          ? `${PROVIDER_LABELS[provider].title} credential metadata saved (${status.maskedSuffix ?? "masked"}). The submitted value was discarded from the browser and never cached.`
+          : `${PROVIDER_LABELS[provider].title} simulated credential metadata saved (${status.maskedSuffix ?? "masked"}). The submitted value was discarded and never stored or cached.`,
       );
     } catch (cause) {
       setError(toUserMessage(cause));
@@ -147,7 +152,11 @@ export function CredentialsSection() {
       await invalidate("credentials");
       await invalidate("usage");
       setRemoving(null);
-      setFeedback(`${PROVIDER_LABELS[provider].title} simulated credential metadata removed.`);
+      setFeedback(
+        isApiMode
+          ? `${PROVIDER_LABELS[provider].title} credential metadata removed.`
+          : `${PROVIDER_LABELS[provider].title} simulated credential metadata removed.`,
+      );
     } catch (cause) {
       setError(toUserMessage(cause));
     } finally {
@@ -171,10 +180,9 @@ export function CredentialsSection() {
             Personal API credentials
           </h2>
           <p className="mt-1 max-w-3xl text-caption text-muted-foreground">
-            Configure, replace, test or remove simulated Exa and Groq credential
-            metadata. Inputs are write-only and never repopulated. In this demo
-            the submitted value is discarded immediately: only a synthetic
-            configured/disabled record and masked fixture suffix are stored.
+            {isApiMode
+              ? "Configure, replace, validate format/decryption or remove Exa and Groq credentials through the server. Inputs are write-only, cleared after success, and never cached in browser storage. Encryption, redaction and secret storage are server-managed."
+              : "Configure, replace, test or remove simulated Exa and Groq credential metadata. Inputs are write-only and never repopulated. In this demo the submitted value is discarded immediately: only a synthetic configured/disabled record and masked fixture suffix are stored."}
           </p>
         </div>
         <Button
@@ -193,13 +201,32 @@ export function CredentialsSection() {
         className="glass-inset mt-4 rounded-2xl border border-hairline p-3 text-caption text-muted-foreground"
         role="note"
       >
-        <strong className="font-medium text-foreground">Simulated validation:</strong>{" "}
-        this local demo does not call Exa or Groq. Never enter a real API key
-        here; use synthetic test values such as{" "}
-        <code className="rounded bg-black/5 px-1 py-0.5">demo-exa-test-0001</code>{" "}
-        or{" "}
-        <code className="rounded bg-black/5 px-1 py-0.5">demo-groq-test-0001</code>.
-        Production BYOK encryption is a backend responsibility.
+        {isApiMode ? (
+          <>
+            <strong className="font-medium text-foreground">
+              Format/decryption validation only:
+            </strong>{" "}
+            the accepted backend does not perform a live Exa or Groq
+            connectivity test, and validation results are not persisted. No
+            provider request is made when you run validation.
+          </>
+        ) : (
+          <>
+            <strong className="font-medium text-foreground">
+              Simulated validation:
+            </strong>{" "}
+            this local demo does not call Exa or Groq. Never enter a real API
+            key here; use synthetic test values such as{" "}
+            <code className="rounded bg-black/5 px-1 py-0.5">
+              demo-exa-test-0001
+            </code>{" "}
+            or{" "}
+            <code className="rounded bg-black/5 px-1 py-0.5">
+              demo-groq-test-0001
+            </code>
+            . Production BYOK encryption is a backend responsibility.
+          </>
+        )}
       </div>
 
       {feedback ? (
@@ -283,13 +310,17 @@ export function CredentialsSection() {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-subtle-foreground">Last simulated check</dt>
+                    <dt className="text-subtle-foreground">
+                      {isApiMode ? "Validation status" : "Last simulated check"}
+                    </dt>
                     <dd className="mt-0.5 text-foreground">
-                      {status.lastTestStatus === "simulated_pass"
-                        ? "Simulated pass"
-                        : status.lastTestStatus === "simulated_fail"
-                          ? "Simulated failure"
-                          : "Not tested"}
+                      {isApiMode
+                        ? "Format check is not persisted"
+                        : status.lastTestStatus === "simulated_pass"
+                          ? "Simulated pass"
+                          : status.lastTestStatus === "simulated_fail"
+                            ? "Simulated failure"
+                            : "Not tested"}
                     </dd>
                   </div>
                   <div>
@@ -299,8 +330,12 @@ export function CredentialsSection() {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-subtle-foreground">Metadata version</dt>
-                    <dd className="mt-0.5 text-foreground">{status.version}</dd>
+                    <dt className="text-subtle-foreground">
+                      {isApiMode ? "Row version" : "Metadata version"}
+                    </dt>
+                    <dd className="mt-0.5 text-foreground">
+                      {isApiMode ? "Not exposed by endpoint" : status.version}
+                    </dd>
                   </div>
                 </dl>
 
@@ -323,12 +358,16 @@ export function CredentialsSection() {
                       }}
                       id={`credential-input-${provider}`}
                       type="password"
-                      name={`synthetic-${provider}-credential`}
+                      name={`${isApiMode ? "personal" : "synthetic"}-${provider}-credential`}
                       autoComplete="off"
                       spellCheck={false}
                       data-1p-ignore
                       data-testid={`credential-input-${provider}`}
-                      placeholder="Synthetic test value, never stored"
+                      placeholder={
+                        isApiMode
+                          ? "API key (write-only; never stored in browser)"
+                          : "Synthetic test value, never stored"
+                      }
                       disabled={busy}
                     />
                     <span className="text-caption text-subtle-foreground">
@@ -360,7 +399,9 @@ export function CredentialsSection() {
                       <FlaskConical aria-hidden className="size-3.5" />
                       {pending?.provider === provider && pending.action === "test"
                         ? "Checking..."
-                        : "Run simulated check"}
+                        : isApiMode
+                          ? "Validate format / decryption"
+                          : "Run simulated check"}
                     </Button>
                     <Button
                       type="button"
@@ -383,10 +424,16 @@ export function CredentialsSection() {
 
       <Dialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         <DialogContent>
-          <DialogTitle>Remove simulated credential metadata?</DialogTitle>
+          <DialogTitle>
+            {isApiMode
+              ? "Remove stored credential metadata?"
+              : "Remove simulated credential metadata?"}
+          </DialogTitle>
           <DialogDescription>
             {removing
-              ? `${PROVIDER_LABELS[removing.provider].title} will be marked not configured and disabled for personal use. No secret exists in this demo to delete; sponsorship access is managed separately by an administrator.`
+              ? isApiMode
+                ? `${PROVIDER_LABELS[removing.provider].title} will be marked not configured and disabled for personal use. The stored server credential is revoked by the backend; sponsorship access is managed separately by an administrator.`
+                : `${PROVIDER_LABELS[removing.provider].title} will be marked not configured and disabled for personal use. No secret exists in this demo to delete; sponsorship access is managed separately by an administrator.`
               : ""}
           </DialogDescription>
           <div className="mt-5 flex flex-wrap justify-end gap-2">

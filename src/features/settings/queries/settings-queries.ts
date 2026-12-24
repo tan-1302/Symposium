@@ -6,9 +6,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import type {
   AccountExportPreview,
+  AccountUsageSummary,
   CredentialList,
   UserSettings,
-  UserUsageSummary,
 } from "@/domain/account";
 import { broadcastAccountMutation } from "@/features/account/account-sync";
 
@@ -57,7 +57,7 @@ export function useCredentials() {
 export function useUsageSummary() {
   const runtime = useApplicationRuntime();
   const session = runtime.session;
-  return useQuery<UserUsageSummary>({
+  return useQuery<AccountUsageSummary>({
     queryKey: usageSummaryKey(session.workspaceId, session.userId),
     staleTime: 0,
     queryFn: async ({ signal }) => {

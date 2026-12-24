@@ -11,7 +11,7 @@ import type {
   UpdateUserSettingsInput,
   UserProfile,
   UserSettings,
-  UserUsageSummary,
+  AccountUsageSummary,
 } from "@/domain/account";
 
 /**
@@ -30,7 +30,7 @@ export interface AccountServiceApi {
   setCredential(input: SetCredentialInput): Promise<CredentialStatus>;
   removeCredential(input: CredentialProviderInput): Promise<CredentialStatus>;
   testCredential(input: CredentialProviderInput): Promise<CredentialTestResult>;
-  getUsageSummary(signal?: AbortSignal): Promise<UserUsageSummary>;
+  getUsageSummary(signal?: AbortSignal): Promise<AccountUsageSummary>;
   getExportPreview(signal?: AbortSignal): Promise<AccountExportPreview>;
   /**
    * Capability probe used by admin/user tests: returns the actor scope this

@@ -185,6 +185,7 @@ function ProfileIdentity({
   workspaceName: string;
 }) {
   const runtime = useApplicationRuntime();
+  const isApiMode = runtime.mode === "api";
   const update = useUpdateProfile();
   const [editing, setEditing] = React.useState(false);
   const [displayName, setDisplayName] = React.useState(profile.displayName);
@@ -377,9 +378,16 @@ function ProfileIdentity({
                 value={displayName}
                 required
                 maxLength={120}
-                disabled={update.isPending}
+                disabled={update.isPending || isApiMode}
                 onChange={(event) => setDisplayName(event.target.value)}
               />
+              {isApiMode ? (
+                <span className="text-caption text-subtle-foreground">
+                  The accepted backend profile stores username only. Display
+                  name is derived from your username until a displayName field
+                  is added to the API contract.
+                </span>
+              ) : null}
               {fieldErrors.displayName?.[0] ? (
                 <span className="text-caption text-foreground" role="alert">
                   {fieldErrors.displayName[0]}
@@ -434,8 +442,9 @@ function ProfileIdentity({
               onChange={(event) => setAvatarPath(event.target.value)}
             />
             <span className="text-caption text-subtle-foreground">
-              Avatar binary uploads arrive with the private Storage integration;
-              the demo stores only a reference and renders a monogram.
+              {isApiMode
+                ? "Only references accepted by the profile API can be stored; binary avatar storage is not part of the current backend contract, so a monogram is rendered."
+                : "Avatar binary uploads arrive with the private Storage integration; the demo stores only a reference and renders a monogram."}
             </span>
             {fieldErrors.avatarPath?.[0] ? (
               <span className="text-caption text-foreground" role="alert">

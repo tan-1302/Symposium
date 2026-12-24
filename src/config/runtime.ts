@@ -62,4 +62,30 @@ export function assertDemoWiringAllowed(
   }
 }
 
+/**
+ * HTTP wiring may only run in API mode with an explicit base URL. Production
+ * deployments must use HTTPS or a same-origin relative API path so session
+ * cookies and CSRF protections are meaningful.
+ */
+export function assertApiWiringAllowed(
+  configuration: RuntimeConfiguration = getRuntimeConfiguration(),
+): void {
+  if (configuration.mode !== "api" || !configuration.apiBaseUrl) {
+    throw new Error(
+      "HTTP application services may only be composed in API mode with NEXT_PUBLIC_SYMPOSIUM_API_BASE_URL configured.",
+    );
+  }
+  if (
+    configuration.deployment === "production" &&
+    /^http:\/\//i.test(configuration.apiBaseUrl) &&
+    !/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/|$)/i.test(
+      configuration.apiBaseUrl,
+    )
+  ) {
+    throw new Error(
+      "A production API deployment requires an HTTPS (or same-origin relative) API base URL.",
+    );
+  }
+}
+
 export const runtimeModeSchema = z.enum(dataModes);

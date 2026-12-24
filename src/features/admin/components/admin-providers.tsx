@@ -42,6 +42,7 @@ const PROVIDER_COPY: Record<
 
 export function AdminProvidersPanel() {
   const runtime = useApplicationRuntime();
+  const isApiMode = runtime.mode === "api";
   const configs = useAdminProviderConfigs();
   const invalidate = useAdminInvalidate();
   const inputRefs = React.useRef<
@@ -113,20 +114,24 @@ export function AdminProvidersPanel() {
     if (value.trim().length < 8) {
       setTestMessage(null);
       setError(
-        "Enter at least 8 characters for the synthetic test credential. Use test values only; never enter a real provider key in this demo.",
+        isApiMode
+          ? "Enter at least 8 characters. The value is sent only to the configured credential endpoint and is never cached or logged."
+          : "Enter at least 8 characters for the synthetic test credential. Use test values only; never enter a real provider key in this demo.",
       );
       return;
     }
     void runAction(`credential:${config.provider}`, async () => {
       const updated = await runtime.admin.setSponsoredCredential({
         provider: config.provider,
-        expectedVersion: config.version,
+        expectedVersion: config.credentialVersion ?? config.version,
         apiKey: value,
       });
       if (input) input.value = "";
       await invalidate();
       setFeedback(
-        `${PROVIDER_COPY[config.provider].title} simulated administrator credential metadata saved (${updated.maskedSuffix ?? "masked"}, version ${updated.version}). The submitted value was discarded and is never stored, cached or shared with sponsored users.`,
+        isApiMode
+          ? `${PROVIDER_COPY[config.provider].title} credential metadata saved (${updated.maskedSuffix ?? "masked"}). The submitted value was discarded from the browser and is never cached, logged or shared with sponsored users.`
+          : `${PROVIDER_COPY[config.provider].title} simulated administrator credential metadata saved (${updated.maskedSuffix ?? "masked"}, version ${updated.version}). The submitted value was discarded and is never stored, cached or shared with sponsored users.`,
       );
     });
   }
@@ -135,14 +140,16 @@ export function AdminProvidersPanel() {
     void runAction(`remove:${config.provider}`, async () => {
       await runtime.admin.removeSponsoredCredential({
         provider: config.provider,
-        expectedVersion: config.version,
+        expectedVersion: config.credentialVersion ?? config.version,
       });
       const input = inputRefs.current[config.provider];
       if (input) input.value = "";
       setConfirmRemove(null);
       await invalidate();
       setFeedback(
-        `${PROVIDER_COPY[config.provider].title} simulated administrator credential metadata removed. Sponsored availability is now unavailable until a new credential is configured.`,
+        isApiMode
+          ? `${PROVIDER_COPY[config.provider].title} administrator credential metadata removed. Sponsored availability is now unavailable until a new credential is configured.`
+          : `${PROVIDER_COPY[config.provider].title} simulated administrator credential metadata removed. Sponsored availability is now unavailable until a new credential is configured.`,
       );
     });
   }
@@ -172,11 +179,9 @@ export function AdminProvidersPanel() {
             Provider credentials and availability
           </h2>
           <p className="mt-1 max-w-3xl text-caption text-muted-foreground">
-            Configure administrator-managed Exa and Groq credential metadata,
-            replace or remove it, enable or disable availability and run a
-            simulated check. Inputs are write-only and never repopulated;
-            submitted values are discarded and never stored. Sponsored users
-            never receive administrator credentials.
+            {isApiMode
+              ? "Configure administrator-managed Exa and Groq credentials, replace or remove them, and enable or disable availability through server-authorized endpoints. Inputs are write-only and never repopulated; submitted values are cleared after success and never cached or logged."
+              : "Configure administrator-managed Exa and Groq credential metadata, replace or remove it, enable or disable availability and run a simulated check. Inputs are write-only and never repopulated; submitted values are discarded and never stored. Sponsored users never receive administrator credentials."}
           </p>
         </div>
         <Button
@@ -195,13 +200,33 @@ export function AdminProvidersPanel() {
         role="note"
         className="glass-inset rounded-2xl border border-hairline p-3 text-caption text-muted-foreground"
       >
-        <strong className="font-medium text-foreground">Simulated only:</strong>{" "}
-        no request is made to Exa or Groq. Use synthetic test values such as{" "}
-        <code className="rounded bg-black/5 px-1 py-0.5">demo-admin-exa-0001</code>{" "}
-        or{" "}
-        <code className="rounded bg-black/5 px-1 py-0.5">demo-admin-groq-0001</code>.
-        Real credential encryption, rotation and provider health checks require
-        the backend (FE-12).
+        {isApiMode ? (
+          <>
+            <strong className="font-medium text-foreground">
+              Server-managed validation:
+            </strong>{" "}
+            credential storage and policy updates are authorized by the backend.
+            The accepted backend does not expose an administrator credential
+            test endpoint, so the test action is unavailable; enabling a
+            provider never makes a live provider request from this screen.
+          </>
+        ) : (
+          <>
+            <strong className="font-medium text-foreground">
+              Simulated only:
+            </strong>{" "}
+            no request is made to Exa or Groq. Use synthetic test values such as{" "}
+            <code className="rounded bg-black/5 px-1 py-0.5">
+              demo-admin-exa-0001
+            </code>{" "}
+            or{" "}
+            <code className="rounded bg-black/5 px-1 py-0.5">
+              demo-admin-groq-0001
+            </code>
+            . Real credential encryption, rotation and provider health checks
+            require the backend.
+          </>
+        )}
       </div>
 
       {feedback ? (
@@ -307,13 +332,17 @@ export function AdminProvidersPanel() {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-subtle-foreground">Simulated check</dt>
+                    <dt className="text-subtle-foreground">
+                      {isApiMode ? "Validation" : "Simulated check"}
+                    </dt>
                     <dd className="mt-0.5 text-foreground">
-                      {config.lastTestStatus === "simulated_pass"
-                        ? "Simulated pass"
-                        : config.lastTestStatus === "simulated_fail"
-                          ? "Simulated failure"
-                          : "Not tested"}
+                      {isApiMode
+                        ? "Not available by admin API"
+                        : config.lastTestStatus === "simulated_pass"
+                          ? "Simulated pass"
+                          : config.lastTestStatus === "simulated_fail"
+                            ? "Simulated failure"
+                            : "Not tested"}
                     </dd>
                   </div>
                   <div>
@@ -344,13 +373,20 @@ export function AdminProvidersPanel() {
                     size="sm"
                     variant="outline"
                     data-testid={`admin-provider-test-${config.provider}`}
-                    disabled={busy || !config.credentialConfigured}
+                    disabled={busy || !config.credentialConfigured || isApiMode}
+                    title={
+                      isApiMode
+                        ? "The accepted backend has no administrator credential test endpoint."
+                        : undefined
+                    }
                     onClick={() => testCredential(config)}
                   >
                     <FlaskConical aria-hidden className="size-3.5" />
                     {busy && pending === `test:${config.provider}`
                       ? "Checking..."
-                      : "Run simulated check"}
+                      : isApiMode
+                        ? "Test unavailable"
+                        : "Run simulated check"}
                   </Button>
                   <Button
                     type="button"
@@ -386,11 +422,15 @@ export function AdminProvidersPanel() {
                       id={`admin-credential-input-${config.provider}`}
                       data-testid={`admin-provider-credential-input-${config.provider}`}
                       type="password"
-                      name={`synthetic-admin-${config.provider}-credential`}
+                      name={`${isApiMode ? "admin" : "synthetic-admin"}-${config.provider}-credential`}
                       autoComplete="off"
                       spellCheck={false}
                       data-1p-ignore
-                      placeholder="Synthetic test value, never stored"
+                      placeholder={
+                        isApiMode
+                          ? "API key (write-only; never stored in browser)"
+                          : "Synthetic test value, never stored"
+                      }
                       disabled={busy}
                     />
                     <span className="text-caption text-subtle-foreground">

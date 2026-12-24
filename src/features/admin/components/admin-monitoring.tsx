@@ -11,9 +11,11 @@ import {
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import { humanizeToken, toUserMessage } from "@/domain/contracts";
 import {
   adminAuditActions,
+  backendAdminAuditActions,
   type AdminAuditAction,
   type AdminJobSummary,
 } from "@/domain/admin";
@@ -86,6 +88,11 @@ function ErrorSummary({ overview }: { overview: ReturnType<typeof useAdminOvervi
 }
 
 export function AdminMonitoringPanel() {
+  const runtime = useApplicationRuntime();
+  const auditActionOptions: readonly AdminAuditAction[] =
+    runtime.mode === "api"
+      ? [...adminAuditActions, ...backendAdminAuditActions]
+      : adminAuditActions;
   const [jobState, setJobState] =
     React.useState<(typeof JOB_STATES)[number]>("all");
   const [operation, setOperation] = React.useState<string>("all");
@@ -223,9 +230,9 @@ export function AdminMonitoringPanel() {
               Generation-job summaries
             </h2>
             <p className="mt-1 max-w-3xl text-caption text-muted-foreground">
-              Redacted mock job metadata only: no prompts, titles, source text or
-              private research content. Pagination uses a full-dataset
-              fingerprint; concurrent job changes require an explicit reload.
+              {runtime.mode === "api"
+                ? "The accepted backend reports that generation-job monitoring is not available yet (available:false). No job rows or counts are fabricated; the section shows an explicit unavailable state."
+                : "Redacted mock job metadata only: no prompts, titles, source text or private research content. Pagination uses a full-dataset fingerprint; concurrent job changes require an explicit reload."}
             </p>
           </div>
           <Button
@@ -431,7 +438,7 @@ export function AdminMonitoringPanel() {
                 }
               >
                 <option value="all">All actions</option>
-                {adminAuditActions.map((action) => (
+                {auditActionOptions.map((action) => (
                   <option key={action} value={action}>
                     {action}
                   </option>

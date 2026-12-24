@@ -9,12 +9,70 @@ import type {
   AdminProviderToggleInput,
   AdminSetUserStatusInput,
   AdminUserList,
+  BackendAdminAuditCursorPage,
+  BackendAdminHealth,
+  BackendAdminJobs,
+  BackendAdminProviderSettings,
+  BackendAdminSettingsPatch,
+  BackendAdminSponsorCursorPage,
+  BackendAdminSponsorGrant,
+  BackendAdminUsage,
+  BackendAdminUsagePolicyCursorPage,
+  BackendAdminUsagePolicyRow,
+  BackendAdminUsagePolicyUpsert,
+  BackendAdminUserCursorPage,
+  BackendAdminUserCursorQuery,
   ProviderConfig,
   SponsorshipChangeInput,
   UpdateUsagePolicyInput,
   UsagePolicy,
 } from "@/domain/admin";
 import type { SponsorGrant } from "@/domain/account";
+
+export interface AdminNativeServiceApi {
+  listUsersCursor(
+    query?: BackendAdminUserCursorQuery,
+    signal?: AbortSignal,
+  ): Promise<BackendAdminUserCursorPage>;
+  listSponsorGrants(
+    query?: {
+      readonly userId?: string;
+      readonly provider?: "exa" | "groq";
+      readonly limit?: number;
+      readonly cursor?: string | null;
+    },
+    signal?: AbortSignal,
+  ): Promise<BackendAdminSponsorCursorPage>;
+  listUsagePolicies(
+    query?: { readonly limit?: number; readonly cursor?: string | null },
+    signal?: AbortSignal,
+  ): Promise<BackendAdminUsagePolicyCursorPage>;
+  upsertUsagePolicy(
+    input: BackendAdminUsagePolicyUpsert,
+  ): Promise<BackendAdminUsagePolicyRow>;
+  listAuditCursor(
+    query?: {
+      readonly action?: string;
+      readonly targetType?: string;
+      readonly actorId?: string;
+      readonly limit?: number;
+      readonly cursor?: string | null;
+    },
+    signal?: AbortSignal,
+  ): Promise<BackendAdminAuditCursorPage>;
+  getHealth(signal?: AbortSignal): Promise<BackendAdminHealth>;
+  getUsage(signal?: AbortSignal): Promise<BackendAdminUsage>;
+  getJobs(signal?: AbortSignal): Promise<BackendAdminJobs>;
+  getSettings(signal?: AbortSignal): Promise<BackendAdminProviderSettings>;
+  updateSettings(
+    input: BackendAdminSettingsPatch,
+  ): Promise<BackendAdminProviderSettings>;
+  getSponsorGrant(
+    userId: string,
+    provider: "exa" | "groq",
+    signal?: AbortSignal,
+  ): Promise<BackendAdminSponsorGrant | null>;
+}
 
 export interface AdminAuditQuery {
   readonly action?: string;
@@ -51,6 +109,8 @@ export interface AdminIdentity {
  */
 export interface AdminServiceApi {
   readonly actor?: AdminIdentity;
+  /** BE-06 cursor/operation endpoints; present for the HTTP adapter. */
+  readonly native?: AdminNativeServiceApi;
   getOverview(signal?: AbortSignal): Promise<AdminOverview>;
   listUsers(query?: AdminUsersQuery, signal?: AbortSignal): Promise<AdminUserList>;
   setUserStatus(input: AdminSetUserStatusInput): Promise<AdminUserList["items"][number]>;

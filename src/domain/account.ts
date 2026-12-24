@@ -221,15 +221,29 @@ export type CredentialProviderInput = z.infer<
   typeof credentialProviderInputSchema
 >;
 
-export const credentialTestResultSchema = z
-  .object({
-    provider: credentialProviderSchema,
-    simulated: z.literal(true),
-    status: z.literal("simulated_pass"),
-    message: z.string().min(1).max(500),
-    testedAt: isoDateSchema,
-  })
-  .strict();
+export const credentialTestResultSchema = z.union([
+  z
+    .object({
+      provider: credentialProviderSchema,
+      simulated: z.literal(true),
+      status: z.literal("simulated_pass"),
+      message: z.string().min(1).max(500),
+      testedAt: isoDateSchema,
+    })
+    .strict(),
+  z
+    .object({
+      provider: credentialProviderSchema,
+      simulated: z.literal(false),
+      formatValid: z.boolean(),
+      stored: z.boolean(),
+      connectivityTested: z.literal(false),
+      status: z.enum(["format_valid", "format_invalid"]),
+      message: z.string().min(1).max(500),
+      testedAt: isoDateSchema,
+    })
+    .strict(),
+]);
 export type CredentialTestResult = z.infer<typeof credentialTestResultSchema>;
 
 /* ---------------------------------------------------------------------------
@@ -297,6 +311,55 @@ export const userUsageSummarySchema = z
   .strict();
 export type UserUsageSummary = z.infer<typeof userUsageSummarySchema>;
 
+/**
+ * BE-06 production-shaped usage projection. Live usage/job accounting is not
+ * implemented by the backend yet; the adapter exposes configured limits and
+ * credential/sponsorship status explicitly and marks live usage unavailable
+ * instead of fabricating zero usage or a demo quota.
+ */
+export const apiUsageLimitSchema = z
+  .object({
+    provider: credentialProviderSchema,
+    dailyUnits: z.number().int().nonnegative(),
+    monthlyUnits: z.number().int().nonnegative(),
+    concurrencyLimit: z.number().int().nonnegative(),
+    enabled: z.boolean(),
+  })
+  .strict();
+export type ApiUsageLimit = z.infer<typeof apiUsageLimitSchema>;
+
+export const apiUsageProviderStatusSchema = z
+  .object({
+    provider: credentialProviderSchema,
+    providerEnabled: z.boolean(),
+    providerAvailable: z.boolean(),
+    personalCredentialConfigured: z.boolean(),
+    personalCredentialUpdatedAt: isoDateSchema.nullable(),
+    sponsoredStatus: z.enum(["active", "revoked", "not_granted"]),
+    sponsoredEligible: z.boolean(),
+    dailyUnits: z.number().int().nullable(),
+    monthlyUnits: z.number().int().nullable(),
+    concurrencyLimit: z.number().int().nullable(),
+  })
+  .strict();
+export type ApiUsageProviderStatus = z.infer<
+  typeof apiUsageProviderStatusSchema
+>;
+
+export const apiUserUsageSummarySchema = z
+  .object({
+    simulated: z.literal(false),
+    liveUsageAvailable: z.literal(false),
+    period: z.literal("utc_day"),
+    limits: z.array(apiUsageLimitSchema).max(2),
+    providers: z.array(apiUsageProviderStatusSchema).max(2),
+    note: z.string().min(1).max(500),
+  })
+  .strict();
+export type ApiUserUsageSummary = z.infer<typeof apiUserUsageSummarySchema>;
+
+export type AccountUsageSummary = UserUsageSummary | ApiUserUsageSummary;
+
 /* ---------------------------------------------------------------------------
    Export preview (safe, versioned, no keys, locked Stage 2 omitted)
    ------------------------------------------------------------------------- */
@@ -340,11 +403,21 @@ export const authStateSchema = z.discriminatedUnion("status", [
 ]);
 export type AuthState = z.infer<typeof authStateSchema>;
 
-export const passwordResetResultSchema = z
-  .object({
-    simulated: z.literal(true),
-    delivered: z.literal(false),
-    message: z.string().min(1).max(500),
-  })
-  .strict();
+export const passwordResetResultSchema = z.union([
+  z
+    .object({
+      simulated: z.literal(true),
+      delivered: z.literal(false),
+      message: z.string().min(1).max(500),
+    })
+    .strict(),
+  z
+    .object({
+      simulated: z.literal(false),
+      delivered: z.literal(false),
+      accepted: z.literal(true),
+      message: z.string().min(1).max(500),
+    })
+    .strict(),
+]);
 export type PasswordResetResult = z.infer<typeof passwordResetResultSchema>;

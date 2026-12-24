@@ -41,11 +41,16 @@ export const providerConfigSchema = z
   .object({
     provider: credentialProviderSchema,
     enabled: z.boolean(),
+    sponsoredEnabled: z.boolean().optional(),
     credentialConfigured: z.boolean(),
     maskedSuffix: z.string().max(64).nullable(),
     lastTestStatus: credentialTestStatusSchema,
     lastTestedAt: isoDateSchema.nullable(),
     version: versionSchema,
+    /** BE-06 provider policy version (PATCH /admin/providers/{provider}). */
+    settingsVersion: versionSchema.optional(),
+    /** BE-06 sponsored credential row version, null when none exists. */
+    credentialVersion: versionSchema.nullable().optional(),
     updatedBy: uuidSchema.nullable(),
     updatedAt: isoDateSchema,
   })
@@ -65,7 +70,25 @@ export const adminAuditActions = [
   "provider.credential_tested_simulated",
   "usage_policy.updated",
 ] as const;
-export const adminAuditActionSchema = z.enum(adminAuditActions);
+
+/** Audit actions implemented by BE-06 (`private.audit_logs`, §1.10). */
+export const backendAdminAuditActions = [
+  "credential.personal.configured",
+  "credential.personal.replaced",
+  "credential.personal.removed",
+  "provider.credential.configured",
+  "provider.credential.replaced",
+  "provider.credential.revoked",
+  "sponsor.granted",
+  "sponsor.updated",
+  "sponsor.revoked",
+  "admin.settings.updated",
+] as const;
+
+export const adminAuditActionSchema = z.union([
+  z.enum(adminAuditActions),
+  z.enum(backendAdminAuditActions),
+]);
 export type AdminAuditAction = z.infer<typeof adminAuditActionSchema>;
 
 export const adminAuditTargetTypeSchema = z.enum([
@@ -89,8 +112,8 @@ export const adminAuditEventSchema = z
     id: uuidSchema,
     actorId: uuidSchema,
     action: adminAuditActionSchema,
-    targetType: adminAuditTargetTypeSchema,
-    targetId: z.string().min(1).max(128),
+    targetType: z.union([adminAuditTargetTypeSchema, z.string().min(1).max(64)]),
+    targetId: z.string().min(1).max(128).nullable(),
     metadata: adminAuditMetadataSchema,
     createdAt: isoDateSchema,
   })
@@ -501,3 +524,118 @@ export const adminProviderTestResultSchema = z
 export type AdminProviderTestResult = z.infer<
   typeof adminProviderTestResultSchema
 >;
+
+/* ---------------------------------------------------------------------------
+   BE-06 backend-native admin DTOs (cursor pagination, actual field names)
+   ------------------------------------------------------------------------- */
+
+export interface BackendAdminUserSummary {
+  readonly userId: string;
+  readonly username: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly isAdmin: boolean;
+  readonly activeSponsorships: readonly ("exa" | "groq")[];
+}
+
+export interface BackendAdminUserCursorPage {
+  readonly items: readonly BackendAdminUserSummary[];
+  readonly nextCursor: string | null;
+}
+
+export interface BackendAdminUserCursorQuery {
+  readonly q?: string;
+  readonly status?: "all" | "active" | "disabled";
+  readonly sponsorship?: "all" | "sponsored" | "unsponsored";
+  readonly limit?: number;
+  readonly cursor?: string | null;
+}
+
+export interface BackendAdminSponsorGrant {
+  readonly userId: string;
+  readonly username: string | null;
+  readonly provider: "exa" | "groq";
+  readonly active: boolean;
+  readonly dailyUnits: number | null;
+  readonly monthlyUnits: number | null;
+  readonly concurrencyLimit: number | null;
+  readonly version: number;
+  readonly updatedAt: string;
+}
+
+export interface BackendAdminSponsorCursorPage {
+  readonly items: readonly BackendAdminSponsorGrant[];
+  readonly nextCursor: string | null;
+}
+
+export interface BackendAdminUsagePolicyRow {
+  readonly id: string;
+  readonly userId: string | null;
+  readonly provider: "exa" | "groq" | null;
+  readonly dailyUnits: number;
+  readonly monthlyUnits: number;
+  readonly concurrencyLimit: number;
+  readonly enabled: boolean;
+  readonly version: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface BackendAdminUsagePolicyCursorPage {
+  readonly items: readonly BackendAdminUsagePolicyRow[];
+  readonly nextCursor: string | null;
+}
+
+export interface BackendAdminAuditCursorPage {
+  readonly items: readonly AdminAuditEvent[];
+  readonly nextCursor: string | null;
+}
+
+export interface BackendAdminHealth {
+  readonly status: "ok";
+  readonly checkedAt: string;
+  readonly liveAiWorker: "not_configured";
+  readonly usageAccountingEnabled: false;
+}
+
+export interface BackendAdminUsage {
+  readonly liveUsageAvailable: false;
+  readonly period: "utc_day";
+  readonly configuredPolicyCount: number;
+  readonly activeSponsorGrantCount: number;
+  readonly configuredProviderCredentialCount: number;
+}
+
+export interface BackendAdminJobs {
+  readonly available: false;
+  readonly items: readonly never[];
+  readonly nextCursor: null;
+}
+
+export interface BackendAdminProviderSettings {
+  readonly providers: {
+    readonly schemaVersion: 1;
+    readonly exa: { readonly enabled: boolean; readonly sponsoredEnabled: boolean };
+    readonly groq: { readonly enabled: boolean; readonly sponsoredEnabled: boolean };
+  };
+  readonly version: number;
+  readonly updatedAt: string;
+}
+
+export type BackendAdminSettingsPatch = {
+  readonly expectedVersion: number;
+  readonly providers: {
+    readonly exa?: { readonly enabled?: boolean; readonly sponsoredEnabled?: boolean };
+    readonly groq?: { readonly enabled?: boolean; readonly sponsoredEnabled?: boolean };
+  };
+};
+
+export interface BackendAdminUsagePolicyUpsert {
+  readonly userId?: string | null;
+  readonly provider?: "exa" | "groq" | null;
+  readonly dailyUnits: number;
+  readonly monthlyUnits: number;
+  readonly concurrencyLimit: number;
+  readonly enabled: boolean;
+  readonly expectedVersion?: number;
+}

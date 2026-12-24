@@ -43,6 +43,13 @@ export function AdminArea({ children }: { children: React.ReactNode }) {
   const [signingOut, setSigningOut] = React.useState(false);
 
   React.useEffect(() => {
+    // Provider focus/login events may lag behind a direct admin navigation;
+    // revalidate through GET /auth/session + server-authorized admin probe in
+    // API mode so a stale client role projection never stays on screen.
+    void runtime.auth.refreshAuthorization().catch(() => undefined);
+  }, [runtime]);
+
+  React.useEffect(() => {
     // Read live auth service state rather than the effect closure: Next.js may
     // keep previously visited route trees suspended and replay stale effects
     // when a route resumes. The auth service reads the shared runtime directly.
@@ -72,8 +79,10 @@ export function AdminArea({ children }: { children: React.ReactNode }) {
           Sign in required
         </h1>
         <p className="mt-2 text-ui-sm text-muted-foreground">
-          Administration is a protected area. Sign in with the seeded
-          administrator demo identity to continue.
+          Administration is a protected area.{" "}
+          {runtime.mode === "api"
+            ? "Sign in with an administrator account to continue."
+            : "Sign in with the seeded administrator demo identity to continue."}
         </p>
         <Link
           href="/login?next=%2Fadmin"
@@ -93,8 +102,9 @@ export function AdminArea({ children }: { children: React.ReactNode }) {
           Session expired
         </h1>
         <p className="mt-2 text-ui-sm text-muted-foreground">
-          Your session expired or the account was disabled. Sign in again to
-          access administration.
+          {runtime.mode === "api"
+            ? "Your session expired. Sign in again to access administration."
+            : "Your session expired or the account was disabled. Sign in again to access administration."}
         </p>
         <Link
           href="/login?expired=1&next=%2Fadmin"
@@ -111,7 +121,9 @@ export function AdminArea({ children }: { children: React.ReactNode }) {
     return (
       <AdminFrame dataTestId="admin-access-denied">
         <ShieldAlert aria-hidden className="mx-auto size-6 text-subtle-foreground" />
-        <p className="label-mono mt-3 text-subtle-foreground">FE-11 · Access denied</p>
+        <p className="label-mono mt-3 text-subtle-foreground">
+          {runtime.mode === "api" ? "Access denied" : "FE-11 · Access denied"}
+        </p>
         <h1 className="mt-1 text-title-lg font-medium text-foreground">
           Administrative access required
         </h1>
@@ -136,8 +148,9 @@ export function AdminArea({ children }: { children: React.ReactNode }) {
           </Link>
         </div>
         <p className="mt-3 text-caption text-subtle-foreground">
-          Mock repository/service calls are also rejected for regular users; real
-          server-side authorization is required in FE-12.
+          {runtime.mode === "api"
+            ? "The server rejects administrative requests for regular users; the client hides this area as a UX measure only."
+            : "Mock repository/service calls are also rejected for regular users; server-side authorization is exercised in API mode."}
         </p>
       </AdminFrame>
     );
@@ -152,7 +165,9 @@ export function AdminArea({ children }: { children: React.ReactNode }) {
             <div className="min-w-0">
               <p className="flex flex-wrap items-center gap-2 text-ui font-medium text-foreground">
                 Symposium Administration
-                <Badge tone="outline">FE-11 · Mock</Badge>
+                <Badge tone="outline">
+                  {runtime.mode === "api" ? "API" : "FE-11 · Mock"}
+                </Badge>
               </p>
               <p className="label-mono truncate text-subtle-foreground">
                 Protected platform area · separate from workspace shell
@@ -196,12 +211,14 @@ export function AdminArea({ children }: { children: React.ReactNode }) {
       </header>
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:py-8">
         <div className="glass-inset rounded-2xl border border-hairline p-3 text-caption text-muted-foreground">
-          <strong className="font-medium text-foreground">Demo administration:</strong>{" "}
-          operations persist in local IndexedDB mock records and are audited.
-          Route guards and mock service/repository authorization both reject
-          regular users; live provider health, production usage accounting and
-          billing remain honestly unavailable, and server-side enforcement is
-          required in FE-12.
+          <strong className="font-medium text-foreground">
+            {runtime.mode === "api"
+              ? "Server-authorized administration:"
+              : "Demo administration:"}
+          </strong>{" "}
+          {runtime.mode === "api"
+            ? "every administrative request is authorized by the configured backend. Live provider health, production usage accounting and generation jobs remain honestly unavailable until later backend milestones, and capabilities without a backend contract fail explicitly rather than using demo data."
+            : "operations persist in local IndexedDB mock records and are audited. Route guards and mock service/repository authorization both reject regular users; live provider health, production usage accounting and billing remain honestly unavailable."}
         </div>
         {children}
       </main>

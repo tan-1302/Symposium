@@ -112,7 +112,9 @@ function ExportDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const preview = useExportPreview(open);
+  const runtime = useApplicationRuntime();
+  const isApiMode = runtime.mode === "api";
+  const preview = useExportPreview(open && !isApiMode);
   const [downloaded, setDownloaded] = React.useState<string | null>(null);
 
   function download(data: AccountExportPreview) {
@@ -145,11 +147,21 @@ function ExportDialog({
       <DialogContent className="max-w-3xl">
         <DialogTitle>Privacy export preview</DialogTitle>
         <DialogDescription>
-          Preview of your own workspace data in a versioned JSON export. Locked
-          Stage 2 content for unrevealed revisions, provider credentials,
-          administrator configuration and attachment binaries are excluded.
+          {isApiMode
+            ? "The accepted backend does not yet provide a server-authorized export endpoint. No client-side export is generated from private data."
+            : "Preview of your own workspace data in a versioned JSON export. Locked Stage 2 content for unrevealed revisions, provider credentials, administrator configuration and attachment binaries are excluded."}
         </DialogDescription>
-        {preview.isPending ? (
+        {isApiMode ? (
+          <div
+            role="status"
+            data-testid="export-unavailable"
+            className="mt-4 rounded-xl border border-hairline px-3 py-2 text-caption text-foreground"
+          >
+            Account export is unavailable in API mode until a backend export
+            endpoint is added with locked Stage 2 exclusion enforced
+            server-side.
+          </div>
+        ) : preview.isPending ? (
           <p role="status" className="mt-4 text-caption text-subtle-foreground">
             Building export preview...
           </p>
@@ -310,6 +322,7 @@ function DeleteDemoAccountDialog({
 
 function PreferencesForm() {
   const runtime = useApplicationRuntime();
+  const isApiMode = runtime.mode === "api";
   const queryClient = useQueryClient();
   const session = runtime.session;
   const settings = useSettings();
@@ -438,8 +451,9 @@ function PreferencesForm() {
               Research, notification and privacy preferences
             </h2>
             <p className="mt-1 max-w-3xl text-caption text-muted-foreground">
-              Stored per account in IndexedDB with optimistic version checks.
-              Saving with a stale version surfaces a recoverable conflict.
+              {isApiMode
+                ? "Stored per account on the server with optimistic version checks. The accepted backend settings contract persists language, default provider mode and weekly digest; unsupported preferences are disabled until the backend exposes them."
+                : "Stored per account in IndexedDB with optimistic version checks. Saving with a stale version surfaces a recoverable conflict."}
             </p>
           </div>
           <Badge tone="outline" data-testid="settings-version">
@@ -517,8 +531,9 @@ function PreferencesForm() {
               <option value="es">Español (Spanish)</option>
             </select>
             <span className="text-caption text-subtle-foreground">
-              Locale preference is persisted for future localisation; interface
-              copy remains English in this milestone.
+              {isApiMode
+                ? "Stored as a base locale tag on the server; interface copy remains English in this milestone."
+                : "Locale preference is persisted for future localisation; interface copy remains English in this milestone."}
             </span>
           </label>
         </fieldset>
@@ -552,8 +567,8 @@ function PreferencesForm() {
                 <option value="sponsored">Sponsored access (if eligible)</option>
               </select>
               <span className="text-caption text-subtle-foreground">
-                Preference only; eligibility is enforced by provider status and
-                sponsorship grants. Generation remains simulated.
+                Preference only; eligibility is enforced by server provider
+                status and sponsorship grants.
               </span>
             </label>
             <label className="flex flex-col gap-1.5">
@@ -562,9 +577,9 @@ function PreferencesForm() {
               </span>
               <select
                 id="settings-generation-mode"
-                className="h-9 rounded-xl border border-hairline bg-transparent px-3 text-ui-sm text-foreground"
+                className="h-9 rounded-xl border border-hairline bg-transparent px-3 text-ui-sm text-foreground disabled:opacity-60"
                 value={effectiveDraft.generation.mode}
-                disabled={pending}
+                disabled={pending || isApiMode}
                 onChange={(event) =>
                   updateDraft((current) => ({
                     ...current,
@@ -580,8 +595,9 @@ function PreferencesForm() {
                 <option value="thorough">Thorough</option>
               </select>
               <span className="text-caption text-subtle-foreground">
-                Saved for the future generation pipeline; the FE-06 local
-                simulator does not execute external provider work.
+                {isApiMode
+                  ? "Not persisted by the accepted backend settings contract yet; disabled in API mode."
+                  : "Saved for the future generation pipeline; the FE-06 local simulator does not execute external provider work."}
               </span>
             </label>
           </div>
@@ -589,9 +605,13 @@ function PreferencesForm() {
             <ToggleRow
               id="settings-cache-reuse"
               label="Reuse compatible simulated generation results"
-              description="Allows deterministic cache lookups for compatible simulated requests."
+              description={
+                isApiMode
+                  ? "Not persisted by the accepted backend settings contract yet; disabled in API mode."
+                  : "Allows deterministic cache lookups for compatible simulated requests."
+              }
               checked={effectiveDraft.generation.cacheReuse}
-              disabled={pending}
+              disabled={pending || isApiMode}
               onChange={(checked) =>
                 updateDraft((current) => ({
                   ...current,
@@ -602,9 +622,13 @@ function PreferencesForm() {
             <ToggleRow
               id="settings-private-context"
               label="Default consent for private context"
-              description="Off by default. Per-request explicit consent remains mandatory before private content could be sent to a provider."
+              description={
+                isApiMode
+                  ? "Not persisted by the accepted backend settings contract yet; per-request consent remains mandatory."
+                  : "Off by default. Per-request explicit consent remains mandatory before private content could be sent to a provider."
+              }
               checked={effectiveDraft.generation.privateContextConsent}
-              disabled={pending}
+              disabled={pending || isApiMode}
               onChange={(checked) =>
                 updateDraft((current) => ({
                   ...current,
@@ -624,16 +648,21 @@ function PreferencesForm() {
             Notification preferences
           </legend>
           <p className="mt-1 text-caption text-subtle-foreground">
-            Delivery is not wired in this local demo; notification channels and
-            delivery status remain deferred to production integration.
+            {isApiMode
+              ? "The backend stores notification flags only; delivery channels and delivery status are not implemented yet."
+              : "Delivery is not wired in this local demo; notification channels and delivery status remain deferred to production integration."}
           </p>
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
             <ToggleRow
               id="settings-notify-generation"
               label="Generation finished"
-              description="Future notification when a job reaches a terminal state."
+              description={
+                isApiMode
+                  ? "Not persisted by the accepted backend settings contract yet; disabled in API mode."
+                  : "Future notification when a job reaches a terminal state."
+              }
               checked={effectiveDraft.notifications.generationComplete}
-              disabled={pending}
+              disabled={pending || isApiMode}
               onChange={(checked) =>
                 updateDraft((current) => ({
                   ...current,
@@ -646,8 +675,12 @@ function PreferencesForm() {
             />
             <ToggleRow
               id="settings-notify-weekly"
-              label="Weekly review"
-              description="Future weekly research summary preference."
+              label={isApiMode ? "Weekly digest" : "Weekly review"}
+              description={
+                isApiMode
+                  ? "Server-stored weekly digest preference; delivery is not implemented yet."
+                  : "Future weekly research summary preference."
+              }
               checked={effectiveDraft.notifications.weeklyReview}
               disabled={pending}
               onChange={(checked) =>
@@ -660,9 +693,13 @@ function PreferencesForm() {
             <ToggleRow
               id="settings-notify-checklist"
               label="Checklist reminders"
-              description="Future reminders for due checklist tasks."
+              description={
+                isApiMode
+                  ? "Not persisted by the accepted backend settings contract yet; disabled in API mode."
+                  : "Future reminders for due checklist tasks."
+              }
               checked={effectiveDraft.notifications.checklistReminders}
-              disabled={pending}
+              disabled={pending || isApiMode}
               onChange={(checked) =>
                 updateDraft((current) => ({
                   ...current,
@@ -685,9 +722,13 @@ function PreferencesForm() {
             <ToggleRow
               id="settings-export-activity"
               label="Include activity events in export"
-              description="Adds safe activity metadata events to your export preview and JSON download."
+              description={
+                isApiMode
+                  ? "Not persisted by the accepted backend settings contract yet; export is unavailable in API mode."
+                  : "Adds safe activity metadata events to your export preview and JSON download."
+              }
               checked={effectiveDraft.privacy.includeActivityInExport}
-              disabled={pending}
+              disabled={pending || isApiMode}
               onChange={(checked) =>
                 updateDraft((current) => ({
                   ...current,
@@ -698,9 +739,13 @@ function PreferencesForm() {
             <ToggleRow
               id="settings-export-stage2"
               label="Include revealed Stage 2 content in export"
-              description="Only revisions you explicitly revealed are eligible; locked Stage 2 content is always excluded."
+              description={
+                isApiMode
+                  ? "Not persisted by the accepted backend settings contract yet; locked Stage 2 content is always protected server-side."
+                  : "Only revisions you explicitly revealed are eligible; locked Stage 2 content is always excluded."
+              }
               checked={effectiveDraft.privacy.includeRevealedStageTwoInExport}
-              disabled={pending}
+              disabled={pending || isApiMode}
               onChange={(checked) =>
                 updateDraft((current) => ({
                   ...current,
@@ -718,26 +763,46 @@ function PreferencesForm() {
               size="sm"
               variant="outline"
               data-testid="open-export-preview"
+              disabled={isApiMode}
+              title={
+                isApiMode
+                  ? "Server export endpoint is not available yet"
+                  : undefined
+              }
               onClick={() => setExportOpen(true)}
             >
               <Download aria-hidden className="size-3.5" />
               Preview privacy export
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              data-testid="open-delete-account"
-              onClick={() => setDeleteOpen(true)}
-            >
-              <Trash2 aria-hidden className="size-3.5" />
-              Delete demo account data
-            </Button>
+            {!isApiMode ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                data-testid="open-delete-account"
+                onClick={() => setDeleteOpen(true)}
+              >
+                <Trash2 aria-hidden className="size-3.5" />
+                Delete demo account data
+              </Button>
+            ) : null}
           </div>
+          {isApiMode ? (
+            <p
+              role="note"
+              data-testid="privacy-api-unavailable"
+              className="mt-3 rounded-xl border border-hairline px-3 py-2 text-caption text-foreground"
+            >
+              Export preview and account deletion are not available from the
+              accepted backend yet. They fail explicitly rather than simulating
+              success or deleting client-side data. Production deletion will
+              require verified reauthentication, cascades and audit guarantees.
+            </p>
+          ) : null}
           <p className="mt-3 text-caption text-subtle-foreground">
-            All research is private by default. Local demo data is stored
-            unencrypted in this browser; do not enter real secrets or sensitive
-            personal data.
+            {isApiMode
+              ? "Research is private by default and every request is authorized server-side. Do not enter secrets into notes or research content."
+              : "All research is private by default. Local demo data is stored unencrypted in this browser; do not enter real secrets or sensitive personal data."}
           </p>
         </fieldset>
 
