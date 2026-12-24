@@ -150,6 +150,47 @@ export function ResearchEditorSheet({
     return { key: createDraftKey, slot: newDraftSlot, draft: createDraft };
   });
   const draftKey = initialDraftContext.key;
+  // Tracks whether this editor instance has written/restored the draft slot.
+  // A clean editor that never owned a draft must not clear a draft written by
+  // another tab or by an interrupted-save simulation after it mounts.
+  const draftOwnedRef = React.useRef(initialDraftContext.draft !== null);
+  function ownWriteDraft(key: string, draft: StoredResearchDraft) {
+    writeResearchDraft(key, draft);
+    if (key === draftKey) draftOwnedRef.current = true;
+  }
+  function ownClearDraft(key: string) {
+    clearResearchDraft(key);
+    if (key === draftKey) draftOwnedRef.current = false;
+  }
+  // A successful save clears only the draft that mirrors the saved content.
+  // If another tab (or an interrupted-save simulation) has written newer draft
+  // content in the meantime, it is preserved instead of being discarded.
+  function clearDraftIfUnchanged(
+    key: string,
+    title: string,
+    blocks: readonly TipTapNode[],
+  ) {
+    let matches = true;
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          title?: unknown;
+          blocks?: unknown;
+        };
+        matches =
+          typeof parsed.title === "string" &&
+          Array.isArray(parsed.blocks) &&
+          draftSignature(
+            parsed.title,
+            parsed.blocks as readonly TipTapNode[],
+          ) === draftSignature(title, blocks);
+      }
+    } catch {
+      matches = false;
+    }
+    if (matches) ownClearDraft(key);
+  }
 
   const [initial] = React.useState(() => {
     const baseEntry = intent.mode === "edit" ? (intent.entry ?? null) : null;
@@ -378,7 +419,7 @@ export function ResearchEditorSheet({
   }
 
   function persistDraftState() {
-    writeResearchDraft(draftKey, buildDraftPayload(stateRef.current));
+    ownWriteDraft(draftKey, buildDraftPayload(stateRef.current));
   }
 
   function persistDraftNow() {
@@ -686,7 +727,7 @@ export function ResearchEditorSheet({
 
     if (!state.dirty && kind === "explicit") {
       if (target) {
-        clearResearchDraft(draftKey);
+        clearDraftIfUnchanged(draftKey, state.title, state.blocks);
         await invalidateResearchState(queryClient);
         onSavedRef.current(target);
         return;
@@ -739,7 +780,7 @@ export function ResearchEditorSheet({
         )
     ) {
       if (kind === "explicit") {
-        clearResearchDraft(draftKey);
+        clearDraftIfUnchanged(draftKey, state.title, state.blocks);
         await invalidateResearchState(queryClient);
         onSavedRef.current(effectiveTarget);
         setAutosaveState("saved");
@@ -812,12 +853,12 @@ export function ResearchEditorSheet({
       const latestState = stateRef.current;
       const latestSig = draftSignature(latestState.title, latestState.blocks);
       if (latestSig === snapshotSig) {
-        clearResearchDraft(draftKey);
+        clearDraftIfUnchanged(draftKey, latestState.title, latestState.blocks);
         if (kind === "explicit") {
           onSavedRef.current(saved);
         }
       } else {
-        writeResearchDraft(draftKey, buildDraftPayload(latestState));
+        ownWriteDraft(draftKey, buildDraftPayload(latestState));
         setAutosaveState("unsaved");
         if (kind === "explicit") {
           setMessage({
@@ -1019,11 +1060,11 @@ export function ResearchEditorSheet({
           setConflictBoth(null);
           setDeletedElsewhereBoth(false);
           if (differs) {
-            writeResearchDraft(draftKey, buildDraftPayload(currentState));
+            ownWriteDraft(draftKey, buildDraftPayload(currentState));
             setRestoredNotice(true);
             setAutosaveState("unsaved");
           } else {
-            clearResearchDraft(draftKey);
+            ownClearDraft(draftKey);
             setRestoredNotice(false);
             setAutosaveState("saved");
           }
@@ -1127,13 +1168,13 @@ export function ResearchEditorSheet({
       setDiscardPrompt(true);
       return;
     }
-    clearResearchDraft(draftKey);
+    ownClearDraft(draftKey);
     onClose();
   }
 
   function discardAndClose() {
     setDiscardPrompt(false);
-    clearResearchDraft(draftKey);
+    ownClearDraft(draftKey);
     onClose();
   }
 
@@ -1145,7 +1186,7 @@ export function ResearchEditorSheet({
 
   function keepAsNewDraft() {
     const state = stateRef.current;
-    writeResearchDraft(createDraftKey, {
+    ownWriteDraft(createDraftKey, {
       schemaVersion: 3,
       draftId: crypto.randomUUID(),
       workspaceId: sessionSnapshot.workspaceId,
@@ -1161,7 +1202,7 @@ export function ResearchEditorSheet({
       legacy: false,
     });
     if (draftKey !== createDraftKey) {
-      clearResearchDraft(draftKey);
+      ownClearDraft(draftKey);
     }
     onClose();
   }
@@ -1190,7 +1231,7 @@ export function ResearchEditorSheet({
     // Record the explicit new-entry intent and key before the create request so
     // a committed-but-interrupted response remains recoverable without a
     // second key or duplicate entry.
-    writeResearchDraft(createDraftKey, {
+    ownWriteDraft(createDraftKey, {
       schemaVersion: 3,
       draftId: newDraftId,
       workspaceId: sessionSnapshot.workspaceId,
@@ -1265,12 +1306,12 @@ export function ResearchEditorSheet({
       const matchesCreated =
         (created.title ?? "") === cleanedTitle &&
         JSON.stringify(created.content) === JSON.stringify(validation.doc);
-      clearResearchDraft(draftKey);
+      ownClearDraft(draftKey);
       if (createDraftKey !== draftKey) {
         if (matchesCreated) {
-          clearResearchDraft(createDraftKey);
+          ownClearDraft(createDraftKey);
         } else {
-          writeResearchDraft(createDraftKey, {
+          ownWriteDraft(createDraftKey, {
             schemaVersion: 3,
             draftId: newDraftId,
             workspaceId: sessionSnapshot.workspaceId,
@@ -1355,7 +1396,7 @@ export function ResearchEditorSheet({
     setPast([]);
     setFuture([]);
     setFieldErrors({});
-    clearResearchDraft(draftKey);
+    ownClearDraft(draftKey);
     setRestoredNotice(false);
     setAutosaveState("saved");
     setMessage({
@@ -1391,12 +1432,9 @@ export function ResearchEditorSheet({
     if (recovering) return;
     const timer = window.setTimeout(() => {
       if (dirty || restoredConflict || conflict || deletedElsewhere) {
-        writeResearchDraft(
-          draftKey,
-          buildDraftPayload({ title, type, blocks }),
-        );
-      } else {
-        clearResearchDraft(draftKey);
+        ownWriteDraft(draftKey, buildDraftPayload({ title, type, blocks }));
+      } else if (draftOwnedRef.current) {
+        ownClearDraft(draftKey);
       }
     }, 240);
     return () => window.clearTimeout(timer);
