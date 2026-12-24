@@ -537,7 +537,7 @@ Owner-authorized backend implementation of the C05 notes / checklists / tasks / 
   - Attachments (replaces the C05 conceptual `upload-intent`/`read` names with concrete routes): `GET /attachments?type=&id=` (creator-scoped metadata list), `POST /attachments` (`{parent,filename,mime,bytes}` → pending metadata + signed upload ticket), `POST /attachments/{id}/finalize` (server-side binary validation; the DB transition is `service_role`-only), `POST /attachments/{id}/fail`, `GET /attachments/{id}` (metadata + 60 s signed read URL; creator-scoped, ready only), `DELETE /attachments/{id}` (owner tombstone + durable cleanup), `POST /attachments/cleanup?limit=`.
 - **Attachment lifecycle contract:** upload intent → direct private Storage upload via signed upload ticket → server finalization (byte count + MIME signature measured server-side; authoritative conditional DB transition) → authorized read via short-lived signed URL → removal/failure/expiry enqueues durable `attachment_cleanup` rows processed by idempotent cleanup. PostgreSQL metadata is authoritative; PostgreSQL and Storage are not atomically transactional; removed/expired/failed intents never become ready (FE-04-R2 race). Bucket `attachments` is private with no permissive Storage policies.
 - **Errors:** shared envelope; malformed path UUID → 400 `invalid_request`; unknown/foreign workspace resource → 404; stale `expectedVersion` / idempotency conflict / expired intent → 409; domain validation → 422; direct browser calls to `finalize_attachment` / `complete_attachment_cleanup` are refused (42501).
-- **Verification:** pgTAP 17 files / 575 assertions; mapping 19/19; 15 concurrency scenarios; 29/29 gated PostgreSQL contract + recovery parity; `verify:be05` 34 HTTP/PostgreSQL/Storage checks; FE-06 synchronized tree re-verified (334 unit tests, 169 browser checks). Details: `docs/BE-05-WORKSPACE-SERVICES.md`.
+- **Verification:** pgTAP 17 files / 577 assertions; mapping 19/19; 15 concurrency scenarios; 29/29 gated PostgreSQL contract + recovery parity; `verify:be05` 34 HTTP/PostgreSQL/Storage checks; FE-06 synchronized tree re-verified (334 unit tests, 169 browser checks). Details: `docs/BE-05-WORKSPACE-SERVICES.md`.
 
 ## C11 � BE-06 backend implementation addendum (2026-12-23)
 
@@ -630,3 +630,50 @@ frontend source was modified.
   BE-03 13, BE-04 19, BE-05 34; unit **64 passed + 1 skipped files / 419 passed
   + 1 skipped tests**; lint/typecheck/build exit 0. Details:
   `docs/BE-06-HANDOFF.md` and `docs/BE-06-VERIFICATION-REPORT.md`.
+
+---
+
+## BE-07 addendum � Dataset revision list contract and checklist backlinks (C06-aligned)
+
+Additive to the accepted BE-05 workspace list contract; does not change existing
+required fields. Feeds System 1 FE-08/FE-09 R3 (`docs/FE-08-FE-09-R3-CORRECTIVE-REPORT.md` �5).
+
+- **Additive list response field:** `noteListSchema`, `checklistListSchema` and
+  `collectionListSchema` accept an optional `revision` (non-negative integer,
+  `datasetRevisionSchema` in `src/domain/contracts.ts`). The authoritative
+  PostgreSQL list RPCs always include `{ items, total, revision }`, where all
+  three values are read from the same database statement snapshot. Legacy
+  responses that omit `revision` remain schema-valid.
+- **Semantics:** `revision` is scoped by `(workspace_id, dataset)` for datasets
+  `notes`, `checklists`, `collections`. It increments by one on every successful
+  relevant mutation (create/update/archive/restore/tag/entity/membership/item
+  changes). Failed validation, stale versions, rolled-back transactions,
+  idempotent replays, and no-op archives do not increment it. Clients must treat
+  a changed `revision` between page requests as an invalidated continuation; a
+  stale continuation must be rejected/re-fetched rather than silently merged.
+- **Summary/association consistency:** checklist `itemCount`/`doneCount`, note
+  entity summaries and checklists/collections summaries are computed in the
+  same statement as `items`/`total`/`revision`.
+- **Checklist item backlinks:** `GET /api/v1/checklists/backlinks?entityType=
+  observation|connection&entityId=<uuid>&limit=&offset=` maps to
+  `workspace_api.list_checklist_item_backlinks` and returns
+  `{ items, total, revision }` where each item includes `checklistId`,
+  `checklistTitle`, `checklistStatus`, `checklistVersion`, `itemId`,
+  `itemTitle`, `itemStatus`, `itemPriority`, `sortOrder`, `entities`, and
+  lifecycle timestamps. Only active checklists and non-archived items are
+  returned; membership is exact for the requested canonical entity; results are
+  bounded (limit 1�100, offset ? 0) and consistent within one statement
+  snapshot. Compatible with the accepted IndexedDB mock adapter contract.
+- **Frontend adapter integration requirement:** System 1 FE-08/FE-09 R3 must
+  preserve `revision` through list DTO parsing/query-cache keys and reject stale
+  continuations on change. The additive optional `revision` field must merge
+  with the frontend-dev branch without dropping either side's list behavior.
+- **Security:** revisions are not directly readable/writable by browser roles;
+  RLS is enabled with no direct client policies; workspace membership is checked
+  by every RPC; workspace B mutations never expose or invalidate workspace A
+  revisions.
+- **Verification:** pgTAP suite 20 (77 assertions), full 20-file / 808-test
+  pgTAP run PASS, `verify:be07` real-PostgreSQL checks PASS, `db:verify` 20/20,
+  `db:concurrency` 19/19, `db:types:check` up to date. Details:
+  `docs/BE-07-HANDOFF.md` and `docs/BE-07-VERIFICATION-REPORT.md`.
+

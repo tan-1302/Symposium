@@ -348,3 +348,42 @@ prior accepted migrations or seed behavior:
 - **Verification:** 20 migrations reset + seeded; pgTAP 19 files / 731
   assertions; mapping 20/20; concurrency 19/19; gated PostgreSQL contracts
   37/37; generated types up to date. Details: `docs/BE-06-HANDOFF.md`.
+
+---
+
+## BE-07 addendum — Authoritative dataset revisions and checklist backlinks (migration 021)
+
+- **New table:** `public.workspace_dataset_revisions(workspace_id uuid, dataset
+  text, revision bigint, updated_at timestamptz)` with PK `(workspace_id,
+  dataset)`, `dataset in ('notes','checklists','collections')`, `revision >= 0`.
+  RLS enabled with **no direct client policies/privileges**; only `service_role`
+  has table access; all reads/writes go through narrow `workspace_api`
+  security-definer RPCs.
+- **Revision helper:** `private.bump_dataset_revision(workspace_id, dataset)`
+  (service_role only) performs an atomic upsert incrementing `revision` in the
+  same transaction as the mutation. `workspace_api.get_dataset_revision(workspace_id,
+  dataset)` (authenticated/service_role, workspace membership enforced) returns
+  the current revision with a 0 fallback when no row exists. Existing workspaces
+  are initialised to revision 0; populated records are untouched.
+- **Mutation coverage:** every successful note/checklist/collection RPC bumps
+  its dataset revision: note create/update/archive/restore/tag/entity;
+  checklist create/update/archive; item create/update/archive/reorder and
+  association; collection create/update/membership/archive. Idempotent replays,
+  stale versions, validation failures, rollbacks and no-op idempotent archives
+  do not bump.
+- **List snapshots:** `workspace_api.list_notes/list_checklists/list_collections`
+  return `items`, `total`, and `revision` from the same stable statement
+  snapshot; bounded pagination (`limit` 1–100, `offset`) and canonical ordering
+  are preserved.
+- **Backlinks:** `workspace_api.list_checklist_item_backlinks(workspace_id,
+  entity_type, entity_id, limit, offset)` is an entity-scoped, single-query,
+  authorized operation filtering to active checklists and non-archived items,
+  with exact observation/connection membership, association metadata, bounded
+  pagination, and the checklists revision.
+- **Verification:** migration 021 applied via `supabase db reset` (21 migrations
+  + seed); pgTAP suite 20 (77 assertions) plus full 20-file / 808-test run PASS;
+  `verify:be07` real-PostgreSQL checks PASS; `db:verify` 20/20; `db:concurrency`
+  19/19; `db:types:check` up to date. Details: `docs/BE-07-HANDOFF.md` and
+  `docs/BE-07-VERIFICATION-REPORT.md`.
+
+
