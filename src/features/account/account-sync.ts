@@ -7,7 +7,8 @@ export type AccountMutationResource =
   | "profile"
   | "settings"
   | "credentials"
-  | "usage";
+  | "usage"
+  | "export";
 
 const CHANNEL_NAME = "symposium.account.mutations.v1";
 const MESSAGE_KIND = "account-mutation";

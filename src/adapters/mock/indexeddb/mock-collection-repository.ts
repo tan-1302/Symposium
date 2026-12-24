@@ -34,6 +34,7 @@ import type {
   CollectionRepository,
 } from "@/application/ports/workspace-repositories";
 import type { DemoDatabase } from "@/adapters/mock/indexeddb/demo-database";
+import { openAuthorizedDemoDatabase } from "@/adapters/mock/indexeddb/authorized-database";
 import type {
   ActivityEventRecord,
   CollectionMemberRecord,
@@ -86,7 +87,7 @@ export class MockCollectionRepository implements CollectionRepository {
   }
 
   private async open(): Promise<IDBPDatabase<DemoDB>> {
-    return this.options.database.open();
+    return openAuthorizedDemoDatabase(this.options.database, { userId: this.options.userId, workspaceId: this.options.workspaceId });
   }
 
   private async membersFor(
@@ -563,7 +564,7 @@ export class MockActivityRepository implements ActivityRepository {
     );
     const limit = parsed.limit ?? 100;
     const offset = parsed.offset ?? 0;
-    const db = await this.options.database.open();
+    const db = await openAuthorizedDemoDatabase(this.options.database, { userId: this.options.userId, workspaceId: this.options.workspaceId });
     const records = await db.getAllFromIndex(
       "activityEvents",
       "by-workspace",

@@ -14,6 +14,7 @@ import {
  */
 export class DemoDatabase {
   private dbPromise: Promise<IDBPDatabase<DemoDB>> | null = null;
+  private deleting: Promise<void> | null = null;
 
   constructor(
     readonly name: string = DEFAULT_DEMO_DB_NAME,
@@ -21,6 +22,11 @@ export class DemoDatabase {
   ) {}
 
   async open(): Promise<IDBPDatabase<DemoDB>> {
+    if (this.deleting) {
+      // Do not reopen the connection while a destructive reset is deleting the
+      // database; wait for the replacement database to be ready.
+      await this.deleting;
+    }
     if (!this.dbPromise) {
       this.dbPromise = openDB<DemoDB>(this.name, this.version, {
         upgrade: (db, oldVersion, newVersion, tx) =>
@@ -52,13 +58,29 @@ export class DemoDatabase {
 
   /** Explicit destructive reset used only by the demo reset control/tests. */
   async delete(): Promise<void> {
-    await this.close();
-    await deleteDB(this.name, {
-      blocked: () => {
-        throw new Error(
-          "The demo database could not be deleted because another tab is open.",
-        );
-      },
-    });
+    if (this.deleting) {
+      await this.deleting;
+      return;
+    }
+    const task = (async () => {
+      await this.close();
+      // Allow any transactions that were in flight on the closing connection
+      // to settle before requesting deletion; otherwise Chromium can emit a
+      // transient blocked event for the same document's close-pending handle.
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      await deleteDB(this.name, {
+        blocked: () => {
+          throw new Error(
+            "The demo database could not be deleted because another tab is open.",
+          );
+        },
+      });
+    })();
+    this.deleting = task;
+    try {
+      await task;
+    } finally {
+      if (this.deleting === task) this.deleting = null;
+    }
   }
 }

@@ -61,6 +61,7 @@ import type {
   AdminUsersQuery,
 } from "@/application/services/admin-service";
 import type { DemoDatabase } from "@/adapters/mock/indexeddb/demo-database";
+import { openAuthorizedDemoDatabase } from "@/adapters/mock/indexeddb/authorized-database";
 import type {
   DemoDB,
   GenerationJobRecord,
@@ -90,6 +91,7 @@ import {
   abortIfAborted,
   rollbackTransaction,
 } from "@/adapters/mock/indexeddb/mock-workspace-support";
+import { broadcastAccountStatusChange } from "@/adapters/mock/indexeddb/account-status-sync";
 
 export interface MockAdminRepositoryOptions {
   readonly database: DemoDatabase;
@@ -208,7 +210,7 @@ export class MockAdminRepository implements AdminServiceApi {
   }
 
   private async open(): Promise<IDBPDatabase<DemoDB>> {
-    return this.options.database.open();
+    return openAuthorizedDemoDatabase(this.options.database, { userId: this.options.actorId, requiredPlatformRole: "admin" });
   }
 
   private meta(tx: { objectStore(name: "meta"): unknown }): MetaStoreLike {
@@ -532,6 +534,7 @@ export class MockAdminRepository implements AdminServiceApi {
         createdAt: now,
       });
       await tx.done;
+      broadcastAccountStatusChange(updated.userId, updated.status);
       return this.toUserSummary(updated, grants);
     } catch (error) {
       await rollbackTransaction(tx);

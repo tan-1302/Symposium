@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 
@@ -263,9 +264,12 @@ async function setThemeCard(page, name) {
 
   await page.getByTestId("settings-save-button").click();
   await page.getByTestId("settings-reload-latest").waitFor({ timeout: 10_000 });
+  const conflictAlerts = await page.getByRole("alert").allTextContents();
   assert.ok(
-    (await page.getByRole("alert").filter({ hasText: "Settings changed" }).textContent()).includes(
-      "Reload the latest version",
+    conflictAlerts.some(
+      (text) =>
+        text.includes("Settings changed") &&
+        text.includes("Reload the latest version"),
     ),
   );
   await page.getByTestId("settings-reload-latest").click();
@@ -309,6 +313,11 @@ async function setThemeCard(page, name) {
 
   await page.locator("#credential-input-exa").fill(replacement);
   await page.getByTestId("credential-save-exa").click();
+  await page.waitForFunction(
+    () => document.querySelector("#credential-input-exa")?.value === "",
+    undefined,
+    { timeout: 15_000 },
+  );
   await waitForIncludes(page, '[data-testid="credential-card-exa"]', "Configured");
   assert.equal(await page.locator("#credential-input-exa").inputValue(), "");
   const replacedText = await page.locator("body").innerText();
@@ -326,6 +335,7 @@ async function setThemeCard(page, name) {
 
   // Usage and sponsorship user-facing honesty.
   await waitForIncludes(page, '[data-testid="usage-quota-remaining"]', "5");
+  await waitForIncludes(page, '[data-testid="sponsorship-status-exa"]', "Not configured");
   const usageText = (await page.locator("section", { has: page.locator("#settings-usage-heading") }).innerText()).toLowerCase();
   assert.ok(usageText.includes("simulated demo generation allowance"));
   assert.ok(usageText.includes("not production usage") || usageText.includes("no live provider usage"));
@@ -337,16 +347,79 @@ async function setThemeCard(page, name) {
   assert.ok(groqSponsor.includes("Provider enabled"));
   log("FE-10 usage and sponsorship distinguish simulated quota from live accounting");
 
-  // Export preview excludes locked Stage 2 and credentials.
+  // Export preview and downloaded JSON apply the same authorized projection:
+  // locked Stage 2 text and post-reveal sources are excluded while permitted
+  // pre-reveal and revealed content remain available.
+  const lockedSourceCanaries = [
+    "POST_REVEAL_SOURCE_CANARY",
+    "https://example.org/synthetic/light-revealed",
+    "This source must not appear in a locked response.",
+  ];
   await page.getByTestId("open-export-preview").click();
   await page.getByTestId("export-preview-json").waitFor({ timeout: 15_000 });
   const exportText = await page.getByTestId("export-preview-json").innerText();
   assert.ok(exportText.includes("symposium.export.v1"));
   assert.ok(!exportText.includes("STAGE2_CANARY_DO_NOT_LEAK"));
+  for (const locked of lockedSourceCanaries) {
+    assert.ok(!exportText.includes(locked), `locked source canary leaked in preview: ${locked}`);
+  }
+  assert.ok(exportText.includes("Waves: a synthetic primer"));
+  assert.ok(exportText.includes("Post-reveal source: spectral decomposition"));
   assert.ok(!exportText.includes(canary));
   assert.ok(!exportText.includes(replacement));
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("export-download-button").click(),
+  ]);
+  const downloadPath = await download.path();
+  assert.ok(downloadPath, "download path must be available");
+  const downloadedText = fs.readFileSync(downloadPath, "utf8");
+  assert.ok(downloadedText.includes("symposium.export.v1"));
+  assert.ok(downloadedText.includes("Waves: a synthetic primer"));
+  assert.ok(downloadedText.includes("Post-reveal source: spectral decomposition"));
+  assert.ok(!downloadedText.includes("STAGE2_CANARY_DO_NOT_LEAK"));
+  for (const locked of lockedSourceCanaries) {
+    assert.ok(
+      !downloadedText.includes(locked),
+      `locked source canary leaked in downloaded bytes: ${locked}`,
+    );
+  }
+  assert.ok(!downloadedText.includes(canary));
+  assert.ok(!downloadedText.includes(replacement));
   await page.getByRole("button", { name: "Close" }).last().click();
-  log("FE-10 export preview excludes locked Stage 2 and credential canaries");
+  log("FE-10 export preview and downloaded JSON exclude locked Stage 2 sources and credentials");
+
+  // Revealed-Stage-2 privacy preference consistently removes revealed content,
+  // post-reveal sources/links and reveal metadata from preview and download.
+  await page.locator("#settings-export-stage2").uncheck();
+  await page.getByTestId("settings-save-button").click();
+  await waitForIncludes(page, '[data-testid="settings-save-feedback"]', "Preferences saved (version 5)");
+  await page.getByTestId("open-export-preview").click();
+  await page.getByTestId("export-preview-json").waitFor({ timeout: 15_000 });
+  const closedPreviewText = await page.getByTestId("export-preview-json").innerText();
+  assert.ok(closedPreviewText.includes("Waves: a synthetic primer"));
+  assert.ok(!closedPreviewText.includes("Post-reveal source: spectral decomposition"));
+  assert.ok(!closedPreviewText.includes('"visibility": "post_reveal"'));
+  assert.ok(!closedPreviewText.includes('"stage2Included": true'));
+  assert.ok(!closedPreviewText.includes("STAGE2_CANARY_DO_NOT_LEAK"));
+  for (const locked of lockedSourceCanaries) {
+    assert.ok(!closedPreviewText.includes(locked));
+  }
+  const [closedDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("export-download-button").click(),
+  ]);
+  const closedDownloadText = fs.readFileSync(await closedDownload.path(), "utf8");
+  assert.ok(closedDownloadText.includes("Waves: a synthetic primer"));
+  assert.ok(!closedDownloadText.includes("Post-reveal source: spectral decomposition"));
+  assert.ok(!closedDownloadText.includes('"visibility": "post_reveal"'));
+  assert.ok(!closedDownloadText.includes("STAGE2_CANARY_DO_NOT_LEAK"));
+  for (const locked of lockedSourceCanaries) {
+    assert.ok(!closedDownloadText.includes(locked));
+  }
+  await page.getByRole("button", { name: "Close" }).last().click();
+  log("FE-10 revealed-Stage-2 export preference applies consistently to preview and download");
 
   await shot(page, "settings-desktop.png");
 
@@ -439,6 +512,14 @@ async function setThemeCard(page, name) {
   await waitForIncludes(page, '[data-testid="credential-card-exa"]', "Configured");
   assert.ok(!(await page.locator("body").innerText()).includes(canary));
 
+  // Actor switch while an export preview is open: the old actor's export
+  // dialog/data must not remain visible, and caches must clear.
+  await page.getByTestId("open-export-preview").click();
+  await page.getByTestId("export-preview-json").waitFor({ timeout: 15_000 });
+  const averyPreview = await page.getByTestId("export-preview-json").innerText();
+  assert.ok(averyPreview.includes("Waves: a synthetic primer"));
+  assert.ok(!averyPreview.includes("STAGE2_CANARY_DO_NOT_LEAK"));
+
   // Cross-tab account change updates this tab, clears actor-scoped caches and
   // isolates the new account's preferences.
   const tab2 = await context.newPage();
@@ -453,6 +534,8 @@ async function setThemeCard(page, name) {
   const crossTabCache = JSON.stringify(await queryCacheEntries(page));
   assert.ok(!crossTabCache.includes(IDS.userA), "previous actor leaked after cross-tab switch");
   assert.ok(!crossTabCache.includes(IDS.workspaceA));
+  assert.equal(await page.getByTestId("export-preview-json").count(), 0);
+  assert.ok(!(await page.locator("body").innerText()).includes("Waves: a synthetic primer"));
   await tab2.close();
   log("FE-10 cross-tab account switch clears caches and isolates the new actor");
 

@@ -5,7 +5,9 @@
 - **Starting baseline:** `9cd1ff82fab4367db79b7fe798d86dd04604c44ee59265beb3ad1e1121ebb12a` (FE-08/FE-09 conditionally accepted; 436 automated tests previously passing; 13 FE-08 + 15 FE-09 browser groups previously passing).
 - **FE-10 checkpoint commit:** `0e508403dbf1f8134bc2e53ca73e6a2210a462e26bab7e484d9d910807d71890`
 - **FE-11 checkpoint commit:** `70b5d3472012e3416568fb5db7b32ac99ebfd3f93cd0c28810d9ed9986233ed0`
-- **Final closure commit:** the commit containing this report (HEAD of `frontend-dev`; not pushed or merged).
+- **FE-10/FE-11 closure commit:** `914d0251777bdbbdf0a28b0d47deeece1f5917af6002141d495739ec8003ab14`
+- **R1 security corrective starting commit:** `914d0251777bdbbdf0a28b0d47deeece1f5917af6002141d495739ec8003ab14`
+- **R1 corrective commit:** the commit containing this updated report (`git log -1` on `frontend-dev`; not pushed or merged).
 - **Combined requirements matrix:** `docs/FE-10-FE-11-REQUIREMENTS-MATRIX.md`
 - **Handoffs:** `docs/FE-10-HANDOFF.md`, `docs/FE-11-HANDOFF.md`, `docs/FE-10-FE-11-BE06-INTEGRATION-ADDENDUM.md`
 - **Verdict:** **COMPLETE** for the combined FE-10 + FE-11 assignment. Independent acceptance is not claimed.
@@ -188,3 +190,49 @@ Final run on the closure tree:
 - **FE-10:** **COMPLETE** — all mandatory profile, settings, BYOK credential privacy, usage/sponsorship and account/auth frontend requirements implemented and verified; mock-only limitations documented; independent acceptance not claimed.
 - **FE-11:** **COMPLETE** — all mandatory admin dashboard, user management, sponsored provider management, sponsorship, usage policy, monitoring/audit, authorization/privacy and documentation requirements implemented and verified; mock-only limitations and FE-12 server-enforcement requirements documented; independent acceptance not claimed.
 - **Combined:** **COMPLETE — All mandatory frontend requirements and verification satisfied.**
+
+
+## 13. R1 security corrective verification update (supersedes earlier counts)
+
+Independent acceptance identified two P1 defects (locked Stage 2 source leakage through export; disabled accounts retaining protected access). Both were reproduced, root-caused and corrected. Full detail: `docs/FE-10-FE-11-R1-SECURITY-CORRECTIVE-REPORT.md`.
+
+### Corrective changes
+
+- **Export (P1-A):** centralized authorized research projection shared by `MockLearningRepository` and export (`research-projection.ts`); strict reveal record validation; strict source visibility/source record validation with fail-closed behavior for malformed metadata; link-level authorization; export only references sources/link records authorized for the actor/workspace/entity/revision; `includeRevealedStageTwoInExport` applied consistently to Stage 2 text, post-reveal sources/links and reveal metadata; single readonly snapshot with snapshot-isolation test; preview and downloaded JSON use the same payload. No export-specific reveal approximation remains.
+- **Disabled accounts (P1-B):** centralized transaction-bound active-account authorization (`authorized-database.ts`) wraps every protected mock repository transaction with persisted account/status/workspace/role checks in the same IndexedDB transaction (meta included => protected writes serialize with admin disable writes); read post-check; runtime session epoch guard before/after service calls; authoritative account reload during session restoration; disabled accounts persist `expired` + clear session, re-enable requires explicit sign-in; BroadcastChannel status ping + focus/visibility/route revalidation; cache clear on auth transitions; reset/open serialization fix for demo deletion; auth-state equality removed refresh loops.
+
+### Updated test and browser results
+
+| Verification | Previous | Final R1 closure |
+| --- | --- | --- |
+| Automated tests (`npm test`) | 461 passed / 1 skipped | **467 passed / 1 skipped** (74 passed files / 1 skipped; 6 new deterministic tests in `fe10-fe11-r1-security.test.ts`; gated PostgreSQL test still skipped, not reported passed) |
+| `verify:fe10` | 16 groups | **17 groups PASS** (added source canary checks in preview & downloaded JSON bytes, preference-off consistency, actor switch with open export) |
+| `verify:fe11` | 15 groups | **17 groups PASS** (added disabled account with notification and without notification/restore/SPA/reload/re-auth lifecycle) |
+| `verify:fe04` | 20 checks | **20 checks PASS** on R1 wrapper build |
+| `verify:fe05` | 21 groups | **21 groups PASS** on R1 wrapper build |
+| `verify:fe06` | 16 groups | **16 groups PASS** on R1 wrapper build |
+| `verify:fe08` | 13 groups | **13 groups PASS** (final closure build) |
+| `verify:fe09` | 15 groups | **15 groups PASS** (final closure build) |
+| `verify:fe03c` | 14 checks | **14 checks PASS** (final closure build) |
+| `verify:regression` | 18 checks | **18 checks PASS** (final closure build) |
+| `npm run lint` | 0 errors, 25 warnings | **0 errors, 25 pre-existing legacy-script warnings** (no new warnings from R1 code) |
+| `npm run typecheck` / `npm run build` | pass | **pass** |
+
+### New deterministic R1 tests (`fe10-fe11-r1-security.test.ts`)
+
+1. P1-A export/learning spoiler matrix: locked Stage 2 text canaries; locked source titles/URLs/snippets/publishers/authors; historical locked revision; regenerated revision on revealed entity; locked connection vs revealed connection; mixed pre/post source; manual pre/post links; malformed visibility; malformed source record; malformed reveal; missing revision/entity/source; other actor with independent reveal in same workspace; cross-workspace export; positive controls for Stage 1, pre-reveal sources, revealed Stage 2/sources, mixed authorized source/link filtering.
+2. P1-A privacy preference consistency: preference off removes revealed Stage 2, post-reveal sources/links and reveal metadata while preserving Stage 1/pre-reveal sources; preference on restores authorized revealed data only.
+3. P1-A reveal change during export: deterministic snapshot barrier — in-flight export stays locked; fresh export after reveal includes authorized content/source.
+4. P1-B exhaustive disabled-account coverage: positive controls before disable for every repository family; admin disable; all protected reads/writes rejected with valid inputs using previously constructed repository instances; all persisted stores/profiles/settings/credentials byte-identical before/after; admin idempotent repeat disable; re-enable positive controls.
+5. P1-B concurrency/session: held graph read during disable rejected; generation publishing held before publish then disabled → publish rejected, job/revisions unchanged; fake-browser runtime restoration invalidates to expired, persists expired, re-enable requires explicit sign-in, old epoch services remain invalid, actor switch/sign-out/expiry invalidate services and in-flight read rejected.
+6. P1-B fail-closed/privacy: wrong workspace, unknown account, malformed account and regular admin call rejected; legacy fixture DB without account seed marker preserved; workspace isolation intact.
+
+### BE-06 / production enforcement note
+
+No BE-06 handoff or C11 addendum is present locally (`origin/backend-dev` at `45ef5dd` predates BE-06 docs). BE-06 conditional acceptance does not establish production support for disablement/session revocation/export authorization/deletion. Required server operations are documented in `docs/FE-10-FE-11-BE06-INTEGRATION-ADDENDUM.md`; mock corrections do not prove production backend behavior.
+
+### R1 verdicts
+
+- **FE-10:** COMPLETE — export reveal/source authorization corrected and verified; account/credential/export protection enforced; independent acceptance not claimed.
+- **FE-11:** COMPLETE — disabled-account and stale-session authorization corrected and verified across all protected families; independent acceptance not claimed.
+- **Combined R1:** COMPLETE — All identified P1 defects and mandatory corrective verification are resolved.

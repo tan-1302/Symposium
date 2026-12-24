@@ -24,6 +24,12 @@ export interface PasswordResetInput {
 export interface AuthServiceApi {
   /** Live synchronous auth state for route guards across suspended routes. */
   getState(): AuthState;
+  /**
+   * Re-reads persisted account status and reconciles the mock session.
+   * Disabled accounts transition to the expired state and must sign in again
+   * after re-enablement.
+   */
+  refreshAuthorization(): Promise<AuthState>;
   listDemoAccounts(signal?: AbortSignal): Promise<Account[]>;
   signIn(input: LoginInput): Promise<AuthResult>;
   register(input: RegisterInput): Promise<AuthResult>;

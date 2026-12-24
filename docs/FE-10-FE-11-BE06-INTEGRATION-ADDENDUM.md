@@ -63,3 +63,39 @@ Confirm endpoint names against BE-06. Minimum semantics required:
 - Provider health source (live check vs cached status) and unavailable-state shape.
 
 Until confirmed, the frontend continues to operate against the IndexedDB mock adapter; no live HTTP, Supabase or provider integration was activated.
+
+
+## 4. R1 security corrective addendum (BE-06 / C11 alignment)
+
+**Availability status (rechecked during R1):** no BE-06 handoff or C11 integration-contract addendum is available locally. Repository docs contain only BE-02/BE-03/BE-04/BE-05 documentation; `origin/backend-dev` points at `45ef5dd` (BE-05 acceptance era) with no `BE-06`/C11 documents, and `C:\Sai Tanishq Raavi\GenHacks\Symposium-verification-evidence` contains only FE-04..FE-11 evidence. BE-06 has received independent conditional acceptance per the R1 brief, but its accepted handoff/C11 addendum was not supplied to this workspace. No backend migrations, services or backend-dev files were modified; no live HTTP integration was activated.
+
+**Production backend support that must be confirmed / implemented before FE-12 acceptance.** Mock disablement and mock export projection do **not** prove equivalent production behavior:
+
+1. **Account disablement and immediate session revocation**
+   - Server-authoritative account status must be checked on every protected read/write endpoint (profile, settings, credentials, graph entities/layout/search, research entries, learning/reveal, sources, notes, checklists, collections, activity, attachments, generation, usage/sponsorship, export, admin).
+   - Disable must revoke/invalidate active Supabase sessions or tokens (or reject via authoritative per-request account-status check) immediately, not only on next sign-in/restore.
+   - Protected writes must check active account status in the same database transaction as the write (or via enforceable DB policy/guard) so a write cannot commit on stale eligibility after a concurrent disable commits.
+   - Reads in flight around disablement must fail closed or be explicitly bounded before disablement takes effect; verify server transaction/lock semantics.
+   - Re-enablement policy: explicit reauthentication required; old tokens/sessions remain invalid.
+   - Preserve admin self-disable prevention, admin-target protection and role boundaries server-side.
+
+2. **Export authorization**
+   - Server export preview and downloaded export must use the same server-authorized projection; actor/workspace/entity/revision/reveal/visibility must be evaluated server-side before serialization (never rely on client filtering).
+   - Export must include only source records referenced by authorized links; `post_reveal` links require an exact reveal for the actor/workspace/entity/revision; unknown/malformed visibility/source/reveal metadata must fail closed; exports must respect the user's revealed-Stage-2 privacy preference consistently for Stage 2 text, post-reveal sources/links and reveal metadata.
+   - Reveal-state changes during export must produce a consistent result (transaction/snapshot isolation); preview and download parity must be verified against production RLS/service layer.
+   - Export jobs/downloads must be authorized at request time and re-authorized/signed; no cross-workspace or other-actor export access.
+
+3. **Account deletion**
+   - Verified reauthentication (or recent auth) before destructive action; server cascade across observations, connections, members, layouts, revisions, reveals, sources, source links, research entries, notes, note entities, checklists, checklist items/links, collections/members, activity, attachments/bytes, generation jobs/quota/cache, credentials, settings, profile, sponsor grants/usage, and audit record creation. Demo reset is not a substitute.
+
+4. **Profile, settings, credentials and sponsorship policies**
+   - Profile/settings endpoints must enforce strict allowlists, optimistic concurrency, unique username constraints, and reject role/status changes.
+   - Credential endpoints must be write-only, server-encrypted (Vault/KMS), return only masked metadata, never expose admin credentials to sponsored users, and perform real connectivity checks where claimed; audit must never include secrets/ciphertext.
+   - Sponsorship grants must validate limits against approved policy ceilings server-side, enforce provider eligibility at generation time, never grant admin privileges, and record audit atomically.
+   - Usage policy approval/versioning and enforcement must be server-side; development defaults are not approved billing policy.
+   - Usage/billing/health must distinguish production accounting from simulated demo quota.
+
+5. **Authorization/consistency infrastructure**
+   - Server-side platform-admin checks (not workspace ownership), RLS/service-role boundaries, authoritative revision/keyset pagination for admin lists/audit, redacted job/error/health projections, immutable secret-free audit storage, and transactionally consistent account-status checks.
+
+Until BE-06 handoff/C11 addendum is supplied and these operations are verified on System 2, FE-12 acceptance must treat production support for disablement, session revocation and export authorization as **unconfirmed**.

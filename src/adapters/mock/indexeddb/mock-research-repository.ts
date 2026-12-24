@@ -31,6 +31,7 @@ import {
 
 import type { ResearchRepository } from "@/application/ports/research-repository";
 import type { DemoDatabase } from "@/adapters/mock/indexeddb/demo-database";
+import { openAuthorizedDemoDatabase } from "@/adapters/mock/indexeddb/authorized-database";
 import type {
   DemoDB,
   ResearchEntryRecord,
@@ -178,7 +179,7 @@ export class MockResearchRepository implements ResearchRepository {
   }
 
   private async open(): Promise<IDBPDatabase<DemoDB>> {
-    return this.options.database.open();
+    return openAuthorizedDemoDatabase(this.options.database, { userId: this.options.userId, workspaceId: this.options.workspaceId });
   }
 
   private async assertEntity(

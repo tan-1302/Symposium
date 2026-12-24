@@ -38,6 +38,7 @@ import type {
   ChecklistRepository,
 } from "@/application/ports/workspace-repositories";
 import type { DemoDatabase } from "@/adapters/mock/indexeddb/demo-database";
+import { openAuthorizedDemoDatabase } from "@/adapters/mock/indexeddb/authorized-database";
 import type {
   ChecklistItemEntityRecord,
   ChecklistItemRecord,
@@ -153,7 +154,7 @@ export class MockChecklistRepository implements ChecklistRepository {
   }
 
   private async open(): Promise<IDBPDatabase<DemoDB>> {
-    return this.options.database.open();
+    return openAuthorizedDemoDatabase(this.options.database, { userId: this.options.userId, workspaceId: this.options.workspaceId });
   }
 
   private async activeItemRecords(

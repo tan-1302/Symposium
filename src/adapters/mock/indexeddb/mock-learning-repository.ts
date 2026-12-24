@@ -7,17 +7,21 @@ import {
   revisionSummarySchema,
   type Learning,
   type RevisionSummary,
-  type SourceDTO,
 } from "@/domain/research";
 
 import type { LearningRepository } from "@/application/ports/learning-repository";
 import type { DemoDatabase } from "@/adapters/mock/indexeddb/demo-database";
-import { toSourceDto } from "@/adapters/mock/indexeddb/mappers";
+import { openAuthorizedDemoDatabase } from "@/adapters/mock/indexeddb/authorized-database";
+import {
+  isRevisionRevealed,
+  projectAuthorizedRevision,
+  readerFromDatabase,
+  revealKey,
+} from "@/adapters/mock/indexeddb/research-projection";
 import type {
   ConnectionRecord,
   DemoDB,
   ObservationRecord,
-  RevisionRecord,
 } from "@/adapters/mock/indexeddb/schema";
 
 export interface MockLearningRepositoryOptions {
@@ -29,13 +33,17 @@ export interface MockLearningRepositoryOptions {
 
 type EntityRecord = ObservationRecord | ConnectionRecord;
 
-function revealKey(
-  workspaceId: string,
-  userId: string,
-  ref: EntityRef,
-  revisionId: string,
-): string {
-  return `${workspaceId}:${userId}:${ref.type}:${ref.id}:${revisionId}`;
+function emptyLearning(): Learning {
+  return parseContract(
+    learningSchema,
+    {
+      revisionId: null,
+      stage1: null,
+      stage2: { state: "not_generated", revisionId: null },
+      sources: [],
+    },
+    "learning",
+  );
 }
 
 export class MockLearningRepository implements LearningRepository {
@@ -46,7 +54,10 @@ export class MockLearningRepository implements LearningRepository {
   }
 
   private async open(): Promise<IDBPDatabase<DemoDB>> {
-    return this.options.database.open();
+    return openAuthorizedDemoDatabase(this.options.database, {
+      userId: this.options.userId,
+      workspaceId: this.options.workspaceId,
+    });
   }
 
   private async entity(
@@ -70,18 +81,7 @@ export class MockLearningRepository implements LearningRepository {
     ref: EntityRef,
     revisionId: UUID | null,
   ): Promise<Learning> {
-    if (!revisionId) {
-      return parseContract(
-        learningSchema,
-        {
-          revisionId: null,
-          stage1: null,
-          stage2: { state: "not_generated", revisionId: null },
-          sources: [],
-        },
-        "learning",
-      );
-    }
+    if (!revisionId) return emptyLearning();
 
     const revision = await db.get("revisions", revisionId);
     if (
@@ -93,77 +93,22 @@ export class MockLearningRepository implements LearningRepository {
       throw new SymposiumError("not_found", "Revision was not found.");
     }
 
-    const revealed = Boolean(
-      await db.get(
-        "reveals",
-        revealKey(
-          this.options.workspaceId,
-          this.options.userId,
-          ref,
-          revision.id,
-        ),
-      ),
-    );
-
-    const stage2 = !revision.stage2
-      ? ({ state: "not_generated", revisionId: null } as const)
-      : revealed
-        ? {
-            state: "revealed" as const,
-            revisionId: revision.id,
-            content: revision.stage2,
-          }
-        : { state: "locked" as const, revisionId: revision.id };
-
-    return parseContract(
-      learningSchema,
+    // Authoritative projection (shared with account export): never returns
+    // Stage 2 content or post-reveal sources without an independent actor/
+    // workspace/entity/revision reveal.
+    const projection = await projectAuthorizedRevision(
+      readerFromDatabase(db),
       {
-        revisionId: revision.id,
-        stage1: revision.stage1,
-        stage2,
-        sources: await this.sourcesForRevision(db, ref, revision, revealed),
+        workspaceId: this.options.workspaceId,
+        userId: this.options.userId,
       },
-      "learning",
+      ref,
+      revision,
     );
+    return projection.learning;
   }
 
-  private async sourcesForRevision(
-    db: IDBPDatabase<DemoDB>,
-    ref: EntityRef,
-    revision: RevisionRecord,
-    revealed: boolean,
-  ): Promise<SourceDTO[]> {
-    const links = (
-      await db.getAllFromIndex("sourceLinks", "by-entity", [
-        this.options.workspaceId,
-        ref.type,
-        ref.id,
-      ])
-    ).filter(
-      (link) => link.revisionId === revision.id || link.revisionId === null,
-    );
-
-    const visible = revealed
-      ? links
-      : links.filter((link) => link.visibility === "pre_reveal");
-
-    const sources: SourceDTO[] = [];
-    const seen = new Set<string>();
-
-    for (const link of visible) {
-      if (seen.has(link.sourceId)) continue;
-      const source = await db.get("sources", link.sourceId);
-      if (!source || source.workspaceId !== this.options.workspaceId) continue;
-      seen.add(link.sourceId);
-      sources.push(toSourceDto(source, link));
-    }
-
-    return sources;
-  }
-
-  async getLearning(
-    ref: EntityRef,
-  ): Promise<Learning> {
+  async getLearning(ref: EntityRef): Promise<Learning> {
     const db = await this.open();
     const entity = await this.entity(db, ref);
     return this.buildLearning(db, ref, entity.activeRevisionId);
@@ -178,10 +123,7 @@ export class MockLearningRepository implements LearningRepository {
     return this.buildLearning(db, ref, revisionId);
   }
 
-  async reveal(
-    ref: EntityRef,
-    revisionId: UUID,
-  ): Promise<Learning> {
+  async reveal(ref: EntityRef, revisionId: UUID): Promise<Learning> {
     const db = await this.open();
     await this.entity(db, ref);
 
@@ -199,13 +141,23 @@ export class MockLearningRepository implements LearningRepository {
       );
     }
 
-    const key = revealKey(
-      this.options.workspaceId,
-      this.options.userId,
+    const reader = readerFromDatabase(db);
+    const alreadyRevealed = await isRevisionRevealed(
+      reader,
+      {
+        workspaceId: this.options.workspaceId,
+        userId: this.options.userId,
+      },
       ref,
       revision.id,
     );
-    if (!(await db.get("reveals", key))) {
+    if (!alreadyRevealed) {
+      const key = revealKey(
+        this.options.workspaceId,
+        this.options.userId,
+        ref,
+        revision.id,
+      );
       await db.put("reveals", {
         key,
         workspaceId: this.options.workspaceId,
@@ -220,9 +172,7 @@ export class MockLearningRepository implements LearningRepository {
     return this.buildLearning(db, ref, revision.id);
   }
 
-  async listRevisions(
-    ref: EntityRef,
-  ): Promise<RevisionSummary[]> {
+  async listRevisions(ref: EntityRef): Promise<RevisionSummary[]> {
     const db = await this.open();
     await this.entity(db, ref);
     const revisions = await db.getAllFromIndex("revisions", "by-entity", [
@@ -230,20 +180,20 @@ export class MockLearningRepository implements LearningRepository {
       ref.type,
       ref.id,
     ]);
+    const reader = readerFromDatabase(db);
 
     const summaries: RevisionSummary[] = [];
-
     for (const revision of revisions.sort(
       (a, b) => b.revisionNo - a.revisionNo,
     )) {
-      const reveal = await db.get(
-        "reveals",
-        revealKey(
-          this.options.workspaceId,
-          this.options.userId,
-          ref,
-          revision.id,
-        ),
+      const revealed = await isRevisionRevealed(
+        reader,
+        {
+          workspaceId: this.options.workspaceId,
+          userId: this.options.userId,
+        },
+        ref,
+        revision.id,
       );
       summaries.push(
         parseContract(
@@ -256,7 +206,7 @@ export class MockLearningRepository implements LearningRepository {
             stage1Available: Boolean(revision.stage1),
             stage2State: !revision.stage2
               ? "none"
-              : reveal
+              : revealed
                 ? "revealed"
                 : "locked",
             ...(revision.provenance
@@ -272,7 +222,6 @@ export class MockLearningRepository implements LearningRepository {
         ),
       );
     }
-
     return summaries;
   }
 }

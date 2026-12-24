@@ -5,6 +5,7 @@ import { manualSourceDtoSchema, manualSourceInputSchema } from "@/domain/sources
 
 import type { SourceRepository } from "@/application/ports/source-repository";
 import type { DemoDatabase } from "@/adapters/mock/indexeddb/demo-database";
+import { openAuthorizedDemoDatabase } from "@/adapters/mock/indexeddb/authorized-database";
 import type {
   DemoDB,
   SourceLinkRecord,
@@ -62,7 +63,7 @@ export class MockSourceRepository implements SourceRepository {
   }
 
   private async open(): Promise<IDBPDatabase<DemoDB>> {
-    return this.options.database.open();
+    return openAuthorizedDemoDatabase(this.options.database, { userId: this.options.userId, workspaceId: this.options.workspaceId });
   }
 
   private async assertEntity(

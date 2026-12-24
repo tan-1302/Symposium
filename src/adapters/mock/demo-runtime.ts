@@ -47,6 +47,11 @@ import type { AuthResult } from "@/application/services/auth-service";
 import type { AccountServiceApi } from "@/application/services/account-service";
 import type { AdminServiceApi } from "@/application/services/admin-service";
 
+import {
+  ACCOUNT_STATUS_CHANNEL,
+  type AccountStatusMessage,
+} from "@/adapters/mock/indexeddb/account-status-sync";
+
 export const DEMO_SESSION_STORAGE_KEY = "symposium.demo.session.v1";
 export const DEMO_AUTH_STORAGE_KEY = "symposium.demo.auth.v1";
 
@@ -93,10 +98,13 @@ function readStoredAuth(): StoredAuthRecord | null {
 function writeStoredAuth(record: StoredAuthRecord | null): void {
   if (typeof window === "undefined") return;
   try {
-    if (record === null) {
+    const nextValue = record === null ? null : JSON.stringify(record);
+    const current = window.localStorage.getItem(DEMO_AUTH_STORAGE_KEY);
+    if (current === nextValue) return;
+    if (nextValue === null) {
       window.localStorage.removeItem(DEMO_AUTH_STORAGE_KEY);
     } else {
-      window.localStorage.setItem(DEMO_AUTH_STORAGE_KEY, JSON.stringify(record));
+      window.localStorage.setItem(DEMO_AUTH_STORAGE_KEY, nextValue);
     }
   } catch {
     // Session persistence is a progressive enhancement in the demo adapter.
@@ -106,6 +114,8 @@ function writeStoredAuth(record: StoredAuthRecord | null): void {
 function writeStoredSessionId(sessionId: string | null): void {
   if (typeof window === "undefined") return;
   try {
+    const current = window.localStorage.getItem(DEMO_SESSION_STORAGE_KEY);
+    if (current === sessionId) return;
     if (sessionId === null) {
       window.localStorage.removeItem(DEMO_SESSION_STORAGE_KEY);
     } else {
@@ -116,18 +126,47 @@ function writeStoredSessionId(sessionId: string | null): void {
   }
 }
 
+function sameAuthState(left: AuthState, right: AuthState): boolean {
+  if (left.status !== right.status) return false;
+  if (left.account === null || right.account === null) {
+    return left.account === right.account;
+  }
+  return JSON.stringify(left.account) === JSON.stringify(right.account);
+}
+
+function sameSession(
+  left: DemoSession | null,
+  right: DemoSession | null,
+): boolean {
+  if (left === null || right === null) return left === right;
+  return (
+    left.sessionId === right.sessionId &&
+    left.userId === right.userId &&
+    left.workspaceId === right.workspaceId &&
+    left.displayName === right.displayName &&
+    left.workspaceName === right.workspaceName
+  );
+}
+
 export class DemoRuntime implements IdentityPort {
-  private readonly database = new DemoDatabase();
+  private readonly database: DemoDatabase;
   private readonly listeners = new Set<() => void>();
   private readonly authListeners = new Set<() => void>();
-  private readonly initialisedAuthRepository = new MockAuthRepository({
-    database: this.database,
-  });
+  private readonly initialisedAuthRepository: MockAuthRepository;
+  constructor(options: { readonly database?: DemoDatabase } = {}) {
+    this.database = options.database ?? new DemoDatabase();
+    this.initialisedAuthRepository = new MockAuthRepository({
+      database: this.database,
+    });
+  }
   private accountCache = new Map<string, Account>();
   private activeAccount: Account | null = null;
   private currentSession: DemoSession | null = null;
   private authSnapshot: AuthState = LOADING_AUTH_STATE;
   private initPromise: Promise<void> | null = null;
+  private resetInFlight: Promise<void> | null = null;
+  private authStatusChannel: BroadcastChannel | null = null;
+  private sessionEpoch = 0;
   private failNextGraphRead = false;
   private graphReadHold: {
     promise: Promise<void>;
@@ -197,17 +236,45 @@ export class DemoRuntime implements IdentityPort {
     next: AuthState,
     account: Account | null,
   ): void {
+    const previousAuth = this.authSnapshot;
     const previousSession = this.currentSession;
+    const authChanged = !sameAuthState(previousAuth, next);
+    const nextSessionCandidate =
+      (next.status === "authenticated" || next.status === "expired") &&
+      account
+        ? this.sessionForAccount(account)
+        : null;
+    const nextSession = sameSession(previousSession, nextSessionCandidate)
+      ? previousSession
+      : nextSessionCandidate;
+    if (!authChanged && nextSession === previousSession) {
+      // Revalidation that confirms the same state must not notify listeners
+      // (which would create route-guard/refresh loops).
+      return;
+    }
+    if (authChanged) {
+      const previousAccountId =
+        previousAuth.status === "authenticated"
+          ? previousAuth.account.userId
+          : null;
+      const nextAccountId =
+        next.status === "authenticated" && account ? account.userId : null;
+      if (
+        previousAccountId !== nextAccountId ||
+        (next.status === "expired" && previousAuth.status !== "expired")
+      ) {
+        // A new authenticated session (or any invalidation/expiry) invalidates
+        // every service instance bound to an earlier session epoch.
+        this.sessionEpoch += 1;
+      }
+    }
     this.activeAccount = account;
     this.authSnapshot = next;
-    if (next.status === "authenticated" && account) {
-      this.currentSession = this.sessionForAccount(account);
-    } else if (next.status === "expired" && account) {
-      this.currentSession = this.sessionForAccount(account);
-    } else {
-      this.currentSession = null;
-    }
-    if (previousSession !== this.currentSession) {
+    this.currentSession = nextSession;
+    if (authChanged || previousSession !== this.currentSession) {
+      // Session-store listeners also drive actor-scoped cache clearing; notify
+      // them on auth transitions even when the session identity is unchanged
+      // (e.g. authenticated -> expired must invalidate cached protected data).
       this.notify();
     }
     this.notifyAuth();
@@ -238,10 +305,17 @@ export class DemoRuntime implements IdentityPort {
         ? (this.accountCache.get(stored.userId) ?? null)
         : null;
       if (!account) {
+        writeStoredAuth({ status: "signed-out" });
+        writeStoredSessionId(null);
         this.setAuthState({ status: "anonymous", account: null }, null);
         return;
       }
       if (account.status !== "active") {
+        // Persist invalidation: re-enabling an account requires an explicit
+        // sign-in (a fresh authentication) rather than auto-resuming a stale
+        // disabled session.
+        writeStoredAuth({ status: "expired", userId: account.userId });
+        writeStoredSessionId(null);
         this.setAuthState({ status: "expired", account }, account);
         return;
       }
@@ -260,13 +334,39 @@ export class DemoRuntime implements IdentityPort {
       return;
     }
     if (defaultAccount.status !== "active") {
-      this.setAuthState({ status: "expired", account: defaultAccount }, defaultAccount);
+      writeStoredAuth({ status: "expired", userId: defaultAccount.userId });
+      writeStoredSessionId(null);
+      this.setAuthState(
+        { status: "expired", account: defaultAccount },
+        defaultAccount,
+      );
       return;
     }
     this.setAuthState(
       { status: "authenticated", account: defaultAccount },
       defaultAccount,
     );
+  }
+
+  private ensureAuthStatusChannel(): void {
+    if (
+      typeof window === "undefined" ||
+      typeof BroadcastChannel === "undefined" ||
+      this.authStatusChannel
+    ) {
+      return;
+    }
+    try {
+      const channel = new BroadcastChannel(ACCOUNT_STATUS_CHANNEL);
+      channel.onmessage = (event: MessageEvent) => {
+        const data = event.data as Partial<AccountStatusMessage> | null;
+        if (!data || data.kind !== "account-status") return;
+        void this.refreshAuthorizationFromPersistence().catch(() => undefined);
+      };
+      this.authStatusChannel = channel;
+    } catch {
+      // Authorization is still enforced transactionally without this channel.
+    }
   }
 
   private async reloadAccountCache(): Promise<void> {
@@ -276,8 +376,7 @@ export class DemoRuntime implements IdentityPort {
     );
   }
 
-  /** First-run demo seed only; explicit reset is separate. */
-  async initialize(): Promise<void> {
+  private async performInitialize(): Promise<void> {
     if (!this.initPromise) {
       this.initPromise = (async () => {
         const db = await this.database.open();
@@ -285,13 +384,25 @@ export class DemoRuntime implements IdentityPort {
         await initializeAccountData(db);
         await this.reloadAccountCache();
         this.applyStoredAuth();
+        this.ensureAuthStatusChannel();
       })();
     }
     return this.initPromise;
   }
 
+  /** First-run demo seed only; explicit reset is separate. */
+  async initialize(): Promise<void> {
+    if (this.resetInFlight) {
+      // Never race a destructive reset by reopening the database while it is
+      // being deleted (e.g. a route transition mounts a provider mid-reset).
+      await this.resetInFlight;
+    }
+    return this.performInitialize();
+  }
+
   async listDemoAccounts(): Promise<Account[]> {
     await this.initialize();
+    await this.reloadAccountCache();
     return [...this.accountCache.values()].sort((a, b) => {
       const byCreated = a.createdAt.localeCompare(b.createdAt);
       return byCreated !== 0 ? byCreated : a.displayName.localeCompare(b.displayName);
@@ -332,10 +443,58 @@ export class DemoRuntime implements IdentityPort {
     this.setAuthState({ status: "expired", account }, account);
   }
 
-  async restoreAuthFromStorage(): Promise<void> {
-    if (typeof window === "undefined") return;
+  /**
+   * Reconciles session state with authoritative persisted account status.
+   * Never trusts cached account status from an earlier runtime/session.
+   */
+  async refreshAuthorizationFromPersistence(): Promise<void> {
     await this.initialize();
+    await this.reloadAccountCache();
     this.applyStoredAuth();
+  }
+
+  async restoreAuthFromStorage(): Promise<void> {
+    await this.refreshAuthorizationFromPersistence();
+  }
+
+  private assertSessionActive(session: AppSession, epoch: number): void {
+    const state = this.authSnapshot;
+    if (
+      state.status !== "authenticated" ||
+      epoch !== this.sessionEpoch ||
+      state.account.userId !== session.userId ||
+      state.account.workspaceId !== session.workspaceId
+    ) {
+      throw new SymposiumError(
+        "forbidden",
+        "This session is no longer active. Protected operations are unavailable.",
+      );
+    }
+  }
+
+  private bindServiceToSession<T extends object>(
+    service: T,
+    session: AppSession,
+  ): T {
+    const epoch = this.sessionEpoch;
+    return new Proxy(service, {
+      get: (target, property, receiver) => {
+        const value = Reflect.get(target, property, receiver);
+        if (typeof value === "function") {
+          return async (...args: unknown[]) => {
+            this.assertSessionActive(session, epoch);
+            const result = await (
+              value as (...params: unknown[]) => unknown
+            ).apply(target, args);
+            // Do not deliver a result from a session that was invalidated or
+            // switched while the protected operation was in flight.
+            this.assertSessionActive(session, epoch);
+            return result;
+          };
+        }
+        return value;
+      },
+    });
   }
 
   requestPasswordReset(input: { email: string }) {
@@ -344,19 +503,28 @@ export class DemoRuntime implements IdentityPort {
 
   createAccountService(sessionOverride?: AppSession): AccountServiceApi {
     const session = sessionOverride ?? this.getSnapshot();
-    return new MockAccountRepository({
-      database: this.database,
-      userId: session.userId,
-      workspaceId: session.workspaceId,
-    });
+    return this.bindServiceToSession(
+      new MockAccountRepository({
+        database: this.database,
+        userId: session.userId,
+        workspaceId: session.workspaceId,
+      }),
+      session,
+    );
   }
 
   createAdminService(actorIdOverride?: UUID): AdminServiceApi {
     const actorId = actorIdOverride ?? this.getSnapshot().userId;
-    return new MockAdminRepository({
+    const session = this.getSnapshot();
+    const service = new MockAdminRepository({
       database: this.database,
       actorId,
     });
+    const boundSession =
+      session.userId === actorId
+        ? session
+        : { ...session, userId: actorId };
+    return this.bindServiceToSession(service, boundSession);
   }
 
   createKnowledgeService(sessionOverride?: AppSession): KnowledgeService {
@@ -385,7 +553,7 @@ export class DemoRuntime implements IdentityPort {
       },
     });
 
-    return new KnowledgeService({
+    const service = new KnowledgeService({
       graph,
       learning: new MockLearningRepository({
         database: this.database,
@@ -433,6 +601,7 @@ export class DemoRuntime implements IdentityPort {
       }),
       session,
     });
+    return this.bindServiceToSession(service, session);
   }
 
   createWorkspaceService(sessionOverride?: AppSession): WorkspaceServiceApi {
@@ -458,7 +627,7 @@ export class DemoRuntime implements IdentityPort {
         "Simulated save failure. Your draft is preserved; retry to save.",
       );
     };
-    return createWorkspaceService({
+    const service = createWorkspaceService({
       session,
       notes: new MockNotesRepository({
         ...common,
@@ -494,6 +663,7 @@ export class DemoRuntime implements IdentityPort {
         },
       }),
     });
+    return this.bindServiceToSession(service, session);
   }
 
   failNextRead(): void {
@@ -622,18 +792,31 @@ export class DemoRuntime implements IdentityPort {
   }
 
   async resetDemoData(): Promise<void> {
-    await this.database.delete();
-    this.initPromise = null;
-    this.accountCache = new Map();
-    this.activeAccount = null;
-    this.currentSession = null;
-    this.authSnapshot = LOADING_AUTH_STATE;
-    this.generationSimulator.reset();
-    this.failNextWorkspaceWrite = false;
-    this.failNextWorkspaceRead = false;
-    this.releaseHeldWorkspaceListRead();
-    await this.initialize();
-    this.notifyAuth();
+    if (this.resetInFlight) {
+      await this.resetInFlight;
+      return;
+    }
+    const task = (async () => {
+      this.initPromise = null;
+      await this.database.delete();
+      this.accountCache = new Map();
+      this.activeAccount = null;
+      this.currentSession = null;
+      this.authSnapshot = LOADING_AUTH_STATE;
+      this.generationSimulator.reset();
+      this.failNextWorkspaceWrite = false;
+      this.failNextWorkspaceRead = false;
+      this.releaseHeldWorkspaceListRead();
+      this.initPromise = null;
+      await this.performInitialize();
+      this.notifyAuth();
+    })();
+    this.resetInFlight = task;
+    try {
+      await task;
+    } finally {
+      if (this.resetInFlight === task) this.resetInFlight = null;
+    }
   }
 
   async getSession(): Promise<AppSession> {

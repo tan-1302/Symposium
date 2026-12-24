@@ -30,6 +30,10 @@ export function ProtectedArea({ children }: { children: React.ReactNode }) {
   const next = safeNext(pathname);
 
   React.useEffect(() => {
+    void runtime.auth.refreshAuthorization().catch(() => undefined);
+  }, [pathname, runtime.auth]);
+
+  React.useEffect(() => {
     const liveStatus = runtime.auth.getState().status;
     if (liveStatus === "anonymous") {
       router.replace(`/login?next=${encodeURIComponent(next)}`);

@@ -35,6 +35,10 @@ const GUEST_SESSION: AppSession = {
 
 const demoAuthService: AuthServiceApi = {
   getState: () => demoRuntime.getAuthSnapshot(),
+  refreshAuthorization: async () => {
+    await demoRuntime.refreshAuthorizationFromPersistence();
+    return demoRuntime.getAuthSnapshot();
+  },
   listDemoAccounts: () => demoRuntime.listDemoAccounts(),
   signIn: (input) => demoRuntime.signIn(input),
   register: (input) => demoRuntime.register(input),
@@ -80,8 +84,22 @@ export function DemoApplicationProvider({
       }
       void demoRuntime.restoreAuthFromStorage().catch(() => undefined);
     }
+    function revalidateAuthorization() {
+      void demoRuntime
+        .refreshAuthorizationFromPersistence()
+        .catch(() => undefined);
+    }
+    function onVisibilityChange() {
+      if (document.visibilityState === "visible") revalidateAuthorization();
+    }
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    window.addEventListener("focus", revalidateAuthorization);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("focus", revalidateAuthorization);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, []);
 
   const authenticatedAccount =

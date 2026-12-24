@@ -39,6 +39,7 @@ import type {
   NotesRepository,
 } from "@/application/ports/workspace-repositories";
 import type { DemoDatabase } from "@/adapters/mock/indexeddb/demo-database";
+import { openAuthorizedDemoDatabase } from "@/adapters/mock/indexeddb/authorized-database";
 import type {
   DemoDB,
   NoteEntityRecord,
@@ -138,7 +139,7 @@ export class MockNotesRepository implements NotesRepository {
   }
 
   private async open(): Promise<IDBPDatabase<DemoDB>> {
-    return this.options.database.open();
+    return openAuthorizedDemoDatabase(this.options.database, { userId: this.options.userId, workspaceId: this.options.workspaceId });
   }
 
   private async entityRefsFor(

@@ -1,6 +1,7 @@
 import type { IDBPDatabase } from "idb";
 
 import type { DemoDatabase } from "@/adapters/mock/indexeddb/demo-database";
+import { openAuthorizedDemoDatabase } from "@/adapters/mock/indexeddb/authorized-database";
 import type {
   ConnectionMemberRecord,
   ConnectionRecord,
@@ -229,7 +230,7 @@ export class MockSuggestionRepository implements SuggestionRepository {
   }
 
   private async open(): Promise<IDBPDatabase<DemoDB>> {
-    return this.options.database.open();
+    return openAuthorizedDemoDatabase(this.options.database, { userId: this.options.userId, workspaceId: this.options.workspaceId });
   }
 
   async listSuggestions(

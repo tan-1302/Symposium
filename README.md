@@ -4,9 +4,18 @@
 for observations, relationships and research.
 
 > **Milestone status:** Frontend **FE-10 (Profile and Settings) and FE-11
-> (Administrative interface)** are implemented on `frontend-dev` (local
-> checkpoints `0e50840` and `70b5d34`, final closure commit HEAD; not pushed or
-> merged; awaiting combined independent acceptance). FE-10 delivers the
+> (Administrative interface)** were implemented on `frontend-dev` (local
+> checkpoints `0e50840` and `70b5d34`, closure `914d025`). Independent acceptance
+> identified two P1 security defects (locked Stage 2 source leakage through
+> export; disabled accounts retaining protected access). **R1 security closure**
+> is now implemented on `frontend-dev` (corrective commit HEAD; not pushed or
+> merged; awaiting corrective independent acceptance): export reuses the
+> centralized authorized research projection for preview and downloaded bytes,
+> and every protected mock repository transaction enforces persisted active
+> account/workspace/role status in the same IndexedDB transaction, with session
+> epoch invalidation, authoritative restoration and explicit re-authentication
+> after re-enable. See
+> [`docs/FE-10-FE-11-R1-SECURITY-CORRECTIVE-REPORT.md`](docs/FE-10-FE-11-R1-SECURITY-CORRECTIVE-REPORT.md). FE-10 delivers the
 > persisted profile editor, real workspace statistics, safe recent activity,
 > collections, versioned settings/preferences, write-only simulated BYOK
 > credential metadata, honest usage/sponsorship views and the mock
@@ -16,10 +25,10 @@ for observations, relationships and research.
 > ceilings, validated usage policies, redacted generation monitoring and
 > append-only safe audit) with repository/service authorization as well as
 > route guards. Both milestones preserve the accepted FE-08/FE-09 R3 dataset
-> revisions and IndexedDB v9 schema without a migration. **461 automated tests
-> pass (1 gated PostgreSQL suite skipped)**; FE-10 (16 groups), FE-11
-> (15 groups), FE-08 (13), FE-09 (15), FE-03C (14) and `verify:regression` (18)
-> pass on the production build. The frontend remains on the IndexedDB demo
+> revisions and IndexedDB v9 schema without a migration. **467 automated tests
+> pass (1 gated PostgreSQL suite skipped)**; FE-10 (17 groups), FE-11
+> (17 groups), FE-08 (13), FE-09 (15), FE-03C (14) and `verify:regression` (18)
+> pass on the production build (plus R1 FE-04 20, FE-05 21, FE-06 16). The frontend remains on the IndexedDB demo
 > adapter: no live Supabase/HTTP/provider integration, real credentials,
 > billing or server-side authorization is activated yet (FE-12). See
 > [`docs/FE-10-FE-11-REQUIREMENTS-MATRIX.md`](docs/FE-10-FE-11-REQUIREMENTS-MATRIX.md),

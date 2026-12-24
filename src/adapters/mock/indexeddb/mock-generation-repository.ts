@@ -41,6 +41,7 @@ import {
 
 import type { GenerationRepository } from "@/application/ports/generation-repository";
 import type { DemoDatabase } from "@/adapters/mock/indexeddb/demo-database";
+import { openAuthorizedDemoDatabase } from "@/adapters/mock/indexeddb/authorized-database";
 import type {
   ConnectionMemberRecord,
   ConnectionRecord,
@@ -161,7 +162,7 @@ export class MockGenerationRepository implements GenerationRepository {
   }
 
   private async open(): Promise<IDBPDatabase<DemoDB>> {
-    return this.options.database.open();
+    return openAuthorizedDemoDatabase(this.options.database, { userId: this.options.userId, workspaceId: this.options.workspaceId });
   }
 
   private owns(job: GenerationJobRecord | undefined): job is GenerationJobRecord {

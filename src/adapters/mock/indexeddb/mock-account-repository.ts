@@ -51,9 +51,13 @@ import {
 import { isGenerationJobActive } from "@/domain/generation";
 import type { AccountServiceApi } from "@/application/services/account-service";
 import type { DemoDatabase } from "@/adapters/mock/indexeddb/demo-database";
+import { openAuthorizedDemoDatabase } from "@/adapters/mock/indexeddb/authorized-database";
 import type {
   DemoDB,
   GenerationQuotaRecord,
+  RevisionRecord,
+  SourceRecord,
+  SourceLinkRecord,
 } from "@/adapters/mock/indexeddb/schema";
 import {
   accountKey,
@@ -76,6 +80,14 @@ import {
   syntheticMaskedSuffix,
   type MetaStoreLike,
 } from "@/adapters/mock/indexeddb/account-meta";
+import {
+  normalizeAuthorizedSourceLink,
+  parseSourceRecordForWorkspace,
+  projectAuthorizedRevision,
+  revisionKey,
+  toExportableSource,
+  type ResearchProjectionReader,
+} from "@/adapters/mock/indexeddb/research-projection";
 import { providerConfigSchema } from "@/domain/admin";
 import {
   abortIfAborted,
@@ -90,6 +102,8 @@ export interface MockAccountRepositoryOptions {
   readonly createId?: () => UUID;
   readonly beforeRead?: () => void;
   readonly beforeWrite?: () => void;
+  /** Demo-only deterministic barrier used to verify export snapshot isolation. */
+  readonly beforeExportSnapshotWait?: () => Promise<void>;
 }
 
 const storedCredentialSchema = z
@@ -114,7 +128,7 @@ export class MockAccountRepository implements AccountServiceApi {
   }
 
   private async open(): Promise<IDBPDatabase<DemoDB>> {
-    return this.options.database.open();
+    return openAuthorizedDemoDatabase(this.options.database, { userId: this.options.userId, workspaceId: this.options.workspaceId });
   }
 
   private meta(store: { objectStore(name: "meta"): unknown }): MetaStoreLike {
@@ -732,38 +746,20 @@ export class MockAccountRepository implements AccountServiceApi {
         .index("by-workspace")
         .getAll(workspaceId);
       const allRevisions = await tx.objectStore("revisions").getAll();
-      const revisions = allRevisions.filter(
-        (record) => record.workspaceId === workspaceId,
-      );
-      const reveals = await tx
+      const rawReveals = await tx
         .objectStore("reveals")
         .index("by-entity")
-        .getAll(IDBKeyRange.bound([workspaceId, userId], [workspaceId, userId, "\uffff"]));
-      const revealKeys = new Set(
-        reveals
-          .filter(
-            (record) =>
-              record.workspaceId === workspaceId && record.userId === userId,
-          )
-          .map(
-            (record) =>
-              `${record.entityType}:${record.entityId}:${record.revisionId}`,
+        .getAll(
+          IDBKeyRange.bound(
+            [workspaceId, userId],
+            [workspaceId, userId, "\uffff"],
           ),
-      );
-      const sources = await tx
+        );
+      const rawSources = await tx
         .objectStore("sources")
         .index("by-workspace")
         .getAll(workspaceId);
       const allSourceLinks = await tx.objectStore("sourceLinks").getAll();
-      const sourceLinks = allSourceLinks.filter(
-        (record) =>
-          record.workspaceId === workspaceId &&
-          (record.visibility === "pre_reveal" ||
-            (record.revisionId !== null &&
-              revealKeys.has(
-                `${record.entityType}:${record.entityId}:${record.revisionId}`,
-              ))),
-      );
       const researchEntries = await tx
         .objectStore("researchEntries")
         .index("by-workspace-updated")
@@ -800,27 +796,292 @@ export class MockAccountRepository implements AccountServiceApi {
         .objectStore("activityEvents")
         .index("by-workspace")
         .getAll(workspaceId);
+      await this.options.beforeExportSnapshotWait?.();
       await tx.done;
+
+      const scopedObservations = observations.filter(
+        (record) => record.workspaceId === workspaceId,
+      );
+      const scopedConnections = connections.filter(
+        (record) => record.workspaceId === workspaceId,
+      );
+      const observationMap = new Map(
+        scopedObservations.map((record) => [record.id, record]),
+      );
+      const connectionMap = new Map(
+        scopedConnections.map((record) => [record.id, record]),
+      );
+      const entityRefs = new Map<
+        string,
+        { readonly type: "observation" | "connection"; readonly id: UUID }
+      >();
+      for (const record of scopedObservations) {
+        entityRefs.set(`observation:${record.id}`, {
+          type: "observation",
+          id: record.id,
+        });
+      }
+      for (const record of scopedConnections) {
+        entityRefs.set(`connection:${record.id}`, {
+          type: "connection",
+          id: record.id,
+        });
+      }
+
+      const workspaceRevisions = allRevisions.filter(
+        (record) => record.workspaceId === workspaceId,
+      );
+      const revisionMap = new Map<UUID, RevisionRecord>(
+        workspaceRevisions.map((record) => [record.id, record]),
+      );
+
+      const validSources = new Map<UUID, SourceRecord>();
+      for (const rawSource of rawSources) {
+        const parsed = parseSourceRecordForWorkspace(rawSource, workspaceId);
+        if (parsed) validSources.set(parsed.id, parsed);
+      }
+
+      const revealsByKey = new Map<string, unknown>();
+      for (const rawReveal of rawReveals) {
+        if (
+          rawReveal &&
+          typeof rawReveal === "object" &&
+          typeof (rawReveal as { key?: unknown }).key === "string"
+        ) {
+          const key = (rawReveal as { key: string }).key;
+          if (
+            !key.includes(`:${userId}:`) ||
+            !key.startsWith(`${workspaceId}:`)
+          ) {
+            continue;
+          }
+          revealsByKey.set(key, rawReveal);
+        }
+      }
+
+      const linksByEntity = new Map<string, unknown[]>();
+      for (const rawLink of allSourceLinks) {
+        if (
+          !rawLink ||
+          typeof rawLink !== "object" ||
+          (rawLink as Partial<SourceLinkRecord>).workspaceId !== workspaceId
+        ) {
+          continue;
+        }
+        const candidate = rawLink as Partial<SourceLinkRecord>;
+        if (typeof candidate.entityId !== "string") continue;
+        const key = `${String(candidate.entityType)}:${candidate.entityId}`;
+        const list = linksByEntity.get(key) ?? [];
+        list.push(rawLink);
+        linksByEntity.set(key, list);
+      }
+
+      // Snapshot reader over the transaction's consistent view. Unknown stores
+      // and indexes fail closed with empty/undefined results.
+      const snapshotReader: ResearchProjectionReader = {
+        get: async <T>(store: string, key: unknown) => {
+          if (store === "observations") {
+            return observationMap.get(key as UUID) as T | undefined;
+          }
+          if (store === "connections") {
+            return connectionMap.get(key as UUID) as T | undefined;
+          }
+          if (store === "revisions") {
+            return revisionMap.get(key as UUID) as T | undefined;
+          }
+          if (store === "sources") {
+            return validSources.get(key as UUID) as T | undefined;
+          }
+          if (store === "reveals") {
+            return revealsByKey.get(key as string) as T | undefined;
+          }
+          return undefined;
+        },
+        getAllFromIndex: async <T>(
+          store: string,
+          index: string,
+          query: unknown,
+        ) => {
+          if (store === "sourceLinks" && index === "by-entity") {
+            const [ws, entityType, entityId] = query as [
+              string,
+              string,
+              string,
+            ];
+            if (ws !== workspaceId) return [] as T[];
+            return (linksByEntity.get(`${entityType}:${entityId}`) ??
+              []) as T[];
+          }
+          return [] as T[];
+        },
+      };
 
       const includeRevealed =
         settings.preferences.privacy.includeRevealedStageTwoInExport;
-      const exportRevisions = revisions.map((record) => {
-        const revealed = revealKeys.has(
-          `${record.entityType}:${record.entityId}:${record.id}`,
+      const projectionScope = {
+        workspaceId,
+        userId,
+        allowRevealedStageTwo: includeRevealed,
+      };
+
+      interface RevisionProjectionInfo {
+        readonly revision: RevisionRecord;
+        readonly actualRevealed: boolean;
+        readonly effectiveRevealed: boolean;
+      }
+      const revisionProjectionMap = new Map<string, RevisionProjectionInfo>();
+      const exportRevisions = [];
+
+      for (const revision of workspaceRevisions) {
+        const entityRef =
+          revision.entityType === "observation"
+            ? entityRefs.get(`observation:${revision.entityId}`)
+            : entityRefs.get(`connection:${revision.entityId}`);
+        if (!entityRef || entityRef.type !== revision.entityType) continue;
+
+        // Shared authoritative projection: stage2 content, reveal state and
+        // sources all come from the same centralized authorization logic used
+        // by LearningRepository.
+        const projection = await projectAuthorizedRevision(
+          snapshotReader,
+          projectionScope,
+          entityRef,
+          revision,
         );
-        return {
-          id: record.id,
-          entityType: record.entityType,
-          entityId: record.entityId,
-          revisionNo: record.revisionNo,
-          schemaVersion: record.schemaVersion,
-          provenance: record.provenance,
-          createdAt: record.createdAt,
-          stage1: record.stage1,
-          stage2: includeRevealed && revealed ? record.stage2 : null,
-          stage2Included: includeRevealed && revealed && record.stage2 !== null,
-        };
-      });
+        revisionProjectionMap.set(
+          revisionKey(revision.entityType, revision.entityId, revision.id),
+          {
+            revision,
+            actualRevealed: projection.actualRevealed,
+            effectiveRevealed: projection.effectiveRevealed,
+          },
+        );
+        const revealedContent =
+          projection.learning.stage2.state === "revealed"
+            ? projection.learning.stage2.content
+            : null;
+        exportRevisions.push({
+          id: revision.id,
+          entityType: revision.entityType,
+          entityId: revision.entityId,
+          revisionNo: revision.revisionNo,
+          schemaVersion: revision.schemaVersion,
+          provenance: revision.provenance,
+          createdAt: revision.createdAt,
+          stage1: projection.learning.stage1,
+          stage2: revealedContent,
+          stage2Included:
+            revision.stage2 !== null &&
+            projection.learning.stage2.state === "revealed",
+        });
+      }
+
+      // Authorize each source link independently through the shared reveal /
+      // visibility rules. Only links referencing existing workspace entities,
+      // existing revisions (when scoped) and valid sources are exported.
+      const exportLinks: {
+        sourceId: UUID;
+        entityType: string;
+        entityId: UUID;
+        revisionId: UUID | null;
+        citationKey: string | null;
+        visibility: "pre_reveal" | "post_reveal";
+      }[] = [];
+      const referencedSourceIds = new Set<UUID>();
+      const seenLinkKeys = new Set<string>();
+      const allLinks = [...linksByEntity.values()].flat();
+
+      for (const rawLink of allLinks) {
+        if (!rawLink || typeof rawLink !== "object") continue;
+        const candidate = rawLink as Partial<SourceLinkRecord>;
+        if (candidate.workspaceId !== workspaceId) continue;
+        if (
+          candidate.entityType !== "observation" &&
+          candidate.entityType !== "connection"
+        ) {
+          continue;
+        }
+        if (typeof candidate.entityId !== "string") continue;
+        const entityRef = entityRefs.get(
+          `${candidate.entityType}:${candidate.entityId}`,
+        );
+        if (!entityRef) continue;
+
+        let authRevisionId: UUID | null = null;
+        let effectiveRevealed = false;
+        if (candidate.revisionId === null) {
+          authRevisionId = null;
+        } else if (typeof candidate.revisionId === "string") {
+          const info = revisionProjectionMap.get(
+            revisionKey(
+              candidate.entityType,
+              candidate.entityId,
+              candidate.revisionId,
+            ),
+          );
+          if (!info) continue;
+          authRevisionId = candidate.revisionId;
+          effectiveRevealed = info.effectiveRevealed;
+        } else {
+          continue;
+        }
+
+        const link = normalizeAuthorizedSourceLink(rawLink, {
+          workspaceId,
+          entityRef,
+          revisionId: authRevisionId,
+          effectiveRevealed,
+        });
+        if (!link) continue;
+        const source = validSources.get(link.sourceId);
+        if (!source) continue;
+        const linkDedupeKey = [
+          link.sourceId,
+          link.entityType,
+          link.entityId,
+          link.revisionId ?? "manual",
+          link.visibility,
+          link.citationKey ?? "",
+        ].join(":");
+        if (seenLinkKeys.has(linkDedupeKey)) continue;
+        seenLinkKeys.add(linkDedupeKey);
+        exportLinks.push({
+          sourceId: link.sourceId,
+          entityType: link.entityType,
+          entityId: link.entityId,
+          revisionId: link.revisionId,
+          citationKey: link.citationKey,
+          visibility: link.visibility,
+        });
+        referencedSourceIds.add(link.sourceId);
+      }
+
+      const exportSources = [...validSources.values()]
+        .filter((source) => referencedSourceIds.has(source.id))
+        .map((source) => toExportableSource(source))
+        .filter((source): source is NonNullable<typeof source> => Boolean(source));
+
+      const exportReveals = includeRevealed
+        ? workspaceRevisions.flatMap((revision) => {
+            const info = revisionProjectionMap.get(
+              revisionKey(revision.entityType, revision.entityId, revision.id),
+            );
+            if (!info?.actualRevealed) return [];
+            const reveal = revealsByKey.get(
+              `${workspaceId}:${userId}:${revision.entityType}:${revision.entityId}:${revision.id}`,
+            ) as { revealedAt?: unknown } | undefined;
+            if (!reveal || typeof reveal.revealedAt !== "string") return [];
+            return [
+              {
+                entityType: revision.entityType,
+                entityId: revision.entityId,
+                revisionId: revision.id,
+                revealedAt: reveal.revealedAt,
+              },
+            ];
+          })
+        : [];
+
       const noteEntityMap = new Map<string, { type: string; id: string }[]>();
       for (const link of noteEntities) {
         if (link.workspaceId !== workspaceId) continue;
@@ -852,41 +1113,24 @@ export class MockAccountRepository implements AccountServiceApi {
         workspace: workspace
           ? { id: workspace.id, name: workspace.name }
           : { id: workspaceId, name: account.workspaceName },
-        observations: observations
-          .filter((record) => record.workspaceId === workspaceId)
-          .map(({ workspaceId: _workspace, createdBy: _createdBy, ...record }) => {
+        observations: scopedObservations.map(
+          ({ workspaceId: _workspace, createdBy: _createdBy, ...record }) => {
             void _workspace;
             void _createdBy;
             return record;
-          }),
-        connections: connections
-          .filter((record) => record.workspaceId === workspaceId)
-          .map(({ workspaceId: _workspace, createdBy: _createdBy, ...record }) => {
+          },
+        ),
+        connections: scopedConnections.map(
+          ({ workspaceId: _workspace, createdBy: _createdBy, ...record }) => {
             void _workspace;
             void _createdBy;
             return record;
-          }),
+          },
+        ),
         revisions: exportRevisions,
-        reveals: reveals
-          .filter(
-            (record) =>
-              record.workspaceId === workspaceId && record.userId === userId,
-          )
-          .map((record) => ({
-            entityType: record.entityType,
-            entityId: record.entityId,
-            revisionId: record.revisionId,
-            revealedAt: record.revealedAt,
-          })),
-        sources: sources.filter((record) => record.workspaceId === workspaceId),
-        sourceLinks: sourceLinks.map((record) => ({
-          sourceId: record.sourceId,
-          entityType: record.entityType,
-          entityId: record.entityId,
-          revisionId: record.revisionId,
-          citationKey: record.citationKey,
-          visibility: record.visibility,
-        })),
+        reveals: exportReveals,
+        sources: exportSources,
+        sourceLinks: exportLinks,
         researchEntries: researchEntries
           .filter((record) => record.workspaceId === workspaceId)
           .map(({ workspaceId: _workspace, createdBy: _createdBy, ...record }) => {
@@ -896,15 +1140,22 @@ export class MockAccountRepository implements AccountServiceApi {
           }),
         notes: notes
           .filter((record) => record.workspaceId === workspaceId)
-          .map(({ workspaceId: _workspace, createdBy: _createdBy, plainText: _plain, ...record }) => {
-            void _workspace;
-            void _createdBy;
-            void _plain;
-            return {
-              ...record,
-              entities: noteEntityMap.get(record.id) ?? [],
-            };
-          }),
+          .map(
+            ({
+              workspaceId: _workspace,
+              createdBy: _createdBy,
+              plainText: _plain,
+              ...record
+            }) => {
+              void _workspace;
+              void _createdBy;
+              void _plain;
+              return {
+                ...record,
+                entities: noteEntityMap.get(record.id) ?? [],
+              };
+            },
+          ),
         checklists: checklists
           .filter((record) => record.workspaceId === workspaceId)
           .map(({ workspaceId: _workspace, createdBy: _createdBy, ...record }) => {
@@ -967,15 +1218,12 @@ export class MockAccountRepository implements AccountServiceApi {
         })),
       };
       const counts = {
-        observations: observations.filter(
-          (record) => record.workspaceId === workspaceId,
-        ).length,
-        connections: connections.filter(
-          (record) => record.workspaceId === workspaceId,
-        ).length,
+        observations: scopedObservations.length,
+        connections: scopedConnections.length,
         revisions: exportRevisions.length,
-        revealedRevisions: exportRevisions.filter((item) => item.stage2Included)
-          .length,
+        revealedRevisions: exportRevisions.filter(
+          (item) => item.stage2Included,
+        ).length,
         researchEntries: researchEntries.filter(
           (record) => record.workspaceId === workspaceId,
         ).length,
@@ -996,7 +1244,9 @@ export class MockAccountRepository implements AccountServiceApi {
           exportedAt: now,
           counts,
           excluded: [
-            "Locked Stage 2 content for revisions you have not revealed",
+            "Locked Stage 2 content and post-reveal sources for revisions you have not revealed",
+            "Post-reveal sources when revealed Stage 2 export is disabled in privacy preferences",
+            "Malformed or unverifiable source visibility/source metadata (failed closed)",
             "Provider credentials and credential metadata",
             "Administrator configuration, sponsorship grants and audit records",
             "Private attachment binary content",
@@ -1010,4 +1260,5 @@ export class MockAccountRepository implements AccountServiceApi {
       throw error;
     }
   }
+
 }

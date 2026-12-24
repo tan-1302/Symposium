@@ -37,7 +37,10 @@ import {
 } from "@/domain/account";
 import { ThemeSwitcher } from "@/features/theme/theme-switcher";
 import { useAuthActions } from "@/features/auth/use-auth-actions";
-import { useAccountMutationSync } from "@/features/account/account-sync";
+import {
+  broadcastAccountMutation,
+  useAccountMutationSync,
+} from "@/features/account/account-sync";
 import { CredentialsSection } from "@/features/settings/components/credentials-section";
 import { UsageSection } from "@/features/settings/components/usage-section";
 import {
@@ -226,7 +229,7 @@ function DeleteDemoAccountDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const runtime = useApplicationRuntime();
-  const { signOut } = useAuthActions();
+  const { clearActorState, signOut } = useAuthActions();
   const [confirmation, setConfirmation] = React.useState("");
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -242,10 +245,14 @@ function DeleteDemoAccountDialog({
     setPending(true);
     setError(null);
     try {
-      await signOut();
+      // Cancel/clear actor queries first, reset while this route is still
+      // mounted (avoiding a concurrent login-layout DB transaction racing the
+      // destructive delete), then complete sign-out/navigation.
+      await clearActorState();
       if (runtime.capabilities.demo) {
         await runtime.capabilities.demo.resetDemoData();
       }
+      await signOut();
       closeDialog();
     } catch (cause) {
       setError(toUserMessage(cause));
@@ -380,6 +387,11 @@ function PreferencesForm() {
         settingsKey(session.workspaceId, session.userId),
         saved,
       );
+      queryClient.removeQueries({
+        queryKey: exportPreviewKey(session.workspaceId, session.userId),
+        exact: false,
+      });
+      broadcastAccountMutation(session, ["settings", "export"]);
       setDraft(null);
       setDraftVersion(null);
       setFeedback(`Preferences saved (version ${saved.version}).`);

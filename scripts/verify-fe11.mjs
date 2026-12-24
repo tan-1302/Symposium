@@ -298,6 +298,60 @@ async function seedAudits(page, count) {
   }, count);
 }
 
+async function setPersistedAccountStatus(page, userId, status, broadcast) {
+  await page.evaluate(
+    async ({ userId, status, broadcast }) => {
+      const names = (await indexedDB.databases())
+        .map((item) => item.name)
+        .filter((name) => name && name.startsWith("symposium-demo"));
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open(names[0]);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const tx = db.transaction(["meta"], "readwrite");
+      const store = tx.objectStore("meta");
+      const requestValue = (request) =>
+        new Promise((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      const key = `fe10:account:${userId}`;
+      const record = await requestValue(store.get(key));
+      const account = record.value;
+      await requestValue(
+        store.put({
+          key,
+          value: {
+            ...account,
+            status,
+            version: account.version + 1,
+            updatedAt: new Date().toISOString(),
+          },
+        }),
+      );
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+      db.close();
+      if (broadcast) {
+        const channel = new BroadcastChannel("symposium.account.status.v1");
+        channel.postMessage({
+          kind: "account-status",
+          userId,
+          status,
+          at: new Date().toISOString(),
+        });
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        channel.close();
+      }
+    },
+    { userId, status, broadcast },
+  );
+}
+
 /* ------------------------------------------------------------------------- */
 /* Scenario A: protected admin boundary and accurate overview                */
 /* ------------------------------------------------------------------------- */
@@ -808,6 +862,143 @@ async function seedAudits(page, count) {
   await waitForIncludes(page, '[data-testid="sponsorship-status-exa"]', "Sponsorship revoked");
   log("FE-11 sponsorship revocation is reflected in user-facing settings");
   await context.close();
+}
+
+/* ------------------------------------------------------------------------- */
+/* Scenario D: disabled-account browser lifecycle and cache invalidation     */
+/* ------------------------------------------------------------------------- */
+{
+  // Disable with prompt cross-tab notification while the account has protected
+  // graph data loaded/cached.
+  const { context, page } = await freshPage("fe11-disabled-notify");
+  await page.goto(`${baseUrl}/playground`, { waitUntil: "networkidle" });
+  await page.getByTestId("graph-page-status").waitFor({ timeout: 20_000 });
+  await page.waitForFunction(
+    () => {
+      const status = document.querySelector('[data-testid="graph-page-status"]');
+      return Number(status?.getAttribute("data-total-nodes") ?? "0") > 0;
+    },
+    undefined,
+    { timeout: 20_000 },
+  );
+  const cacheBefore = JSON.stringify(await queryCacheEntries(page));
+  assert.ok(cacheBefore.includes("graph"), "positive control: graph cache populated before disable");
+  const otherTab = await context.newPage();
+  harness.watch(otherTab, "fe11-disabled-admin-source");
+  await otherTab.goto(`${baseUrl}/home`, { waitUntil: "networkidle" });
+  await setPersistedAccountStatus(otherTab, IDS.userA, "disabled", true);
+  await page.waitForURL(/\/login\?expired=1/, { timeout: 20_000 });
+  await waitForIncludes(page, '[data-testid="login-expired-notice"]', "session expired");
+  // Cached protected data must be cleared and absent from rendered output.
+  assert.equal((await queryCacheEntries(page)).length, 0, "query cache must clear on disablement");
+  const loginBody = await page.locator("body").innerText();
+  assert.ok(!loginBody.includes("Fourier Analysis"));
+  assert.ok(!loginBody.includes("Researcher identity"));
+  // Disabled account cannot sign in again.
+  await page.getByTestId("login-email").fill("avery@symposium.test");
+  await page.getByTestId("login-password").fill("demo-value");
+  await page.getByTestId("login-submit").click();
+  await waitForIncludes(page, '[data-testid="login-error"]', "disabled");
+  // Switching to another active account works and is isolated.
+  await page.getByTestId("login-demo-account-rowan.diaz").waitFor({ timeout: 15_000 });
+  await page.getByTestId("login-demo-account-rowan.diaz").click();
+  await page.waitForFunction(
+    () => !window.location.pathname.startsWith("/login"),
+    undefined,
+    { timeout: 20_000 },
+  );
+  await page.waitForLoadState("networkidle");
+  await page.goto(`${baseUrl}/profile`, { waitUntil: "networkidle" });
+  await waitForIncludes(page, '[data-testid="profile-display-name"]', "Rowan Diaz");
+  const rowanCache = JSON.stringify(await queryCacheEntries(page));
+  assert.ok(!rowanCache.includes(IDS.userA));
+  assert.ok(!rowanCache.includes(IDS.workspaceA));
+  await otherTab.close();
+  await context.close();
+  log("FE-11 disabled account with cross-tab notification loses cached access, cannot sign in, and active account switch works");
+
+  // Disable WITHOUT notification: explicit session restoration, SPA protected
+  // navigation, full page reload, and explicit reauthentication policy.
+  const second = await freshPage("fe11-disabled-no-notify");
+  const target = second.page;
+  await target.goto(`${baseUrl}/playground`, { waitUntil: "networkidle" });
+  await target.getByTestId("graph-page-status").waitFor({ timeout: 20_000 });
+  await target.waitForFunction(
+    () => {
+      const status = document.querySelector('[data-testid="graph-page-status"]');
+      return Number(status?.getAttribute("data-total-nodes") ?? "0") > 0;
+    },
+    undefined,
+    { timeout: 20_000 },
+  );
+
+  // 1) Disable silently, then trigger authoritative session restoration.
+  await setPersistedAccountStatus(target, IDS.userA, "disabled", false);
+  await target.evaluate(() => window.__SYMPOSIUM_DEMO__.auth.restore());
+  await target.waitForURL(/\/login\?expired=1/, { timeout: 20_000 });
+  assert.equal((await queryCacheEntries(target)).length, 0);
+  assert.ok(!(await target.locator("body").innerText()).includes("Fourier Analysis"));
+
+  // 2) Re-enable requires explicit sign-in; then disable silently again and
+  // attempt an SPA navigation to a protected route with cached data present.
+  await setPersistedAccountStatus(target, IDS.userA, "active", false);
+  await target.getByTestId("login-demo-account-avery.chen").waitFor({ timeout: 15_000 });
+  await target.getByTestId("login-demo-account-avery.chen").click();
+  await target.waitForFunction(
+    () => !window.location.pathname.startsWith("/login"),
+    undefined,
+    { timeout: 20_000 },
+  );
+  await target.goto(`${baseUrl}/playground`, { waitUntil: "networkidle" });
+  await target.getByTestId("graph-page-status").waitFor({ timeout: 20_000 });
+  await target.waitForFunction(
+    () => {
+      const status = document.querySelector('[data-testid="graph-page-status"]');
+      return Number(status?.getAttribute("data-total-nodes") ?? "0") > 0;
+    },
+    undefined,
+    { timeout: 20_000 },
+  );
+  await setPersistedAccountStatus(target, IDS.userA, "disabled", false);
+  // Navigate directly to another protected route (if focus/visibility
+  // revalidation has not already invalidated the session, exercise the SPA
+  // route-change revalidation path).
+  await target.evaluate(() => {
+    const notesLink = document.querySelector('a[href="/notes"]');
+    if (notesLink instanceof HTMLElement) notesLink.click();
+  });
+  await target.waitForURL(/\/login\?expired=1/, { timeout: 20_000 });
+  await waitForIncludes(target, '[data-testid="login-expired-notice"]', "session expired");
+  assert.equal((await queryCacheEntries(target)).length, 0);
+  assert.ok(!(await target.locator("body").innerText()).includes("Research notebook"));
+
+  // 3) Full page reload of a protected route after disablement fails closed.
+  await target.goto(`${baseUrl}/playground`, { waitUntil: "networkidle" });
+  await target.waitForURL(/\/login\?expired=1/, { timeout: 20_000 });
+  await waitForIncludes(target, '[data-testid="login-expired-notice"]', "session expired");
+  assert.ok(!(await target.locator("body").innerText()).includes("Fourier Analysis"));
+
+  // 4) Re-enable + explicit sign-in restores legitimate access.
+  await setPersistedAccountStatus(target, IDS.userA, "active", false);
+  await target.getByTestId("login-demo-account-avery.chen").waitFor({ timeout: 15_000 });
+  await target.getByTestId("login-demo-account-avery.chen").click();
+  await target.waitForFunction(
+    () => !window.location.pathname.startsWith("/login"),
+    undefined,
+    { timeout: 20_000 },
+  );
+  await target.goto(`${baseUrl}/playground`, { waitUntil: "networkidle" });
+  await target.getByTestId("graph-page-status").waitFor({ timeout: 20_000 });
+  await target.waitForFunction(
+    () => {
+      const status = document.querySelector('[data-testid="graph-page-status"]');
+      return Number(status?.getAttribute("data-total-nodes") ?? "0") > 0;
+    },
+    undefined,
+    { timeout: 20_000 },
+  );
+  await second.context.close();
+  log("FE-11 disabled account without notification fails closed on restore, SPA navigation and reload; explicit re-auth restores access");
 }
 
 assert.deepEqual(consoleErrors, [], `Browser console errors: ${consoleErrors.join(" | ")}`);

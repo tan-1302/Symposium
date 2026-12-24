@@ -56,6 +56,7 @@ import type {
   GraphQuery,
 } from "@/application/ports/graph-repository";
 import type { DemoDatabase } from "@/adapters/mock/indexeddb/demo-database";
+import { openAuthorizedDemoDatabase } from "@/adapters/mock/indexeddb/authorized-database";
 import {
   toConnectionEntity,
   toGraphLinkDto,
@@ -428,7 +429,7 @@ export class MockGraphRepository implements GraphManagementRepository {
   }
 
   private async open(): Promise<IDBPDatabase<DemoDB>> {
-    return this.options.database.open();
+    return openAuthorizedDemoDatabase(this.options.database, { userId: this.options.userId, workspaceId: this.options.workspaceId });
   }
 
   async getGraph(
