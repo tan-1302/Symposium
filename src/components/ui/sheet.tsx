@@ -5,6 +5,7 @@ import * as SheetPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { FocusRestoreBoundary } from "@/components/ui/use-restore-focus";
 
 function Sheet(props: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;
@@ -62,16 +63,18 @@ function SheetContent({
         )}
         {...props}
       >
-        {children}
-        {showCloseButton ? (
-          <SheetPrimitive.Close
-            data-glass=""
-            className="glass glass-interactive absolute top-4 right-4 flex size-11 items-center justify-center rounded-full text-muted-foreground outline-none focus-ring"
-            aria-label="Close panel"
-          >
-            <X className="size-5" strokeWidth={1.75} />
-          </SheetPrimitive.Close>
-        ) : null}
+        <FocusRestoreBoundary>
+          {children}
+          {showCloseButton ? (
+            <SheetPrimitive.Close
+              data-glass=""
+              className="glass glass-interactive absolute top-4 right-4 flex size-11 items-center justify-center rounded-full text-muted-foreground outline-none focus-ring"
+              aria-label="Close panel"
+            >
+              <X className="size-5" strokeWidth={1.75} />
+            </SheetPrimitive.Close>
+          ) : null}
+        </FocusRestoreBoundary>
       </SheetPrimitive.Content>
     </SheetPortal>
   );

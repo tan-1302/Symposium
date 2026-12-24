@@ -777,7 +777,7 @@ export function NoteEditor({ noteId }: { noteId: string }) {
             data-testid="note-conflict-panel"
             className="rounded-2xl border border-hairline bg-surface-recessed px-4 py-4"
           >
-            <h2 className="text-title-md font-medium text-foreground">
+            <h2 className="font-serif text-title-md font-semibold text-foreground">
               This note changed elsewhere
             </h2>
             <p className="mt-1 text-ui-sm text-muted-foreground">
@@ -853,7 +853,7 @@ export function NoteEditor({ noteId }: { noteId: string }) {
                     setAutoSavePaused(false);
                     setTitle(event.target.value);
                   }}
-                  className="h-14 text-title-md"
+                  className="h-12 font-serif text-title-lg"
                 />
               </label>
               <label className="flex flex-col gap-1.5">
@@ -870,14 +870,14 @@ export function NoteEditor({ noteId }: { noteId: string }) {
                     setAutoSavePaused(false);
                     setTagsInput(event.target.value);
                   }}
-                  className="h-10"
+                  className="h-11"
                 />
               </label>
             </div>
 
             <div className="surface-card flex flex-col gap-4 rounded-2xl p-4 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-title-md font-medium text-foreground">
+                <h2 className="font-serif text-title-md font-semibold text-foreground">
                   Structured content
                 </h2>
                 <span className="text-caption text-subtle-foreground">
@@ -904,7 +904,7 @@ export function NoteEditor({ noteId }: { noteId: string }) {
             >
               <h2
                 id="note-associations-heading"
-                className="mb-3 text-title-md font-medium text-foreground"
+                className="mb-3 font-serif text-title-md font-semibold text-foreground"
               >
                 Knowledge associations
               </h2>
@@ -925,7 +925,7 @@ export function NoteEditor({ noteId }: { noteId: string }) {
             >
               <h2
                 id="note-attachments-heading"
-                className="mb-3 text-title-md font-medium text-foreground"
+                className="mb-3 font-serif text-title-md font-semibold text-foreground"
               >
                 Attachments
               </h2>
@@ -946,7 +946,7 @@ export function NoteEditor({ noteId }: { noteId: string }) {
             >
               <h2
                 id="note-meta-heading"
-                className="mb-2 text-title-md font-medium text-foreground"
+                className="mb-2 font-serif text-title-md font-semibold text-foreground"
               >
                 Saved version
               </h2>

@@ -44,7 +44,7 @@ export function WorkspaceBacklinks({ entityRef }: { entityRef: EntityRef }) {
         </div>
         {notes.isPending && notes.items.length === 0 ? (
           <p role="status" className="mt-2 text-caption text-subtle-foreground">
-            Loading linked notesâ€¦
+            Loading linked notes…
           </p>
         ) : notes.isError && notes.items.length === 0 ? (
           <div role="alert" className="mt-2 flex items-center gap-2">

@@ -159,7 +159,7 @@ function renderBlockNode(
       return (
         <p
           key={key}
-          className="my-3.5 whitespace-pre-wrap break-words text-[17px] leading-[1.8] text-muted-foreground"
+          className="my-4 max-w-[68ch] whitespace-pre-wrap break-words text-reading text-muted-foreground"
         >
           {(node.content ?? []).map((child, index) =>
             renderInlineNode(child, `${key}-${index}`),
@@ -172,9 +172,9 @@ function renderBlockNode(
         level <= 1 ? "h2" : level === 2 ? "h3" : level === 3 ? "h4" : "h5";
       const className =
         level <= 1
-          ? "mt-7 mb-3 text-heading font-medium tracking-[-0.015em] text-foreground"
+          ? "mt-7 mb-3 font-serif text-heading font-medium tracking-[-0.01em] text-foreground"
           : level === 2
-            ? "mt-6 mb-2.5 text-title-lg font-medium tracking-[-0.01em] text-foreground"
+            ? "mt-6 mb-2.5 font-serif text-title-lg font-medium tracking-[-0.01em] text-foreground"
             : "mt-5 mb-2 text-title font-medium text-foreground";
       return (
         <Tag key={key} className={`${className} whitespace-pre-wrap break-words`}>
@@ -224,7 +224,7 @@ function renderBlockNode(
       return (
         <blockquote
           key={key}
-          className="my-5 border-l-2 border-hairline-strong pl-5 font-serif text-ui-lg leading-[1.8] text-muted-foreground"
+          className="my-6 max-w-[64ch] rounded-r-xl border-l-2 border-hairline-strong bg-tint py-2 pr-4 pl-5 font-serif text-reading text-foreground italic"
         >
           {(node.content ?? []).map((child, index) =>
             renderBlockNode(child, `${key}-${index}`, resolveAttachmentUrl),

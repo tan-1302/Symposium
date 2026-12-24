@@ -118,10 +118,18 @@ export function EntityNodeFrame({
       <NodeHandles />
 
       <div className="flex items-center justify-between gap-2">
-        <span className="label-mono truncate text-subtle-foreground">
+        <span
+          className={cn(
+            "label-mono flex min-w-0 items-center gap-2 truncate text-subtle-foreground",
+            "before:block before:size-2 before:shrink-0 before:border before:border-current before:content-['']",
+            isSelf
+              ? "before:rounded-full before:border-dashed"
+              : "before:rounded-[2px] before:border-2",
+          )}
+        >
           {kindLabel}
         </span>
-        <span className="label-mono shrink-0 text-subtle-foreground/80">
+        <span className="label-mono shrink-0 text-subtle-foreground">
           {drawState
             ? drawState === "source"
               ? "Source"

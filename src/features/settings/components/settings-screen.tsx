@@ -25,6 +25,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PageScroll } from "@/components/layout/page-scroll";
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import {
   isConflictError,
@@ -65,6 +67,9 @@ function fieldErrorsFrom(cause: unknown): Record<string, string[]> {
   return {};
 }
 
+const selectClass =
+  "glass-inset h-11 w-full rounded-xl px-3.5 text-ui text-foreground outline-none transition-[border-color] duration-150 focus-ring focus-visible:border-hairline-strong disabled:cursor-not-allowed disabled:opacity-55";
+
 function ToggleRow({
   id,
   label,
@@ -83,20 +88,22 @@ function ToggleRow({
   return (
     <label
       htmlFor={id}
-      className="flex cursor-pointer items-start justify-between gap-4 rounded-xl border border-hairline p-3"
+      className="flex cursor-pointer items-start justify-between gap-4 rounded-xl border border-hairline p-3.5 transition-colors duration-150 hover:bg-tint has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-70"
     >
       <span className="min-w-0">
         <span className="block text-ui-sm font-medium text-foreground">
           {label}
         </span>
-        <span className="mt-0.5 block text-caption text-subtle-foreground">
+        <span className="mt-0.5 block text-caption leading-relaxed text-subtle-foreground">
           {description}
         </span>
       </span>
       <input
         id={id}
         type="checkbox"
-        className="mt-0.5 size-4 shrink-0 accent-current"
+        role="switch"
+        aria-checked={checked}
+        className="relative mt-1 h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full border border-hairline-strong bg-surface-recessed transition-colors duration-200 after:absolute after:top-1/2 after:left-0.5 after:size-4 after:-translate-y-1/2 after:rounded-full after:bg-surface-raised after:shadow-sm after:transition-transform after:duration-200 checked:border-foreground checked:bg-foreground checked:after:translate-x-5 focus-ring disabled:cursor-not-allowed"
         checked={checked}
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
@@ -193,7 +200,7 @@ function ExportDialog({
             </div>
             <pre
               data-testid="export-preview-json"
-              className="scrollbar-subtle max-h-72 overflow-auto rounded-xl border border-hairline bg-black/5 p-3 text-caption text-foreground"
+              className="scrollbar-subtle max-h-72 overflow-auto rounded-xl border border-hairline bg-surface-recessed p-3 text-caption text-foreground"
             >
               {JSON.stringify(
                 {
@@ -307,6 +314,7 @@ function DeleteDemoAccountDialog({
           <Button
             type="button"
             size="sm"
+            variant="destructive"
             data-testid="delete-account-confirm"
             disabled={pending || confirmation.trim() !== "DELETE"}
             onClick={() => void deleteDemo()}
@@ -349,9 +357,17 @@ function PreferencesForm() {
             </Button>
           </div>
         ) : (
-          <p role="status" className="text-caption text-subtle-foreground">
-            Loading preferences...
-          </p>
+          <div role="status">
+            <span className="sr-only">Loading preferences...</span>
+            <Skeleton className="h-3 w-28" />
+            <Skeleton className="mt-3 h-6 w-64 max-w-[70%]" />
+            <div className="mt-6 grid gap-4 sm:grid-cols-2">
+              <Skeleton className="h-11 w-full" />
+              <Skeleton className="h-11 w-full" />
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+            </div>
+          </div>
         )}
       </section>
     );
@@ -446,7 +462,7 @@ function PreferencesForm() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="label-mono text-subtle-foreground">Persisted preferences</p>
-            <h2 className="mt-1 flex items-center gap-2 text-title-md font-medium text-foreground">
+            <h2 className="mt-1 flex items-center gap-2 font-serif text-title-lg font-semibold text-foreground">
               <SlidersHorizontal aria-hidden className="size-4" />
               Research, notification and privacy preferences
             </h2>
@@ -464,7 +480,7 @@ function PreferencesForm() {
         {externalChange ? (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-black/5 px-3 py-2 text-caption text-foreground"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning-border bg-warning-surface px-3.5 py-2.5 text-caption text-foreground"
           >
             <span>
               Settings changed in another tab. Reload the latest version to
@@ -481,7 +497,7 @@ function PreferencesForm() {
           <p
             role="status"
             data-testid="settings-save-feedback"
-            className="rounded-xl border border-hairline bg-black/5 px-3 py-2 text-caption text-foreground"
+            className="rounded-xl border border-success-border bg-success-surface px-3.5 py-2.5 text-caption text-foreground"
           >
             {feedback}
           </p>
@@ -489,7 +505,7 @@ function PreferencesForm() {
         {error ? (
           <div
             role="alert"
-            className="rounded-xl border border-hairline px-3 py-2 text-caption text-foreground"
+            className="rounded-xl border border-danger-border bg-danger-surface px-3.5 py-2.5 text-caption text-foreground"
           >
             <p>{error}</p>
             {conflict ? (
@@ -516,7 +532,7 @@ function PreferencesForm() {
             <span className="label-mono text-subtle-foreground">Language</span>
             <select
               id="settings-language"
-              className="h-9 rounded-xl border border-hairline bg-transparent px-3 text-ui-sm text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+              className={selectClass}
               value={effectiveDraft.language}
               disabled={pending}
               onChange={(event) =>
@@ -549,7 +565,7 @@ function PreferencesForm() {
               </span>
               <select
                 id="settings-provider-mode"
-                className="h-9 rounded-xl border border-hairline bg-transparent px-3 text-ui-sm text-foreground"
+                className={selectClass}
                 value={effectiveDraft.generation.providerMode}
                 disabled={pending}
                 onChange={(event) =>
@@ -577,7 +593,7 @@ function PreferencesForm() {
               </span>
               <select
                 id="settings-generation-mode"
-                className="h-9 rounded-xl border border-hairline bg-transparent px-3 text-ui-sm text-foreground disabled:opacity-60"
+                className={selectClass}
                 value={effectiveDraft.generation.mode}
                 disabled={pending || isApiMode}
                 onChange={(event) =>
@@ -778,7 +794,7 @@ function PreferencesForm() {
               <Button
                 type="button"
                 size="sm"
-                variant="ghost"
+                variant="destructive"
                 data-testid="open-delete-account"
                 onClick={() => setDeleteOpen(true)}
               >
@@ -868,7 +884,7 @@ function AccountSection() {
       <p className="label-mono text-subtle-foreground">Identity & session</p>
       <h2
         id="settings-account-heading"
-        className="mt-1 flex items-center gap-2 text-title-md font-medium text-foreground"
+        className="mt-1 flex items-center gap-2 font-serif text-title-lg font-semibold text-foreground"
       >
         <UserRound aria-hidden className="size-4" />
         Account
@@ -911,13 +927,13 @@ function AccountSection() {
         <div className="flex flex-wrap gap-2">
           <Link
             href="/profile"
-            className="inline-flex h-8 items-center rounded-xl border border-hairline px-3 text-ui-sm text-foreground transition-colors hover:bg-black/5"
+            className="inline-flex h-11 items-center rounded-full border border-hairline px-4 text-ui-sm text-foreground transition-colors duration-150 hover:border-hairline-strong hover:bg-tint focus-ring"
           >
             Edit profile
           </Link>
           <Link
             href="/login"
-            className="inline-flex h-8 items-center rounded-xl border border-hairline px-3 text-ui-sm text-foreground transition-colors hover:bg-black/5"
+            className="inline-flex h-11 items-center rounded-full border border-hairline px-4 text-ui-sm text-foreground transition-colors duration-150 hover:border-hairline-strong hover:bg-tint focus-ring"
           >
             Switch account
           </Link>
@@ -941,7 +957,7 @@ function AccountSection() {
           </Button>
         </div>
       </div>
-      <p className="mt-3 text-caption text-subtle-foreground">
+      <p className="mt-3 text-caption leading-relaxed text-subtle-foreground">
         Mock authentication only (fake identities, no password verification).
         Session restoration, account switching and protected-route guards are
         active; Supabase identity integration remains FE-12.
@@ -976,45 +992,48 @@ function SettingsBody() {
   }, [queryClient, session.workspaceId, session.userId]);
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:py-8">
-      <header className="flex flex-col gap-2">
-        <p className="label-mono text-subtle-foreground">FE-10 · Settings</p>
-        <h1 className="text-heading-xl font-medium tracking-tight text-foreground">
-          Workspace configuration
-        </h1>
-        <p className="max-w-3xl text-ui text-muted-foreground">
-          Appearance, account preferences, personal simulated credentials, usage,
-          sponsorship and privacy controls. Changes are validated and persisted
-          in the local mock repository.
-        </p>
-      </header>
+    <PageScroll data-testid="settings-scroll">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-7 pb-24 sm:px-6 lg:py-10">
+        <header className="flex flex-col gap-2">
+          <p className="label-mono text-subtle-foreground">Settings</p>
+          <h1 className="font-serif text-heading-xl font-medium tracking-[-0.02em] text-foreground">
+            Workspace configuration
+          </h1>
+          <p className="max-w-3xl text-ui leading-relaxed text-muted-foreground">
+            Appearance, account preferences, personal simulated credentials,
+            usage, sponsorship and privacy controls. Changes are validated and
+            persisted in the local mock repository.
+          </p>
+        </header>
 
-      <section
-        aria-labelledby="appearance-heading"
-        className="surface-card rounded-2xl p-5 sm:p-6"
-      >
-        <p className="label-mono text-subtle-foreground">Device appearance</p>
-        <h2
-          id="appearance-heading"
-          className="mt-1 flex items-center gap-2 text-title-md font-medium text-foreground"
+        <section
+          aria-labelledby="appearance-heading"
+          className="surface-card rounded-2xl p-5 sm:p-6"
         >
-          <Palette aria-hidden className="size-4" />
-          Appearance
-        </h2>
-        <p className="mt-1 max-w-3xl text-caption text-muted-foreground">
-          Obsidian, Pearl and Sand apply through the existing application-wide
-          theme system and persist on this device across reloads.
-        </p>
-        <div className="mt-4">
-          <ThemeSwitcher variant="cards" />
-        </div>
-      </section>
+          <p className="label-mono text-subtle-foreground">Device appearance</p>
+          <h2
+            id="appearance-heading"
+            className="mt-1 flex items-center gap-2 font-serif text-title-lg font-semibold text-foreground"
+          >
+            <Palette aria-hidden className="size-4" />
+            Appearance
+          </h2>
+          <p className="mt-1 max-w-3xl text-caption leading-relaxed text-muted-foreground">
+            Obsidian, Pearl and Sand apply through the existing
+            application-wide theme system and persist on this device across
+            reloads.
+          </p>
+          <div className="mt-4">
+            <ThemeSwitcher variant="cards" />
+          </div>
+        </section>
 
-      <AccountSection />
-      <PreferencesForm />
-      <CredentialsSection />
-      <UsageSection />
-    </div>
+        <AccountSection />
+        <PreferencesForm />
+        <CredentialsSection />
+        <UsageSection />
+      </div>
+    </PageScroll>
   );
 }
 

@@ -551,74 +551,75 @@ function PlaygroundSurface({
         />
       </ReactFlow>
 
-      <div className="pointer-events-none absolute bottom-4 left-4 z-10 flex max-w-[calc(100%-2rem)] flex-col items-start gap-2.5">
-        <p
-          aria-live="polite"
-          aria-label="Graph counts"
-          className="glass-float numeric w-fit rounded-full px-4 py-2 text-ui-sm text-muted-foreground"
-        >
-          {nodeCount} nodes · {relationshipCount} relationships
-        </p>
-        <div
-          className="glass-float pointer-events-auto flex max-w-[min(560px,calc(100vw-2rem))] flex-wrap items-center gap-2 rounded-2xl px-3 py-2 text-ui-sm text-muted-foreground"
-          data-testid="graph-page-status"
-          data-loaded-nodes={loadedCounts.nodes}
-          data-total-nodes={totalCounts.nodes}
-          data-loaded-relationships={loadedCounts.relationships}
-          data-total-relationships={totalCounts.relationships}
-          data-partial={String(Boolean(pageInfo?.partial || hasNextPage))}
-          data-has-next-page={String(hasNextPage)}
-          data-scope={pageInfo?.scope ?? "workspace"}
-          aria-live="polite"
-        >
-          {pageInfo?.partial || hasNextPage ? (
-            <Badge tone="outline" className="shrink-0">
-              Partial graph
-            </Badge>
-          ) : null}
-          <span className="min-w-0">
-            {pageInfo?.partial || hasNextPage
-              ? `Loaded ${loadedCounts.nodes} of ${totalCounts.nodes} ${
-                  pageInfo?.scope === "sphere" ? "workspace " : ""
-                }nodes Â· ${loadedCounts.relationships} of ${
-                  totalCounts.relationships
-                } relationships`
-              : `All ${totalCounts.nodes} nodes Â· ${totalCounts.relationships} relationships loaded`}
-          </span>
-          {hasNextPage ? (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="h-9 shrink-0 gap-1.5 px-3"
-              data-testid="graph-load-more"
-              disabled={isFetchingNextPage}
-              aria-busy={isFetchingNextPage}
-              onClick={onLoadMore}
-            >
-              {isFetchingNextPage ? (
-                <LoaderCircle
-                  className="size-4 animate-spin motion-reduce:animate-none"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              ) : (
-                <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
-              )}
-              {isFetchingNextPage
-                ? "Loading more graph data"
-                : `Load more (${loadedCounts.nodes}/${totalCounts.nodes})`}
-            </Button>
-          ) : (
-            <span
-              className="label-mono shrink-0 text-subtle-foreground"
-              data-testid="graph-end-of-results"
-            >
-              {pageInfo?.partial
-                ? "No more pages for this view"
-                : "End of results"}
-            </span>
-          )}
+      <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-10 flex flex-col items-start gap-2 sm:bottom-4 sm:left-4 sm:right-auto sm:max-w-[calc(100%-280px)]">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          <p
+            aria-live="polite"
+            aria-label="Graph counts"
+            className="glass-float numeric w-fit shrink-0 rounded-full px-3.5 py-1.5 text-caption text-muted-foreground"
+          >
+            {nodeCount} nodes · {relationshipCount} relationships
+          </p>
+          <div
+            className="glass-float pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-2xl px-3.5 py-1.5 text-caption text-muted-foreground"
+            data-testid="graph-page-status"
+            data-loaded-nodes={loadedCounts.nodes}
+            data-total-nodes={totalCounts.nodes}
+            data-loaded-relationships={loadedCounts.relationships}
+            data-total-relationships={totalCounts.relationships}
+            data-partial={String(Boolean(pageInfo?.partial || hasNextPage))}
+            data-has-next-page={String(hasNextPage)}
+            data-scope={pageInfo?.scope ?? "workspace"}
+            aria-live="polite"
+          >
+            {pageInfo?.partial || hasNextPage ? (
+              <>
+                <Badge tone="outline" className="shrink-0">
+                  Partial
+                </Badge>
+                <span className="min-w-0">
+                  Loaded {loadedCounts.nodes} of {totalCounts.nodes} nodes
+                  {pageInfo?.scope === "sphere" ? " in this sphere" : ""}
+                </span>
+              </>
+            ) : (
+              <span className="min-w-0">All nodes loaded</span>
+            )}
+            {hasNextPage ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="h-9 shrink-0 gap-1.5 px-3"
+                data-testid="graph-load-more"
+                disabled={isFetchingNextPage}
+                aria-busy={isFetchingNextPage}
+                onClick={onLoadMore}
+              >
+                {isFetchingNextPage ? (
+                  <LoaderCircle
+                    className="size-4 animate-spin motion-reduce:animate-none"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                )}
+                {isFetchingNextPage
+                  ? "Loading more graph data"
+                  : `Load more (${loadedCounts.nodes}/${totalCounts.nodes})`}
+              </Button>
+            ) : (
+              <span
+                className="sr-only"
+                data-testid="graph-end-of-results"
+              >
+                {pageInfo?.partial
+                  ? "No more pages for this view"
+                  : "End of results"}
+              </span>
+            )}
+          </div>
         </div>
         {isFetchNextPageError ? (
           <div
@@ -663,13 +664,16 @@ function PlaygroundSurface({
             ) : null}
           </div>
         ) : null}
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+        <div
+          className="graph-hud-actions pointer-events-auto flex w-full flex-wrap items-center gap-1.5 sm:w-auto"
+          data-testid="graph-hud-actions"
+        >
           <GraphControls className="w-fit" />
           <Button
             type="button"
             variant="secondary"
             size="sm"
-            className="h-12 gap-2 px-4"
+            className="h-11 shrink-0 gap-1.5 px-3.5"
             data-testid="quick-capture-button"
             onClick={() => openCreate("self-observation")}
             aria-label="Quick capture a personal thought"
@@ -682,7 +686,7 @@ function PlaygroundSurface({
             type="button"
             variant="secondary"
             size="sm"
-            className="h-12 gap-2 px-4"
+            className="h-11 shrink-0 gap-1.5 px-3.5"
             data-testid="draw-self-string-button"
             aria-pressed={drawingActive}
             onClick={() => {
@@ -699,7 +703,7 @@ function PlaygroundSurface({
             type="button"
             variant="secondary"
             size="sm"
-            className="h-12 gap-2 px-4"
+            className="h-11 shrink-0 gap-1.5 px-3.5"
             data-testid="filters-button"
             onClick={() => setFilterSheetOpen(true)}
             aria-label={`Filter graph${filterCount > 0 ? ` (${filterCount} active)` : ""}`}
@@ -717,7 +721,7 @@ function PlaygroundSurface({
             type="button"
             variant="secondary"
             size="sm"
-            className="h-12 gap-2 px-4"
+            className="h-11 shrink-0 gap-1.5 px-3.5"
             data-testid="clusters-button"
             onClick={onOpenClusters}
             aria-label="Manage clusters"
@@ -730,7 +734,7 @@ function PlaygroundSurface({
             type="button"
             variant="secondary"
             size="sm"
-            className="h-12 gap-2 px-4"
+            className="h-11 shrink-0 gap-1.5 px-3.5"
             data-testid="suggestions-button"
             onClick={onOpenSuggestions}
             aria-label="Open simulated suggestions"
@@ -743,7 +747,7 @@ function PlaygroundSurface({
             type="button"
             variant="secondary"
             size="sm"
-            className="h-12 gap-2 px-4"
+            className="h-11 shrink-0 gap-1.5 px-3.5"
             data-testid="list-button"
             onClick={onOpenList}
             aria-label="Open accessible graph list"
@@ -756,7 +760,7 @@ function PlaygroundSurface({
             type="button"
             variant="secondary"
             size="sm"
-            className="h-12 gap-2 px-4"
+            className="h-11 shrink-0 gap-1.5 px-3.5"
             onClick={() => setArrangeOpen(true)}
             aria-label="Arrange graph layout"
             title="Arrange graph layout"
@@ -1150,7 +1154,7 @@ function PlaygroundQueryView() {
 
   let content: React.ReactNode;
   if (query.isPending) {
-    content = <CanvasStatus loading message="Loading the demo graphâ€¦" />;
+    content = <CanvasStatus loading message="Loading the demo graph…" />;
   } else if (query.isError && !data) {
     content = (
       <CanvasStatus

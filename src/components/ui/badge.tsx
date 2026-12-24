@@ -11,6 +11,11 @@ const badgeVariants = cva(
         neutral: "glass-inset text-muted-foreground",
         outline: "border border-hairline bg-transparent text-subtle-foreground",
         solid: "glass-primary text-primary-foreground",
+        success:
+          "border border-success-border bg-success-surface text-success",
+        warning:
+          "border border-warning-border bg-warning-surface text-warning",
+        danger: "border border-danger-border bg-danger-surface text-danger",
       },
     },
     defaultVariants: {

@@ -21,9 +21,9 @@ function AdminFrame({
   return (
     <main
       data-testid={dataTestId}
-      className="flex min-h-screen items-center justify-center px-6"
+      className="flex min-h-dvh items-center justify-center px-5 py-12"
     >
-      <section className="surface-card w-full max-w-lg rounded-2xl p-6 text-center">
+      <section className="surface-card w-full max-w-lg rounded-2xl p-6 text-center sm:p-8">
         {children}
       </section>
     </main>
@@ -86,7 +86,7 @@ export function AdminArea({ children }: { children: React.ReactNode }) {
         </p>
         <Link
           href="/login?next=%2Fadmin"
-          className="mt-4 inline-flex h-9 items-center rounded-xl bg-foreground px-4 text-ui-sm font-medium text-background"
+          className="glass-primary glass-primary-interactive mt-4 inline-flex h-11 items-center rounded-full px-5 text-ui-sm font-medium focus-ring"
         >
           Go to sign in
         </Link>
@@ -108,7 +108,7 @@ export function AdminArea({ children }: { children: React.ReactNode }) {
         </p>
         <Link
           href="/login?expired=1&next=%2Fadmin"
-          className="mt-4 inline-flex h-9 items-center rounded-xl bg-foreground px-4 text-ui-sm font-medium text-background"
+          className="glass-primary glass-primary-interactive mt-4 inline-flex h-11 items-center rounded-full px-5 text-ui-sm font-medium focus-ring"
         >
           Sign in again
         </Link>
@@ -122,9 +122,9 @@ export function AdminArea({ children }: { children: React.ReactNode }) {
       <AdminFrame dataTestId="admin-access-denied">
         <ShieldAlert aria-hidden className="mx-auto size-6 text-subtle-foreground" />
         <p className="label-mono mt-3 text-subtle-foreground">
-          {runtime.mode === "api" ? "Access denied" : "FE-11 · Access denied"}
+          Access denied
         </p>
-        <h1 className="mt-1 text-title-lg font-medium text-foreground">
+        <h1 className="mt-1 font-serif text-title-lg font-semibold text-foreground">
           Administrative access required
         </h1>
         <p className="mt-2 text-ui-sm text-muted-foreground">
@@ -136,13 +136,13 @@ export function AdminArea({ children }: { children: React.ReactNode }) {
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           <Link
             href="/home"
-            className="inline-flex h-9 items-center rounded-xl border border-hairline px-4 text-ui-sm text-foreground"
+            className="inline-flex h-11 items-center rounded-full border border-hairline px-4 text-ui-sm text-foreground transition-colors hover:border-hairline-strong hover:bg-tint focus-ring"
           >
             Back to workspace
           </Link>
           <Link
             href="/login"
-            className="inline-flex h-9 items-center rounded-xl border border-hairline px-4 text-ui-sm text-foreground"
+            className="inline-flex h-11 items-center rounded-full border border-hairline px-4 text-ui-sm text-foreground transition-colors hover:border-hairline-strong hover:bg-tint focus-ring"
           >
             Switch account
           </Link>
@@ -157,20 +157,23 @@ export function AdminArea({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-30 border-b border-hairline bg-[var(--color-background)]/85 backdrop-blur-xl">
+    <div className="flex min-h-dvh flex-col bg-canvas">
+      <header className="glass-chrome sticky top-0 z-30 border-b border-hairline">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <BrandMark className="size-9 rounded-xl" />
+            <BrandMark className="size-10 rounded-2xl" />
             <div className="min-w-0">
-              <p className="flex flex-wrap items-center gap-2 text-ui font-medium text-foreground">
-                Symposium Administration
+              <p className="flex flex-wrap items-center gap-2 font-serif text-title font-semibold tracking-[-0.015em] text-foreground">
+                Symposium
+                <span className="font-sans text-ui-sm font-medium text-muted-foreground">
+                  Administration
+                </span>
                 <Badge tone="outline">
-                  {runtime.mode === "api" ? "API" : "FE-11 · Mock"}
+                  {runtime.mode === "api" ? "API session" : "Demo mode"}
                 </Badge>
               </p>
               <p className="label-mono truncate text-subtle-foreground">
-                Protected platform area · separate from workspace shell
+                Learning Across Dimensions · Protected platform area
               </p>
             </div>
           </div>
@@ -184,7 +187,7 @@ export function AdminArea({ children }: { children: React.ReactNode }) {
             </span>
             <Link
               href="/home"
-              className="inline-flex h-8 items-center rounded-xl border border-hairline px-3 text-ui-sm text-foreground transition-colors hover:bg-black/5"
+              className="inline-flex h-11 items-center rounded-full border border-hairline px-4 text-ui-sm text-foreground transition-colors hover:border-hairline-strong hover:bg-tint focus-ring"
             >
               Back to workspace
             </Link>
@@ -209,7 +212,7 @@ export function AdminArea({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:py-8">
+      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6 pb-16 sm:px-6 lg:py-8">
         <div className="glass-inset rounded-2xl border border-hairline p-3 text-caption text-muted-foreground">
           <strong className="font-medium text-foreground">
             {runtime.mode === "api"

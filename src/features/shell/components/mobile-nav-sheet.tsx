@@ -1,6 +1,7 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
+import Link from "next/link";
+
 import {
   Sheet,
   SheetContent,
@@ -10,6 +11,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { siteConfig } from "@/config/site";
+import { useApplicationSession } from "@/application/runtime/application-provider";
 import { BrandMark } from "@/features/shell/components/brand-mark";
 import { SidebarNav } from "@/features/shell/components/sidebar-nav";
 import { useShell } from "@/features/shell/shell-provider";
@@ -21,6 +23,7 @@ import { ThemeSwitcher } from "@/features/theme/theme-switcher";
  */
 export function MobileNavSheet() {
   const { mobileNavOpen, setMobileNavOpen } = useShell();
+  const session = useApplicationSession();
 
   return (
     <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
@@ -48,14 +51,20 @@ export function MobileNavSheet() {
           </div>
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="truncate text-ui-sm text-muted-foreground">
-                {siteConfig.workspaceLabel}
+              <p className="truncate text-ui-sm text-foreground">
+                Private workspace
               </p>
               <p className="label-mono mt-1 truncate text-subtle-foreground">
-                {siteConfig.milestoneLabel}
+                {session.workspaceName}
               </p>
             </div>
-            <Badge tone="outline">Local</Badge>
+            <Link
+              href="/login"
+              onClick={() => setMobileNavOpen(false)}
+              className="label-mono inline-flex h-10 shrink-0 items-center rounded-full border border-hairline px-3 text-muted-foreground transition-colors hover:border-hairline-strong hover:text-foreground focus-ring"
+            >
+              Account
+            </Link>
           </div>
         </SheetFooter>
       </SheetContent>

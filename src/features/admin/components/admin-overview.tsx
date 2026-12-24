@@ -146,7 +146,7 @@ export function AdminOverviewPanel({
               <p className="label-mono text-subtle-foreground">Configuration status</p>
               <h2
                 id="admin-overview-providers-heading"
-                className="mt-1 flex items-center gap-2 text-title-md font-medium text-foreground"
+                className="mt-1 flex items-center gap-2 font-serif text-title-lg font-semibold text-foreground"
               >
                 <ServerCog aria-hidden className="size-4" />
                 Provider configuration

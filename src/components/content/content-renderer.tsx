@@ -159,9 +159,9 @@ function BlockContent({
                 key={index}
                 className={
                   block.level === 2
-                    ? "mt-7 mb-3 text-heading font-medium tracking-[-0.015em] text-foreground"
+                    ? "mt-7 mb-3 font-serif text-heading font-medium tracking-[-0.01em] text-foreground"
                     : block.level === 3
-                      ? "mt-6 mb-2.5 text-title-lg font-medium tracking-[-0.01em] text-foreground"
+                      ? "mt-6 mb-2.5 font-serif text-title-lg font-medium tracking-[-0.01em] text-foreground"
                       : "mt-5 mb-2 text-title font-medium text-foreground"
                 }
               >
@@ -173,7 +173,7 @@ function BlockContent({
             return (
               <p
                 key={index}
-                className="my-3.5 text-[17px] leading-[1.8] text-muted-foreground"
+                className="my-4 max-w-[68ch] break-words text-reading text-muted-foreground"
               >
                 <Inlines inlines={block.inlines} sources={sources} />
               </p>
@@ -186,7 +186,7 @@ function BlockContent({
             return block.ordered ? (
               <ol
                 key={index}
-                className="my-3.5 list-decimal space-y-2 pl-6 text-[17px] leading-[1.8] text-muted-foreground marker:text-subtle-foreground"
+                className="my-4 max-w-[68ch] list-decimal space-y-2 pl-6 text-reading text-muted-foreground marker:text-subtle-foreground"
               >
                 {block.items.map((item, itemIndex) => (
                   <li key={itemIndex} className="pl-1">
@@ -197,7 +197,7 @@ function BlockContent({
             ) : (
               <ul
                 key={index}
-                className="my-3.5 list-disc space-y-2 pl-6 text-[17px] leading-[1.8] text-muted-foreground marker:text-subtle-foreground"
+                className="my-4 max-w-[68ch] list-disc space-y-2 pl-6 text-reading text-muted-foreground marker:text-subtle-foreground"
               >
                 {block.items.map((item, itemIndex) => (
                   <li key={itemIndex} className="pl-1">
@@ -210,7 +210,7 @@ function BlockContent({
             return (
               <blockquote
                 key={index}
-                className="my-5 border-l-2 border-hairline-strong pl-5 font-serif text-ui-lg leading-[1.8] text-muted-foreground"
+                className="my-6 max-w-[64ch] rounded-r-xl border-l-2 border-hairline-strong bg-tint py-2 pr-4 pl-5 font-serif text-reading text-foreground italic"
               >
                 <p>
                   <Inlines inlines={block.inlines} sources={sources} />
@@ -234,8 +234,8 @@ function BlockContent({
                 key={index}
                 className="my-4 grid gap-1 border-l border-hairline pl-4 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)] sm:gap-4"
               >
-                <dt className="font-medium text-foreground">{block.term}</dt>
-                <dd className="text-[17px] leading-[1.8] text-muted-foreground">
+                <dt className="font-serif text-ui-lg font-medium text-foreground">{block.term}</dt>
+                <dd className="max-w-[68ch] text-reading text-muted-foreground">
                   <Inlines inlines={block.explanation} sources={sources} />
                 </dd>
               </dl>

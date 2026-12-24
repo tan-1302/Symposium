@@ -9,7 +9,7 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
       data-slot="input"
       data-glass=""
       className={cn(
-        "flex h-12 w-full min-w-0 rounded-2xl px-4 py-2 text-ui text-foreground shadow-none outline-none",
+        "flex h-11 w-full min-w-0 rounded-xl px-3.5 py-2 text-ui text-foreground shadow-none outline-none",
         "glass-inset",
         "placeholder:text-subtle-foreground",
         "selection:bg-surface-active selection:text-foreground",

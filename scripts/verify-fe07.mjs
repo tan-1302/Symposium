@@ -2487,7 +2487,9 @@ try {
 
     await gotoPlayground(page);
     const info = await databaseInfo(page);
-    assert.equal(info.version, 8);
+    // Accepted FE-08/FE-09 added the additive v8 -> v9 IndexedDB migration, so
+    // a populated v6 database now upgrades to the current schema version 9.
+    assert.equal(info.version, 9);
     assert.ok(info.stores.includes("clusters"));
     assert.ok(info.stores.includes("clusterMembers"));
     assert.ok(info.stores.includes("suggestions"));

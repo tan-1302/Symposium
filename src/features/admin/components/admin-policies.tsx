@@ -253,7 +253,7 @@ export function AdminPoliciesPanel() {
           <p className="label-mono text-subtle-foreground">Usage policy configuration</p>
           <h2
             id="admin-policy-heading"
-            className="mt-1 flex items-center gap-2 text-title-md font-medium text-foreground"
+            className="mt-1 flex items-center gap-2 font-serif text-title-lg font-semibold text-foreground"
           >
             <SlidersHorizontal aria-hidden className="size-4" />
             Usage policies
@@ -285,7 +285,7 @@ export function AdminPoliciesPanel() {
           {externalChange ? (
             <div
               role="alert"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-black/5 px-3 py-2 text-caption text-foreground"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-tint px-3 py-2 text-caption text-foreground"
             >
               <span>
                 Usage policy changed in another tab or session. Reload the
@@ -301,7 +301,7 @@ export function AdminPoliciesPanel() {
             <p
               role="status"
               data-testid="policy-save-feedback"
-              className="rounded-xl border border-hairline bg-black/5 px-3 py-2 text-caption text-foreground"
+              className="rounded-xl border border-hairline bg-tint px-3 py-2 text-caption text-foreground"
             >
               {feedback}
             </p>
@@ -353,7 +353,7 @@ export function AdminPoliciesPanel() {
                     setFeedback(null);
                     setError(null);
                   }}
-                  className="h-9 rounded-xl border border-hairline bg-transparent px-3 text-ui-sm text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] disabled:opacity-60"
+                  className="glass-inset h-11 rounded-xl px-3.5 text-ui text-foreground outline-none transition-[border-color] duration-150 focus-ring disabled:cursor-not-allowed disabled:opacity-55"
                 />
                 {fieldErrors[def.key] ? (
                   <span

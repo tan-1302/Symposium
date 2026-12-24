@@ -17,6 +17,7 @@ export function CallbackScreen() {
 
   return (
     <AuthFrame
+      isApiMode={runtime.mode === "api"}
       title="Authentication callback"
       description={
         isApiMode

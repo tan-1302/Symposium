@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
+import { Source_Serif_4 } from "next/font/google";
 
 import { siteConfig } from "@/config/site";
 import { ThemeProvider } from "@/features/theme/theme-provider";
@@ -11,6 +12,16 @@ import {
 } from "@/features/theme/theme";
 
 import "./globals.css";
+
+// Self-hosted at build time by next/font (SIL Open Font License); no runtime
+// third-party font request is made in the browser.
+const editorialSerif = Source_Serif_4({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  style: ["normal", "italic"],
+  variable: "--font-source-serif",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: {
@@ -47,7 +58,7 @@ export default function RootLayout({
     <html
       lang="en"
       data-theme={DEFAULT_THEME}
-      className={`${GeistSans.variable} ${GeistMono.variable}`}
+      className={`${GeistSans.variable} ${GeistMono.variable} ${editorialSerif.variable}`}
       suppressHydrationWarning
     >
       <head>

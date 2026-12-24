@@ -173,7 +173,7 @@ export function AdminProvidersPanel() {
           <p className="label-mono text-subtle-foreground">Sponsored provider configuration</p>
           <h2
             id="admin-providers-heading"
-            className="mt-1 flex items-center gap-2 text-title-md font-medium text-foreground"
+            className="mt-1 flex items-center gap-2 font-serif text-title-lg font-semibold text-foreground"
           >
             <ServerCog aria-hidden className="size-4" />
             Provider credentials and availability
@@ -216,11 +216,11 @@ export function AdminProvidersPanel() {
               Simulated only:
             </strong>{" "}
             no request is made to Exa or Groq. Use synthetic test values such as{" "}
-            <code className="rounded bg-black/5 px-1 py-0.5">
+            <code className="rounded bg-tint px-1 py-0.5">
               demo-admin-exa-0001
             </code>{" "}
             or{" "}
-            <code className="rounded bg-black/5 px-1 py-0.5">
+            <code className="rounded bg-tint px-1 py-0.5">
               demo-admin-groq-0001
             </code>
             . Real credential encryption, rotation and provider health checks
@@ -233,7 +233,7 @@ export function AdminProvidersPanel() {
         <p
           role="status"
           data-testid="admin-provider-feedback"
-          className="rounded-xl border border-hairline bg-black/5 px-3 py-2 text-caption text-foreground"
+          className="rounded-xl border border-hairline bg-tint px-3 py-2 text-caption text-foreground"
         >
           {feedback}
         </p>
@@ -263,7 +263,7 @@ export function AdminProvidersPanel() {
         <p
           role="status"
           data-testid="admin-provider-test-result"
-          className="rounded-xl border border-hairline bg-black/5 px-3 py-2 text-caption text-foreground"
+          className="rounded-xl border border-hairline bg-tint px-3 py-2 text-caption text-foreground"
         >
           {testMessage}
         </p>

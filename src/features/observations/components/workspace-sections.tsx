@@ -801,32 +801,89 @@ export function Stage2ResearchView({
 
   if (stage2.state === "locked") {
     return (
-      <div className="glass-inset rounded-2xl px-5 py-6">
-        <div className="flex flex-wrap items-start gap-4">
-          <span className="glass flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground">
-            <Lock className="size-5" strokeWidth={1.6} aria-hidden="true" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-ui-lg font-medium text-foreground">
-              Stage 2 is locked
-              {revisionNo !== null ? ` · Revision ${revisionNo}` : ""}
+      <div
+        data-testid="stage2-locked"
+        className="overflow-hidden rounded-2xl border border-hairline bg-surface"
+      >
+        <div className="flex flex-col gap-6 p-5 sm:p-7">
+          <div className="flex flex-wrap items-start gap-4">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-full border border-hairline-strong bg-surface-recessed text-foreground">
+              <Lock className="size-5" strokeWidth={1.6} aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="label-mono text-subtle-foreground">
+                Sealed until you choose
+              </p>
+              <p className="mt-1.5 font-serif text-title-lg font-semibold tracking-[-0.01em] text-foreground">
+                Stage 2 is locked
+                {revisionNo !== null ? ` · Revision ${revisionNo}` : ""}
+              </p>
+              <p className="mt-2 max-w-[62ch] text-ui leading-relaxed text-muted-foreground">
+                The researched solution and subsequent developments are withheld
+                until you explicitly reveal this revision. Your hypotheses and
+                personal research entries stay independent and are never
+                overwritten.
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-hairline bg-surface-recessed/60">
+            <p className="border-b border-hairline px-4 py-3 text-caption font-medium text-foreground sm:px-5">
+              How Symposium separates investigation from explanation
             </p>
-            <p className="mt-1.5 max-w-[62ch] text-ui leading-relaxed text-muted-foreground">
-              The researched solution and subsequent developments are withheld
-              until you explicitly reveal this revision. Your hypotheses and
-              personal research entries stay independent and are never
-              overwritten.
-            </p>
+            <ol className="grid sm:grid-cols-3 sm:divide-x sm:divide-hairline">
+              {[
+                {
+                  step: "01",
+                  title: "Frame",
+                  copy: "Stage 1 gives the historical context, bottleneck and open questions.",
+                },
+                {
+                  step: "02",
+                  title: "Investigate",
+                  copy: "Write your own hypotheses and notes first. They remain yours.",
+                },
+                {
+                  step: "03",
+                  title: "Reveal",
+                  copy: "Stage 2 unlocks explicitly for this revision, only when you ask.",
+                },
+              ].map((item, index) => (
+                <li
+                  key={item.step}
+                  className={cn(
+                    "flex flex-col gap-1.5 px-4 py-4 sm:px-5",
+                    index > 0 && "border-t border-hairline sm:border-t-0",
+                  )}
+                >
+                  <span className="numeric text-caption text-subtle-foreground">
+                    {item.step}
+                  </span>
+                  <span className="font-serif text-ui-lg font-medium text-foreground">
+                    {item.title}
+                  </span>
+                  <span className="text-caption leading-relaxed text-muted-foreground">
+                    {item.copy}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              className="mt-4"
+              className="h-12 px-5 text-ui"
               onClick={onReveal}
             >
               <Lock className="size-4" strokeWidth={1.75} aria-hidden="true" />
               Reveal Stage 2
             </Button>
+            <p className="text-caption text-subtle-foreground">
+              Nothing from Stage 2 is loaded in your browser before you reveal.
+            </p>
           </div>
         </div>
       </div>
@@ -834,9 +891,12 @@ export function Stage2ResearchView({
   }
 
   return (
-    <div>
+    <div
+      data-testid="stage2-revealed"
+      className="motion-fade-enter"
+    >
       <div className="glass-inset mb-6 flex flex-wrap items-center gap-2.5 rounded-2xl px-4 py-3">
-        <Badge tone="solid">Revealed</Badge>
+        <Badge tone="success">Revealed</Badge>
         <p className="text-ui-sm text-muted-foreground">
           {revisionNo !== null
             ? `Stage 2 revealed for Revision ${revisionNo}.`
@@ -875,7 +935,7 @@ export function ResearchEntryCard({
   return (
     <article
       data-research-entry={entry.id}
-      className="surface-card rounded-2xl px-5 py-5"
+      className="surface-card rounded-2xl px-5 py-5 sm:px-6"
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">

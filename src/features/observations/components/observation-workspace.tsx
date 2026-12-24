@@ -544,7 +544,8 @@ export function ObservationWorkspace({ id }: { id: string }) {
       data-entity-kind={entity.kind}
       data-entity-id={entity.id}
       data-viewing-revision={selectedRevisionId ?? ""}
-      className="scrollbar-subtle h-full overflow-y-auto bg-canvas"
+      data-scroll-region=""
+      className="scrollbar-subtle h-full overflow-x-hidden overflow-y-auto bg-canvas"
     >
       <header className="glass-chrome sticky top-0 z-30 border-b border-hairline">
         <div className="mx-auto flex h-16 w-full max-w-[1360px] items-center justify-between gap-3 px-5 sm:px-8">
@@ -594,8 +595,8 @@ export function ObservationWorkspace({ id }: { id: string }) {
                 onClick={(event) => handleSectionNav(event, item.id)}
                 className={
                   active
-                    ? "glass-inset inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-ui-sm font-medium text-foreground outline-none focus-ring"
-                    : "inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-ui-sm text-muted-foreground transition-colors hover:bg-surface-hover/70 hover:text-foreground focus-ring"
+                    ? "glass-inset inline-flex h-10 shrink-0 items-center rounded-full px-3.5 text-ui-sm font-medium text-foreground outline-none focus-ring"
+                    : "inline-flex h-10 shrink-0 items-center rounded-full px-3.5 text-ui-sm text-muted-foreground transition-colors hover:bg-surface-hover/70 hover:text-foreground focus-ring"
                 }
               >
                 {item.label}
@@ -619,12 +620,12 @@ export function ObservationWorkspace({ id }: { id: string }) {
             {archived ? <Badge tone="solid">Archived · read-only</Badge> : null}
           </div>
 
-          <h1 className="mt-4 max-w-[30ch] font-serif text-[2.2rem] leading-[1.12] font-semibold tracking-[-0.025em] text-foreground sm:text-[2.6rem]">
+          <h1 className="mt-4 max-w-[30ch] break-words font-serif text-[2.2rem] leading-[1.12] font-medium tracking-[-0.02em] text-foreground sm:text-[2.6rem]">
             {entity.title}
           </h1>
 
           {!isSelf ? (
-            <p className="mt-4 max-w-[68ch] text-[18px] leading-[1.7] text-muted-foreground">
+            <p className="mt-4 max-w-[66ch] text-reading text-muted-foreground">
               {entity.safeSummary || "No safe summary has been authored yet."}
             </p>
           ) : null}

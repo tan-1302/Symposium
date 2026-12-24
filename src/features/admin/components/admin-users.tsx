@@ -216,7 +216,7 @@ export function AdminUsersPanel({
                 ? "admin-sponsorship-heading"
                 : "admin-users-heading"
             }
-            className="mt-1 flex items-center gap-2 text-title-md font-medium text-foreground"
+            className="mt-1 flex items-center gap-2 font-serif text-title-lg font-semibold text-foreground"
           >
             {mode === "sponsored" ? (
               <ShieldCheck aria-hidden className="size-4" />
@@ -305,7 +305,7 @@ export function AdminUsersPanel({
         <p
           role="status"
           data-testid="admin-user-feedback"
-          className="rounded-xl border border-hairline bg-black/5 px-3 py-2 text-caption text-foreground"
+          className="rounded-xl border border-hairline bg-tint px-3 py-2 text-caption text-foreground"
         >
           {feedback}
         </p>

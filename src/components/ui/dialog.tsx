@@ -5,6 +5,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { FocusRestoreBoundary } from "@/components/ui/use-restore-focus";
 
 const Dialog = DialogPrimitive.Root;
 const DialogTrigger = DialogPrimitive.Trigger;
@@ -25,21 +26,23 @@ function DialogContent({
         <DialogPrimitive.Content
           data-slot="dialog-content"
           className={cn(
-            "dialog-motion glass-dialog pointer-events-auto relative w-full max-w-lg rounded-3xl p-6 outline-none sm:p-7",
+            "dialog-motion glass-dialog pointer-events-auto relative max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-3xl p-6 outline-none scrollbar-subtle sm:max-h-[calc(100dvh-3rem)] sm:p-7",
             className,
           )}
           {...props}
         >
-          {children}
-          {showCloseButton ? (
-            <DialogPrimitive.Close
-              data-glass=""
-              className="glass glass-interactive absolute top-4 right-4 flex size-11 items-center justify-center rounded-full text-muted-foreground outline-none focus-ring"
-              aria-label="Close dialog"
-            >
-              <X className="size-5" strokeWidth={1.75} />
-            </DialogPrimitive.Close>
-          ) : null}
+          <FocusRestoreBoundary>
+            {children}
+            {showCloseButton ? (
+              <DialogPrimitive.Close
+                data-glass=""
+                className="glass glass-interactive absolute top-4 right-4 flex size-11 items-center justify-center rounded-full text-muted-foreground outline-none focus-ring"
+                aria-label="Close dialog"
+              >
+                <X className="size-5" strokeWidth={1.75} />
+              </DialogPrimitive.Close>
+            ) : null}
+          </FocusRestoreBoundary>
         </DialogPrimitive.Content>
       </div>
     </DialogPrimitive.Portal>

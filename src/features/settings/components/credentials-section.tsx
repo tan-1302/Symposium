@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import { toUserMessage } from "@/domain/contracts";
 import {
@@ -174,7 +175,7 @@ export function CredentialsSection() {
           <p className="label-mono text-subtle-foreground">Personal BYOK</p>
           <h2
             id="settings-credentials-heading"
-            className="mt-1 flex items-center gap-2 text-title-md font-medium text-foreground"
+            className="mt-1 flex items-center gap-2 font-serif text-title-lg font-semibold text-foreground"
           >
             <KeyRound aria-hidden className="size-4" />
             Personal API credentials
@@ -259,9 +260,30 @@ export function CredentialsSection() {
       ) : null}
 
       {credentials.isPending ? (
-        <p role="status" className="mt-5 text-caption text-subtle-foreground">
-          Loading credential metadata...
-        </p>
+        <div role="status" className="mt-5">
+          <span className="sr-only">Loading credential metadata...</span>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {Array.from({ length: 2 }, (_, index) => (
+              <div
+                key={index}
+                className="glass-inset flex flex-col gap-3 rounded-xl p-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-2">
+                    <Skeleton className="h-4 w-20" />
+                    <Skeleton className="h-3 w-32" />
+                  </div>
+                  <Skeleton className="h-6 w-24 rounded-full" />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-8 w-full" />
+                </div>
+                <Skeleton className="h-11 w-full rounded-xl" />
+              </div>
+            ))}
+          </div>
+        </div>
       ) : credentials.isError ? (
         <div role="alert" className="mt-5 flex flex-wrap items-center gap-2">
           <p className="text-caption text-foreground">

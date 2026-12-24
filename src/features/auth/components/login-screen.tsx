@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, LogOut, UserRound } from "lucide-react";
+import { ArrowRight, LogOut } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,11 @@ import { useApplicationRuntime } from "@/application/runtime/application-provide
 import { loginInputSchema } from "@/domain/identity";
 import type { Account } from "@/domain/account";
 import { toUserMessage } from "@/domain/contracts";
-import { AuthFrame, AuthTextField } from "@/features/auth/components/auth-frame";
+import {
+  AuthFrame,
+  AuthPasswordField,
+  AuthTextField,
+} from "@/features/auth/components/auth-frame";
 import { useAuthActions } from "@/features/auth/use-auth-actions";
 
 function safeNext(value: string | null): string {
@@ -131,6 +135,7 @@ export function LoginScreen() {
 
   return (
     <AuthFrame
+      isApiMode={isApiMode}
       title="Sign in to Symposium"
       description={
         isApiMode
@@ -143,14 +148,14 @@ export function LoginScreen() {
             {isApiMode ? "New to Symposium? " : "New to the demo? "}
             <Link
               href="/register"
-              className="text-foreground underline decoration-hairline underline-offset-2"
+              className="font-medium text-foreground underline decoration-hairline-strong underline-offset-4 transition-colors hover:decoration-current focus-ring rounded-sm"
             >
               {isApiMode ? "Create an account" : "Create a demo account"}
             </Link>
           </span>
           <Link
             href="/reset-password"
-            className="text-foreground underline decoration-hairline underline-offset-2"
+            className="font-medium text-foreground underline decoration-hairline-strong underline-offset-4 transition-colors hover:decoration-current focus-ring rounded-sm"
           >
             {isApiMode ? "Forgot password?" : "Forgot passphrase?"}
           </Link>
@@ -161,7 +166,7 @@ export function LoginScreen() {
         <p
           role="status"
           data-testid="login-expired-notice"
-          className="mb-4 rounded-xl border border-hairline bg-black/5 px-3 py-2 text-caption text-foreground"
+          className="mb-4 rounded-xl border border-warning-border bg-warning-surface px-3.5 py-2.5 text-caption text-foreground"
         >
           {isApiMode
             ? "Your session expired. Sign in again to continue."
@@ -175,9 +180,9 @@ export function LoginScreen() {
             <div className="flex items-center gap-3">
               <span
                 aria-hidden
-                className="flex size-10 items-center justify-center rounded-xl border border-hairline"
+                className="flex size-11 items-center justify-center rounded-full border border-hairline-strong font-serif text-title text-foreground"
               >
-                <UserRound className="size-4" />
+                {(authenticated.displayName || "S").slice(0, 1)}
               </span>
               <div>
                 <p className="text-ui-sm font-medium text-foreground">
@@ -221,7 +226,7 @@ export function LoginScreen() {
             {authenticated.platformRole === "admin" ? (
               <Link
                 href="/admin"
-                className="inline-flex h-8 items-center rounded-xl border border-hairline px-3 text-ui-sm text-foreground"
+                className="inline-flex h-11 items-center rounded-full border border-hairline px-4 text-ui-sm text-foreground transition-colors hover:border-hairline-strong hover:bg-tint focus-ring"
               >
                 Open administration
               </Link>
@@ -246,44 +251,33 @@ export function LoginScreen() {
             disabled={pending !== null}
             placeholder="avery@symposium.test"
           />
-          <label htmlFor="login-password" className="flex flex-col gap-1.5">
-            <span className="label-mono text-subtle-foreground">
-              {isApiMode
+          <AuthPasswordField
+            id="login-password"
+            testId="login-password"
+            label={
+              isApiMode
                 ? "Password"
-                : "Demo passphrase (not stored or verified)"}
-            </span>
-            <input
-              ref={passwordRef}
-              id="login-password"
-              data-testid="login-password"
-              type="password"
-              defaultValue=""
-              autoComplete={isApiMode ? "current-password" : "off"}
-              spellCheck={false}
-              disabled={pending !== null}
-              placeholder={
-                isApiMode ? "Enter your password" : "Any non-empty demo value"
-              }
-              aria-invalid={fieldErrors.password ? true : undefined}
-              className="h-10 rounded-xl border border-hairline bg-transparent px-3 text-ui-sm text-foreground outline-none placeholder:text-subtle-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] disabled:opacity-60"
-            />
-            {fieldErrors.password?.[0] ? (
-              <span role="alert" className="text-caption text-foreground">
-                {fieldErrors.password[0]}
-              </span>
-            ) : (
-              <span className="text-caption text-subtle-foreground">
-                {isApiMode
-                  ? "Credentials are sent only to the configured same-origin auth endpoint and are never stored in browser storage."
-                  : "The mock accepts any non-empty value for known demo emails and never stores or checks it."}
-              </span>
-            )}
-          </label>
+                : "Demo passphrase (not stored or verified)"
+            }
+            inputRef={passwordRef}
+            defaultValue=""
+            autoComplete={isApiMode ? "current-password" : "off"}
+            disabled={pending !== null}
+            placeholder={
+              isApiMode ? "Enter your password" : "Any non-empty demo value"
+            }
+            error={fieldErrors.password?.[0]}
+            hint={
+              isApiMode
+                ? "Credentials are sent only to the configured same-origin auth endpoint and are never stored in browser storage."
+                : "The mock accepts any non-empty value for known demo emails and never stores or checks it."
+            }
+          />
           {error ? (
             <p
               role="alert"
               data-testid="login-error"
-              className="rounded-xl border border-hairline px-3 py-2 text-caption text-foreground"
+              className="rounded-xl border border-danger-border bg-danger-surface px-3.5 py-2.5 text-caption text-foreground"
             >
               {error}
             </p>
@@ -291,6 +285,7 @@ export function LoginScreen() {
           <Button
             type="submit"
             size="sm"
+            className="mt-1 h-12 text-ui"
             disabled={pending !== null}
             data-testid="login-submit"
           >
@@ -304,15 +299,20 @@ export function LoginScreen() {
       )}
 
       {!isApiMode ? (
-        <section aria-labelledby="demo-accounts-heading" className="mt-6">
-          <h2
-            id="demo-accounts-heading"
-            className="label-mono text-subtle-foreground"
-          >
-            Seeded demo identities
-          </h2>
+        <section aria-labelledby="demo-accounts-heading" className="mt-8">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2
+              id="demo-accounts-heading"
+              className="label-mono text-subtle-foreground"
+            >
+              Seeded demo identities
+            </h2>
+            <span className="text-caption text-subtle-foreground">
+              Local only
+            </span>
+          </div>
           {accountsError ? (
-            <p role="alert" className="mt-2 text-caption text-foreground">
+            <p role="alert" className="mt-2 text-caption text-danger">
               {accountsError}
             </p>
           ) : accounts === null ? (
@@ -320,7 +320,7 @@ export function LoginScreen() {
               Loading demo identities...
             </p>
           ) : (
-            <ul className="mt-2 grid gap-2">
+            <ul className="mt-2 divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline">
               {accounts.map((account) => {
                 const isCurrent = authenticated?.userId === account.userId;
                 return (
@@ -328,7 +328,7 @@ export function LoginScreen() {
                     <button
                       type="button"
                       data-testid={`login-demo-account-${account.username}`}
-                      className="glass-inset flex w-full flex-wrap items-center justify-between gap-2 rounded-2xl border border-hairline px-3.5 py-3 text-left transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] disabled:opacity-60"
+                      className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left transition-colors duration-150 hover:bg-tint focus-visible:bg-tint focus-ring disabled:cursor-default disabled:opacity-60"
                       disabled={pending !== null || isCurrent}
                       onClick={() => void selectDemoAccount(account)}
                     >
@@ -348,7 +348,7 @@ export function LoginScreen() {
                           {account.platformRole === "admin" ? "Administrator" : "User"}
                         </Badge>
                         {account.status !== "active" ? (
-                          <Badge tone="solid">Disabled</Badge>
+                          <Badge tone="danger">Disabled</Badge>
                         ) : null}
                       </span>
                     </button>
@@ -357,7 +357,7 @@ export function LoginScreen() {
               })}
             </ul>
           )}
-          <p className="mt-2 text-caption text-subtle-foreground">
+          <p className="mt-2.5 text-caption leading-relaxed text-subtle-foreground">
             Administrator access is a separate platform role, not workspace
             ownership. Regular workspace owners cannot open or call
             administration.

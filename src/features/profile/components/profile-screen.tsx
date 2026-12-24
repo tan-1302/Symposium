@@ -20,7 +20,9 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { PageScroll } from "@/components/layout/page-scroll";
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import {
   humanizeToken,
@@ -280,7 +282,7 @@ function ProfileIdentity({
         <div className="flex min-w-0 items-start gap-4">
           <div
             aria-hidden
-            className="glass-inset flex size-16 shrink-0 items-center justify-center rounded-2xl border border-hairline text-title-lg font-medium text-foreground"
+            className="flex size-16 shrink-0 items-center justify-center rounded-full border border-hairline-strong bg-surface-recessed font-serif text-[1.6rem] leading-none font-medium text-foreground"
           >
             {initials(profile.displayName) || "S"}
           </div>
@@ -356,7 +358,7 @@ function ProfileIdentity({
       {feedback ? (
         <p
           role="status"
-          className="mt-4 rounded-xl border border-hairline bg-black/5 px-3 py-2 text-caption text-foreground"
+          className="mt-4 rounded-xl border border-success-border bg-success-surface px-3.5 py-2.5 text-caption text-foreground"
         >
           {feedback}
         </p>
@@ -522,11 +524,11 @@ function StatsSection() {
           <p className="label-mono text-subtle-foreground">Persisted workspace data</p>
           <h2
             id="profile-stats-heading"
-            className="mt-1 text-title-md font-medium text-foreground"
+            className="mt-1 font-serif text-title-lg font-semibold text-foreground"
           >
             Research statistics
           </h2>
-          <p className="mt-1 max-w-2xl text-caption text-muted-foreground">
+          <p className="mt-1 max-w-2xl text-caption leading-relaxed text-muted-foreground">
             Counts are read directly from the active workspace in IndexedDB.
             Archived entities, notes, checklists and collections are excluded;
             no placeholder metrics are shown.
@@ -544,9 +546,21 @@ function StatsSection() {
         </Button>
       </div>
       {stats.isPending ? (
-        <p role="status" className="mt-4 text-caption text-subtle-foreground">
-          Loading research statistics...
-        </p>
+        <div role="status" className="mt-5">
+          <span className="sr-only">Loading research statistics...</span>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {Array.from({ length: 8 }, (_, index) => (
+              <div
+                key={index}
+                className="glass-inset flex flex-col gap-2.5 rounded-xl p-3.5"
+              >
+                <Skeleton className="h-3 w-16" />
+                <Skeleton className="h-6 w-10" />
+                <Skeleton className="h-3 w-24" />
+              </div>
+            ))}
+          </div>
+        </div>
       ) : stats.isError ? (
         <div role="alert" className="mt-4 flex flex-wrap items-center gap-2">
           <p className="text-caption text-foreground">
@@ -566,7 +580,7 @@ function StatsSection() {
                 key={card.key}
                 href={card.href}
                 data-testid={`profile-stat-${card.key}`}
-                className="glass-inset group flex flex-col gap-2 rounded-2xl p-3.5 transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+                className="glass-inset group flex flex-col gap-2 rounded-xl p-3.5 transition-colors duration-150 hover:bg-tint focus-ring"
               >
                 <span className="flex items-center justify-between gap-2">
                   <Icon aria-hidden className="size-4 text-subtle-foreground" />
@@ -601,11 +615,11 @@ function ActivitySection() {
           <p className="label-mono text-subtle-foreground">Audit trail</p>
           <h2
             id="profile-activity-heading"
-            className="mt-1 text-title-md font-medium text-foreground"
+            className="mt-1 font-serif text-title-lg font-semibold text-foreground"
           >
             Recent activity
           </h2>
-          <p className="mt-1 max-w-2xl text-caption text-muted-foreground">
+          <p className="mt-1 max-w-2xl text-caption leading-relaxed text-muted-foreground">
             Latest safe metadata events recorded for your workspace. Private
             content is never copied into activity records.
           </p>
@@ -622,9 +636,20 @@ function ActivitySection() {
         </Button>
       </div>
       {activity.isPending ? (
-        <p role="status" className="mt-4 text-caption text-subtle-foreground">
-          Loading recent activity...
-        </p>
+        <div role="status" className="mt-5">
+          <span className="sr-only">Loading recent activity...</span>
+          <div className="grid gap-3">
+            {Array.from({ length: 3 }, (_, index) => (
+              <div key={index} className="flex items-start gap-3">
+                <Skeleton className="mt-0.5 size-4 rounded-full" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-4 w-48 max-w-[70%]" />
+                  <Skeleton className="h-3 w-64 max-w-[85%]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       ) : activity.isError ? (
         <div role="alert" className="mt-4 flex flex-wrap items-center gap-2">
           <p className="text-caption text-foreground">
@@ -700,80 +725,102 @@ function ProfileContent() {
       : "Workspace owner · platform user";
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:py-8">
-      <header className="flex flex-col gap-2">
-        <p className="label-mono text-subtle-foreground">FE-10 · Profile</p>
-        <h1 className="text-heading-xl font-medium tracking-tight text-foreground">
-          Researcher identity
-        </h1>
-        <p className="max-w-3xl text-ui text-muted-foreground">
-          Your profile, persisted research counts, recent workspace activity,
-          account details and collections. Everything here is private to your
-          account and workspace.
-        </p>
-      </header>
-
-      {profile.isPending ? (
-        <p role="status" className="surface-card rounded-2xl p-5 text-caption text-subtle-foreground">
-          Loading profile...
-        </p>
-      ) : profile.isError ? (
-        <div
-          role="alert"
-          className="surface-card flex flex-wrap items-center gap-3 rounded-2xl p-5"
-        >
-          <p className="text-caption text-foreground">
-            Profile could not be loaded. {toUserMessage(profile.error)}
+    <PageScroll data-testid="profile-scroll">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-7 pb-24 sm:px-6 lg:py-10">
+        <header className="flex flex-col gap-2">
+          <p className="label-mono text-subtle-foreground">Profile</p>
+          <h1 className="font-serif text-heading-xl font-medium tracking-[-0.02em] text-foreground">
+            Researcher identity
+          </h1>
+          <p className="max-w-3xl text-ui leading-relaxed text-muted-foreground">
+            Your profile, persisted research counts, recent workspace activity,
+            account details and collections. Everything here is private to your
+            account and workspace.
           </p>
-          <Button type="button" size="sm" variant="outline" onClick={() => void profile.refetch()}>
-            Retry
-          </Button>
-        </div>
-      ) : (
-        <ProfileIdentity
-          profile={profile.data}
-          accountEmail={profile.data.email}
-          accountRole={roleLabel}
-          accountStatus={account?.status ?? "active"}
-          accountCreatedAt={account?.createdAt ?? profile.data.createdAt}
-          workspaceName={session.workspaceName}
-        />
-      )}
+        </header>
 
-      <StatsSection />
-      <ActivitySection />
-
-      <section
-        id="collections"
-        aria-labelledby="profile-collections-heading"
-        className="surface-card scroll-mt-24 rounded-2xl p-5 sm:p-6"
-      >
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <p className="label-mono text-subtle-foreground">Typed membership</p>
-            <h2
-              id="profile-collections-heading"
-              className="mt-1 text-title-md font-medium text-foreground"
-            >
-              Research collections
-            </h2>
-            <p className="mt-1 max-w-2xl text-caption text-muted-foreground">
-              Create collections, edit details, order typed observation and
-              connection members, and archive or restore them without deleting
-              member research.
-            </p>
-          </div>
-          <Link
-            href="/notes"
-            className="inline-flex items-center gap-1.5 text-caption text-muted-foreground underline decoration-hairline underline-offset-2 hover:text-foreground"
+        {profile.isPending ? (
+          <div
+            role="status"
+            className="surface-card rounded-2xl p-5 sm:p-6"
           >
-            <BookOpen aria-hidden className="size-3.5" />
-            Open research notebook
-          </Link>
-        </div>
-        <CollectionsPanel />
-      </section>
-    </div>
+            <span className="sr-only">Loading profile...</span>
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex items-start gap-4">
+                <Skeleton className="size-16 rounded-2xl" />
+                <div className="space-y-2.5">
+                  <Skeleton className="h-3 w-24" />
+                  <Skeleton className="h-6 w-44" />
+                  <Skeleton className="h-4 w-56 max-w-full" />
+                </div>
+              </div>
+              <Skeleton className="h-11 w-28 rounded-full" />
+            </div>
+            <Skeleton className="mt-5 h-4 w-full max-w-xl" />
+            <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {Array.from({ length: 4 }, (_, index) => (
+                <Skeleton key={index} className="h-10 w-full" />
+              ))}
+            </div>
+          </div>
+        ) : profile.isError ? (
+          <div
+            role="alert"
+            className="surface-card flex flex-wrap items-center gap-3 rounded-2xl p-5"
+          >
+            <p className="text-caption text-foreground">
+              Profile could not be loaded. {toUserMessage(profile.error)}
+            </p>
+            <Button type="button" size="sm" variant="outline" onClick={() => void profile.refetch()}>
+              Retry
+            </Button>
+          </div>
+        ) : (
+          <ProfileIdentity
+            profile={profile.data}
+            accountEmail={profile.data.email}
+            accountRole={roleLabel}
+            accountStatus={account?.status ?? "active"}
+            accountCreatedAt={account?.createdAt ?? profile.data.createdAt}
+            workspaceName={session.workspaceName}
+          />
+        )}
+
+        <StatsSection />
+        <ActivitySection />
+
+        <section
+          id="collections"
+          aria-labelledby="profile-collections-heading"
+          className="surface-card scroll-mt-24 rounded-2xl p-5 sm:p-6"
+        >
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="label-mono text-subtle-foreground">Typed membership</p>
+              <h2
+                id="profile-collections-heading"
+                className="mt-1 font-serif text-title-lg font-semibold text-foreground"
+              >
+                Research collections
+              </h2>
+              <p className="mt-1 max-w-2xl text-caption leading-relaxed text-muted-foreground">
+                Create collections, edit details, order typed observation and
+                connection members, and archive or restore them without deleting
+                member research.
+              </p>
+            </div>
+            <Link
+              href="/notes"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full px-2 text-caption text-muted-foreground underline decoration-hairline underline-offset-4 hover:text-foreground focus-ring"
+            >
+              <BookOpen aria-hidden className="size-3.5" />
+              Open research notebook
+            </Link>
+          </div>
+          <CollectionsPanel />
+        </section>
+      </div>
+    </PageScroll>
   );
 }
 

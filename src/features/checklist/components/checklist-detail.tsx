@@ -783,7 +783,7 @@ export function ChecklistDetail({ checklistId }: { checklistId: string }) {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="label-mono text-subtle-foreground">Checklist</p>
-              <h1 className="mt-2 text-title-xl leading-tight font-semibold tracking-[-0.02em] text-foreground">
+              <h1 className="mt-2 font-serif text-heading-lg font-medium leading-[1.15] tracking-[-0.02em] text-foreground">
                 {checklist.title}
               </h1>
             </div>

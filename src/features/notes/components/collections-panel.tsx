@@ -159,7 +159,7 @@ function CollectionEditor({
     <div className="flex flex-col gap-5" data-testid="collection-detail">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h3 className="text-title-md font-medium text-foreground">
+          <h3 className="font-serif text-title-md font-semibold text-foreground">
             {collection.name}
           </h3>
           <Badge tone={archived ? "neutral" : "outline"}>
@@ -426,7 +426,7 @@ export function CollectionsPanel() {
     <div className="grid gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-title-md font-medium text-foreground">
+          <h2 className="font-serif text-title-md font-semibold text-foreground">
             Collections
           </h2>
           <Button

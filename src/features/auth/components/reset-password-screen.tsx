@@ -10,7 +10,11 @@ import {
   passwordUpdateInputSchema,
 } from "@/domain/identity";
 import { isConflictError, toUserMessage } from "@/domain/contracts";
-import { AuthFrame, AuthTextField } from "@/features/auth/components/auth-frame";
+import {
+  AuthFrame,
+  AuthPasswordField,
+  AuthTextField,
+} from "@/features/auth/components/auth-frame";
 import { useAuthActions } from "@/features/auth/use-auth-actions";
 
 export function ResetPasswordScreen() {
@@ -91,6 +95,7 @@ export function ResetPasswordScreen() {
   if (canSetNewPassword) {
     return (
       <AuthFrame
+        isApiMode={isApiMode}
         title={updated ? "Password updated" : "Set a new password"}
         description={
           updated
@@ -126,32 +131,32 @@ export function ResetPasswordScreen() {
             className="grid gap-3"
             noValidate
           >
-            <AuthTextField
+            <AuthPasswordField
               id="reset-new-password"
               testId="reset-new-password"
               label="New password"
-              type="password"
               value={password}
               onChange={setPassword}
               error={fieldErrors.password?.[0]}
               disabled={pending}
+              autoComplete={isApiMode ? "new-password" : "off"}
               placeholder="Enter a new password"
             />
-            <AuthTextField
+            <AuthPasswordField
               id="reset-confirm-password"
               testId="reset-confirm-password"
               label="Confirm new password"
-              type="password"
               value={confirmPassword}
               onChange={setConfirmPassword}
               disabled={pending}
+              autoComplete={isApiMode ? "new-password" : "off"}
               placeholder="Repeat the new password"
             />
             {error ? (
               <p
                 role="alert"
                 data-testid="reset-error"
-                className="rounded-xl border border-hairline px-3 py-2 text-caption text-foreground"
+                className="rounded-xl border border-danger-border bg-danger-surface px-3.5 py-2.5 text-caption text-foreground"
               >
                 {error}
               </p>
@@ -159,6 +164,7 @@ export function ResetPasswordScreen() {
             <Button
               type="submit"
               size="sm"
+              className="mt-1 h-12 text-ui"
               disabled={pending}
               data-testid="reset-password-submit"
             >
@@ -172,6 +178,7 @@ export function ResetPasswordScreen() {
 
   return (
     <AuthFrame
+      isApiMode={isApiMode}
       title="Request a recovery link"
       description={
         isApiMode
@@ -202,7 +209,7 @@ export function ResetPasswordScreen() {
           <p
             role="alert"
             data-testid="reset-error"
-            className="rounded-xl border border-hairline px-3 py-2 text-caption text-foreground"
+            className="rounded-xl border border-danger-border bg-danger-surface px-3.5 py-2.5 text-caption text-foreground"
           >
             {error}
           </p>
@@ -211,7 +218,7 @@ export function ResetPasswordScreen() {
           <div
             role="status"
             data-testid="reset-result"
-            className="rounded-xl border border-hairline bg-black/5 px-3 py-2 text-caption text-foreground"
+            className="rounded-xl border border-hairline bg-tint px-3.5 py-2.5 text-caption text-foreground"
           >
             <p>{result}</p>
             <p className="mt-2 text-subtle-foreground">
@@ -224,6 +231,7 @@ export function ResetPasswordScreen() {
         <Button
           type="submit"
           size="sm"
+          className="mt-1 h-12 text-ui"
           disabled={pending}
           data-testid="reset-submit"
         >

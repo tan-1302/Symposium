@@ -9,7 +9,11 @@ import { useApplicationRuntime } from "@/application/runtime/application-provide
 import { registerInputSchema } from "@/domain/identity";
 import { toUserMessage } from "@/domain/contracts";
 import { isVerificationRequired } from "@/application/services/auth-service";
-import { AuthFrame, AuthTextField } from "@/features/auth/components/auth-frame";
+import {
+  AuthFrame,
+  AuthPasswordField,
+  AuthTextField,
+} from "@/features/auth/components/auth-frame";
 import { useAuthActions } from "@/features/auth/use-auth-actions";
 
 export function RegisterScreen() {
@@ -99,6 +103,7 @@ export function RegisterScreen() {
   if (verificationEmail) {
     return (
       <AuthFrame
+        isApiMode={isApiMode}
         title="Check your email"
         description="Your registration request was accepted. Verify your email address before signing in."
         footer={
@@ -175,6 +180,7 @@ export function RegisterScreen() {
 
   return (
     <AuthFrame
+      isApiMode={isApiMode}
       title={isApiMode ? "Create an account" : "Create a demo account"}
       description={
         isApiMode
@@ -196,7 +202,7 @@ export function RegisterScreen() {
       {runtime.authState.status === "authenticated" ? (
         <p
           role="status"
-          className="mb-4 rounded-xl border border-hairline bg-black/5 px-3 py-2 text-caption text-foreground"
+          className="mb-4 rounded-xl border border-hairline bg-tint px-3.5 py-2.5 text-caption text-foreground"
         >
           You are currently signed in as{" "}
           {runtime.authState.account.displayName}.{" "}
@@ -238,42 +244,31 @@ export function RegisterScreen() {
           disabled={pending}
           placeholder="Private research workspace"
         />
-        <label htmlFor="register-password" className="flex flex-col gap-1.5">
-          <span className="label-mono text-subtle-foreground">
-            {isApiMode
+        <AuthPasswordField
+          id="register-password"
+          testId="register-password"
+          label={
+            isApiMode
               ? "Password"
-              : "Synthetic demo passphrase (never stored)"}
-          </span>
-          <input
-            ref={passwordRef}
-            id="register-password"
-            data-testid="register-password"
-            type="password"
-            defaultValue=""
-            autoComplete={isApiMode ? "new-password" : "off"}
-            spellCheck={false}
-            disabled={pending}
-            placeholder={isApiMode ? "Choose a strong password" : "DemoPass1234"}
-            aria-invalid={fieldErrors.password ? true : undefined}
-            className="h-10 rounded-xl border border-hairline bg-transparent px-3 text-ui-sm text-foreground outline-none placeholder:text-subtle-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] disabled:opacity-60"
-          />
-          {fieldErrors.password?.[0] ? (
-            <span role="alert" className="text-caption text-foreground">
-              {fieldErrors.password[0]}
-            </span>
-          ) : (
-            <span className="text-caption text-subtle-foreground">
-              {isApiMode
-                ? "Validated against the server password policy. The password is sent only to the configured auth endpoint and is never stored in browser storage."
-                : "Validated against the password policy (8+ characters, letter and number) but discarded immediately; it is never stored or hashed."}
-            </span>
-          )}
-        </label>
+              : "Synthetic demo passphrase (never stored)"
+          }
+          inputRef={passwordRef}
+          defaultValue=""
+          autoComplete={isApiMode ? "new-password" : "off"}
+          disabled={pending}
+          placeholder={isApiMode ? "Choose a strong password" : "DemoPass1234"}
+          error={fieldErrors.password?.[0]}
+          hint={
+            isApiMode
+              ? "Validated against the server password policy. The password is sent only to the configured auth endpoint and is never stored in browser storage."
+              : "Validated against the password policy (8+ characters, letter and number) but discarded immediately; it is never stored or hashed."
+          }
+        />
         {error ? (
           <p
             role="alert"
             data-testid="register-error"
-            className="rounded-xl border border-hairline px-3 py-2 text-caption text-foreground"
+            className="rounded-xl border border-danger-border bg-danger-surface px-3.5 py-2.5 text-caption text-foreground"
           >
             {error}
           </p>
@@ -281,6 +276,7 @@ export function RegisterScreen() {
         <Button
           type="submit"
           size="sm"
+          className="mt-1 h-12 text-ui"
           disabled={pending}
           data-testid="register-submit"
         >

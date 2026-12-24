@@ -63,11 +63,11 @@ export function AdminScreen() {
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-col gap-1.5">
-        <p className="label-mono text-subtle-foreground">FE-11 · Administration</p>
-        <h1 className="text-heading-lg font-medium tracking-tight text-foreground">
+        <p className="label-mono text-subtle-foreground">Administration</p>
+        <h1 className="font-serif text-heading-xl font-medium tracking-[-0.02em] text-foreground">
           Administrative overview
         </h1>
-        <p className="max-w-3xl text-ui-sm text-muted-foreground">
+        <p className="max-w-3xl text-ui leading-relaxed text-muted-foreground">
           Manage demo users, sponsored provider configuration, sponsorship
           grants, usage policies, generation monitoring and the administrative
           audit trail.
@@ -77,7 +77,7 @@ export function AdminScreen() {
       <div
         role="tablist"
         aria-label="Administration sections"
-        className="flex flex-wrap gap-1.5 rounded-2xl border border-hairline p-1.5"
+        className="glass-track flex flex-wrap gap-1 rounded-2xl p-1.5"
       >
         {TABS.map((item, index) => {
           const selected = tab === item.id;
@@ -97,10 +97,10 @@ export function AdminScreen() {
               onClick={() => setTab(item.id)}
               onKeyDown={(event) => onTabKeyDown(event, index)}
               className={cn(
-                "h-9 rounded-xl px-3.5 text-ui-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]",
+                "h-11 rounded-full px-4 text-ui-sm transition-[background-color,color,box-shadow] duration-150 focus-ring",
                 selected
-                  ? "bg-foreground font-medium text-background"
-                  : "text-muted-foreground hover:bg-black/5 hover:text-foreground",
+                  ? "glass-primary font-medium"
+                  : "text-muted-foreground hover:bg-tint hover:text-foreground",
               )}
             >
               {item.label}

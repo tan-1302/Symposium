@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Feather,
   FileText,
+  FolderKanban,
   GitBranch,
   Link2,
   ListChecks,
@@ -17,10 +18,11 @@ import {
 } from "lucide-react";
 
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
+import { PageScroll } from "@/components/layout/page-scroll";
 import { ScrollReveal } from "@/components/motion/scroll-reveal";
 import { useParallax } from "@/components/motion/use-parallax";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { toUserMessage } from "@/domain/contracts";
 import {
   getObservationKindLabel,
@@ -31,6 +33,13 @@ import {
 import { KnowledgeSphere } from "@/features/entry/components/knowledge-sphere";
 import { buildHomeMetrics } from "@/features/home/home-metrics";
 import { useKnowledgeEditorStore } from "@/features/knowledge/state/knowledge-editor-store";
+import {
+  useChecklistsList,
+} from "@/features/checklist/queries/checklist-queries";
+import {
+  useCollectionsList,
+  useNotesList,
+} from "@/features/notes/queries/notes-queries";
 import { usePlaygroundGraph } from "@/features/playground/queries/use-playground-graph";
 import { useGraphSelectionStore } from "@/features/playground/state/graph-selection-store";
 import { ThemeSwitcher } from "@/features/theme/theme-switcher";
@@ -68,36 +77,18 @@ const QUICK_CAPTURE: readonly {
   },
 ];
 
-const WORKSPACE_LINKS = [
-  {
-    href: "/notes",
-    title: "Notes",
-    status: "Research notebook · FE-08",
-    description: "Long-form writing with equations, references and source notes.",
-    icon: NotebookPen,
-  },
-  {
-    href: "/checklist",
-    title: "Checklist",
-    status: "Research tracking · FE-09",
-    description: "Tasks, priorities and due dates linked to your knowledge.",
-    icon: ListChecks,
-  },
-  {
-    href: "/profile",
-    title: "Profile",
-    status: "Researcher identity · FE-10",
-    description: "Identity, activity and collections for this private workspace.",
-    icon: UserRound,
-  },
-  {
-    href: "/settings",
-    title: "Settings",
-    status: "Appearance active · more in FE-10",
-    description: "Theme, account, generation preferences and privacy controls.",
-    icon: Settings2,
-  },
+const STUDIO_LINKS = [
+  { href: "/notes", label: "Notebook", icon: NotebookPen },
+  { href: "/checklist", label: "Checklist", icon: ListChecks },
+  { href: "/profile", label: "Profile", icon: UserRound },
+  { href: "/settings", label: "Settings", icon: Settings2 },
 ] as const;
+
+function formatShortDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
 
 function MiniGraphPreview({
   nodes,
@@ -146,7 +137,7 @@ function MiniGraphPreview({
                 edge.relationshipKind === "self-string"
                   ? "var(--edge-muted)"
                   : "var(--edge-stroke)",
-              strokeWidth: 3,
+              strokeWidth: 2.5,
               strokeDasharray:
                 edge.relationshipKind === "self-string" ? "10 8" : undefined,
               opacity: 0.75,
@@ -167,7 +158,7 @@ function MiniGraphPreview({
               style={{
                 fill: "var(--node-surface)",
                 stroke: "var(--node-border)",
-                strokeWidth: 4,
+                strokeWidth: 3,
                 strokeDasharray: "9 7",
               }}
             />
@@ -184,7 +175,7 @@ function MiniGraphPreview({
             style={{
               fill: "var(--node-surface)",
               stroke: "var(--node-border)",
-              strokeWidth: 4,
+              strokeWidth: 3,
             }}
           />
         );
@@ -193,10 +184,296 @@ function MiniGraphPreview({
   );
 }
 
+function RecentNotes() {
+  const notes = useNotesList({ status: "active", limit: 3, offset: 0 });
+
+  return (
+    <section
+      aria-labelledby="home-notes-heading"
+      className="surface-card flex h-full flex-col rounded-2xl p-5 sm:p-6"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="label-mono text-subtle-foreground">Notebook</p>
+          <h2
+            id="home-notes-heading"
+            className="mt-1.5 font-serif text-title-lg font-semibold text-foreground"
+          >
+            Recent notes
+          </h2>
+        </div>
+        <Link
+          href="/notes"
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-2 text-caption text-muted-foreground transition-colors hover:text-foreground focus-ring"
+        >
+          Open notebook
+          <ArrowRight className="size-3.5" aria-hidden="true" />
+        </Link>
+      </div>
+
+      {notes.isPending ? (
+        <div role="status" className="mt-5 grid gap-3">
+          <span className="sr-only">Loading recent notes...</span>
+          {Array.from({ length: 2 }, (_, index) => (
+            <div key={index} className="space-y-2">
+              <Skeleton className="h-4 w-40 max-w-[70%]" />
+              <Skeleton className="h-3 w-full" />
+            </div>
+          ))}
+        </div>
+      ) : notes.isError ? (
+        <div role="alert" className="mt-5 flex flex-wrap items-center gap-2">
+          <p className="text-caption text-foreground">
+            Notes could not be loaded.
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void notes.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : notes.data.items.length === 0 ? (
+        <div className="mt-5 flex flex-1 flex-col items-start justify-center rounded-xl border border-dashed border-hairline px-4 py-6">
+          <p className="text-ui-sm font-medium text-foreground">
+            The notebook is open
+          </p>
+          <p className="mt-1 max-w-sm text-caption leading-relaxed text-muted-foreground">
+            No notes yet. Keep long-form thoughts, sources and equations in
+            your own words — nothing is generated here.
+          </p>
+        </div>
+      ) : (
+        <ul className="mt-4 divide-y divide-hairline">
+          {notes.data.items.map((note) => (
+            <li key={note.id}>
+              <Link
+                href={`/notes/${note.id}`}
+                className="group flex flex-col gap-1 rounded-lg py-3 outline-none focus-ring"
+              >
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="truncate text-ui-sm font-medium text-foreground">
+                    {note.title}
+                  </span>
+                  <span className="numeric shrink-0 text-[11px] text-subtle-foreground">
+                    {formatShortDate(note.updatedAt)}
+                  </span>
+                </span>
+                {note.plainTextPreview ? (
+                  <span className="line-clamp-2 text-caption leading-relaxed text-muted-foreground">
+                    {note.plainTextPreview}
+                  </span>
+                ) : null}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function ActiveChecklists() {
+  const checklists = useChecklistsList("active");
+
+  return (
+    <section
+      aria-labelledby="home-checklists-heading"
+      className="surface-card flex h-full flex-col rounded-2xl p-5 sm:p-6"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="label-mono text-subtle-foreground">Checklists</p>
+          <h2
+            id="home-checklists-heading"
+            className="mt-1.5 font-serif text-title-lg font-semibold text-foreground"
+          >
+            Open research tasks
+          </h2>
+        </div>
+        <Link
+          href="/checklist"
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-2 text-caption text-muted-foreground transition-colors hover:text-foreground focus-ring"
+        >
+          Open checklist
+          <ArrowRight className="size-3.5" aria-hidden="true" />
+        </Link>
+      </div>
+
+      {checklists.isPending ? (
+        <div role="status" className="mt-5 grid gap-3">
+          <span className="sr-only">Loading checklists...</span>
+          {Array.from({ length: 2 }, (_, index) => (
+            <div key={index} className="space-y-2">
+              <Skeleton className="h-4 w-44 max-w-[70%]" />
+              <Skeleton className="h-1.5 w-full rounded-full" />
+            </div>
+          ))}
+        </div>
+      ) : checklists.isError ? (
+        <div role="alert" className="mt-5 flex flex-wrap items-center gap-2">
+          <p className="text-caption text-foreground">
+            Checklists could not be loaded.
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => checklists.reload()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : checklists.items.length === 0 ? (
+        <div className="mt-5 flex flex-1 flex-col items-start justify-center rounded-xl border border-dashed border-hairline px-4 py-6">
+          <p className="text-ui-sm font-medium text-foreground">
+            Nothing on the desk
+          </p>
+          <p className="mt-1 max-w-sm text-caption leading-relaxed text-muted-foreground">
+            No checklists yet. Create one to track the questions and readings
+            you intend to return to.
+          </p>
+        </div>
+      ) : (
+        <ul className="mt-4 divide-y divide-hairline">
+          {checklists.items.slice(0, 3).map((checklist) => {
+            const progress =
+              checklist.itemCount === 0
+                ? 0
+                : Math.round((checklist.doneCount / checklist.itemCount) * 100);
+            return (
+              <li key={checklist.id}>
+                <Link
+                  href={`/checklist/${checklist.id}`}
+                  className="group flex flex-col gap-2 rounded-lg py-3 outline-none focus-ring"
+                >
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="truncate text-ui-sm font-medium text-foreground">
+                      {checklist.title}
+                    </span>
+                    <span className="numeric shrink-0 text-[11px] text-subtle-foreground">
+                      {checklist.doneCount}/{checklist.itemCount}
+                    </span>
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="h-1 w-full overflow-hidden rounded-full bg-hairline"
+                  >
+                    <span
+                      className="block h-full rounded-full bg-foreground/70"
+                      style={{ width: `${progress}%` }}
+                    />
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function ActiveCollections() {
+  const collections = useCollectionsList("active");
+
+  return (
+    <section
+      aria-labelledby="home-collections-heading"
+      className="surface-card flex h-full flex-col rounded-2xl p-5 sm:p-6"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="label-mono text-subtle-foreground">Collections</p>
+          <h2
+            id="home-collections-heading"
+            className="mt-1.5 font-serif text-title-lg font-semibold text-foreground"
+          >
+            Curated threads
+          </h2>
+        </div>
+        <Link
+          href="/profile#collections"
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-2 text-caption text-muted-foreground transition-colors hover:text-foreground focus-ring"
+        >
+          Manage
+          <ArrowRight className="size-3.5" aria-hidden="true" />
+        </Link>
+      </div>
+
+      {collections.isPending ? (
+        <div role="status" className="mt-5 grid gap-3">
+          <span className="sr-only">Loading collections...</span>
+          {Array.from({ length: 2 }, (_, index) => (
+            <div key={index} className="space-y-2">
+              <Skeleton className="h-4 w-36 max-w-[65%]" />
+              <Skeleton className="h-3 w-52 max-w-full" />
+            </div>
+          ))}
+        </div>
+      ) : collections.isError ? (
+        <div role="alert" className="mt-5 flex flex-wrap items-center gap-2">
+          <p className="text-caption text-foreground">
+            Collections could not be loaded.
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => collections.reload()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : collections.items.length === 0 ? (
+        <div className="mt-5 flex flex-1 flex-col items-start justify-center rounded-xl border border-dashed border-hairline px-4 py-6">
+          <p className="flex items-center gap-2 text-ui-sm font-medium text-foreground">
+            <FolderKanban className="size-4" aria-hidden="true" />
+            No collections yet
+          </p>
+          <p className="mt-1 max-w-sm text-caption leading-relaxed text-muted-foreground">
+            Collect ordered observations and connections into a thread on your
+            profile.
+          </p>
+        </div>
+      ) : (
+        <ul className="mt-4 divide-y divide-hairline">
+          {collections.items.slice(0, 4).map((collection) => (
+            <li key={collection.id}>
+              <Link
+                href="/profile#collections"
+                className="group flex items-baseline justify-between gap-3 rounded-lg py-3 outline-none focus-ring"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-ui-sm font-medium text-foreground">
+                    {collection.name}
+                  </span>
+                  {collection.description ? (
+                    <span className="mt-0.5 line-clamp-1 block text-caption text-muted-foreground">
+                      {collection.description}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="numeric shrink-0 text-[11px] text-subtle-foreground">
+                  {collection.memberCount}{" "}
+                  {collection.memberCount === 1 ? "member" : "members"}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /**
- * Dedicated Home experience before the Playground. All figures and titles come
- * from the same safe graph snapshot the Playground uses; planned destinations
- * are clearly labelled with their delivery milestone rather than faked.
+ * Home is a personal intellectual starting point rather than a metrics
+ * dashboard. Every figure and list is derived from authorized workspace data
+ * through the same repositories as the rest of the application; no activity,
+ * suggestions or statistics are fabricated.
  */
 export function HomeScreen() {
   const router = useRouter();
@@ -234,17 +511,23 @@ export function HomeScreen() {
     [requestFocus, router, setSelection],
   );
 
+  const summaryStats = [
+    { label: "Observations", value: metrics?.observations },
+    { label: "Self-Observations", value: metrics?.selfObservations },
+    { label: "Connections", value: metrics?.connections },
+    { label: "Self-Strings", value: metrics?.selfStrings },
+  ];
+
   return (
-    <div
+    <PageScroll
       ref={scrollRef}
       onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 20)}
-      className="scrollbar-subtle h-full overflow-y-auto bg-canvas"
       data-testid="home-scroll"
     >
-      <div className="mx-auto w-full max-w-[1360px] px-6 pb-24 sm:px-10">
+      <div className="mx-auto w-full max-w-[1320px] px-5 pb-24 sm:px-8 lg:px-10">
         <div
           className={cn(
-            "sticky top-0 z-20 -mx-6 mb-8 flex items-center justify-between gap-3 border-b px-6 py-4 transition-[background-color,border-color,box-shadow] duration-300 sm:-mx-10 sm:px-10",
+            "sticky top-0 z-20 -mx-5 mb-8 flex items-center justify-between gap-3 border-b px-5 py-3.5 transition-[background-color,border-color,box-shadow] duration-300 sm:-mx-8 sm:px-8 lg:-mx-10 lg:px-10",
             scrolled
               ? "glass-chrome border-hairline"
               : "border-transparent bg-transparent",
@@ -270,7 +553,7 @@ export function HomeScreen() {
 
         <section
           aria-labelledby="home-welcome"
-          className="grid gap-10 pt-4 pb-14 lg:grid-cols-[1.12fr_0.88fr] lg:items-center lg:pt-10"
+          className="grid gap-8 pt-4 pb-12 lg:grid-cols-[1.12fr_0.88fr] lg:items-center lg:pt-8"
         >
           <div className="relative z-10">
             <p className="label-mono text-subtle-foreground">
@@ -278,28 +561,41 @@ export function HomeScreen() {
             </p>
             <h1
               id="home-welcome"
-              className="mt-4 text-[clamp(2.5rem,5.4vw,3.6rem)] leading-[1.04] font-semibold tracking-[-0.04em] text-foreground"
+              className="mt-4 font-serif text-[clamp(2.5rem,5.2vw,3.9rem)] leading-[1.02] font-medium tracking-[-0.025em] text-foreground"
             >
               Welcome back, {firstName}.
             </h1>
-            <p className="mt-5 max-w-2xl font-serif text-[clamp(1.05rem,1.6vw,1.2rem)] leading-relaxed text-muted-foreground">
-              Your ideas are connected here. Continue exploring the graph, or
-              capture a new thought before it slips away.
+            <p className="mt-5 max-w-2xl font-serif text-[clamp(1.25rem,2vw,1.5rem)] leading-snug text-foreground/90">
+              What are you curious about?
             </p>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Button asChild size="lg" className="h-14 gap-2.5 px-7 text-ui-lg">
+            <p className="mt-2.5 max-w-2xl font-serif text-[clamp(1rem,1.5vw,1.12rem)] leading-[1.7] text-muted-foreground">
+              Follow a question, capture an observation before it slips away, or
+              return to a thread you left open.
+            </p>
+            <div className="mt-7 flex flex-wrap items-center gap-2.5">
+              <Button asChild size="lg" className="h-12 gap-2 px-6 text-ui">
                 <Link href="/playground">
-                  Continue to Playground
-                  <ArrowRight className="size-5" strokeWidth={1.9} aria-hidden="true" />
+                  Explore the Playground
+                  <ArrowRight className="size-4" strokeWidth={1.9} aria-hidden="true" />
                 </Link>
               </Button>
               <Button
                 variant="secondary"
                 size="lg"
-                className="h-14 px-6 text-ui"
+                className="h-12 px-5 text-ui"
                 onClick={() => openCreate("observation")}
               >
-                Quick capture
+                <FileText className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                Create an Observation
+              </Button>
+              <Button
+                variant="ghost"
+                size="lg"
+                className="h-12 px-4 text-ui"
+                onClick={() => openCreate("self-observation")}
+              >
+                <Feather className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                Capture a Self-Observation
               </Button>
               <Button asChild variant="ghost" size="sm" className="h-11 gap-1.5 px-3">
                 <Link href="/intro">
@@ -330,7 +626,7 @@ export function HomeScreen() {
         {graph.isError ? (
           <div
             role="alert"
-            className="surface-card mb-10 flex flex-wrap items-center justify-between gap-4 rounded-3xl px-6 py-5"
+            className="surface-card mb-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl px-5 py-4"
           >
             <p className="text-ui text-foreground">
               {toUserMessage(graph.error)}
@@ -349,22 +645,14 @@ export function HomeScreen() {
         <ScrollReveal>
           <section
             aria-label="Workspace summary"
-            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+            className="surface-card grid grid-cols-2 divide-y divide-hairline rounded-2xl sm:grid-cols-4 sm:divide-x sm:divide-y-0"
           >
-            {[
-              { label: "Observations", value: metrics?.observations },
-              { label: "Self-Observations", value: metrics?.selfObservations },
-              { label: "Connections", value: metrics?.connections },
-              { label: "Self-Strings", value: metrics?.selfStrings },
-            ].map((stat) => (
-              <div
-                key={stat.label}
-                className="surface-card flex flex-col justify-between gap-4 rounded-3xl px-6 py-5"
-              >
+            {summaryStats.map((stat) => (
+              <div key={stat.label} className="flex flex-col gap-2 px-5 py-4 sm:px-6">
                 <span className="label-mono text-subtle-foreground">
                   {stat.label}
                 </span>
-                <span className="numeric text-[2.25rem] leading-none font-medium tracking-[-0.03em] text-foreground">
+                <span className="numeric text-[2rem] leading-none font-medium tracking-[-0.03em] text-foreground">
                   {stat.value ?? "—"}
                 </span>
               </div>
@@ -372,127 +660,39 @@ export function HomeScreen() {
           </section>
         </ScrollReveal>
 
-        <div className="mt-12 grid gap-6 lg:grid-cols-12">
+        <div className="mt-8 grid gap-5 lg:grid-cols-12">
           <ScrollReveal className="lg:col-span-7">
             <section
-              aria-labelledby="home-graph-heading"
-              className="surface-card flex h-full flex-col rounded-[2rem] p-6 sm:p-8"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="label-mono text-subtle-foreground">
-                    Knowledge graph
-                  </p>
-                  <h2
-                    id="home-graph-heading"
-                    className="mt-2 text-heading-lg font-semibold tracking-[-0.03em] text-foreground"
-                  >
-                    Your connected workspace
-                  </h2>
-                  <p className="mt-2 max-w-lg text-ui-sm leading-relaxed text-muted-foreground">
-                    {metrics
-                      ? `${metrics.totalNodes} entities and ${metrics.totalRelationships} relationships in ${session.workspaceName}.`
-                      : "Loading the safe workspace projection…"}
-                  </p>
-                </div>
-                <Button asChild variant="secondary" size="sm" className="h-11 gap-1.5">
-                  <Link href="/playground">
-                    Open Playground
-                    <ArrowRight className="size-4" strokeWidth={1.8} aria-hidden="true" />
-                  </Link>
-                </Button>
-              </div>
-              <div className="mt-6 min-h-[260px] flex-1">
-                {data ? (
-                  <MiniGraphPreview
-                    nodes={data.projection.nodes}
-                    edges={data.projection.edges}
-                  />
-                ) : (
-                  <div className="glass-inset flex h-full min-h-[260px] items-center justify-center rounded-2xl text-ui-sm text-muted-foreground">
-                    Reading the graph…
-                  </div>
-                )}
-              </div>
-            </section>
-          </ScrollReveal>
-
-          <ScrollReveal className="lg:col-span-5" delay={90}>
-            <section
-              aria-labelledby="home-capture-heading"
-              className="surface-card flex h-full flex-col rounded-[2rem] p-6 sm:p-8"
-            >
-              <p className="label-mono text-subtle-foreground">
-                Quick capture
-              </p>
-              <h2
-                id="home-capture-heading"
-                className="mt-2 text-heading-lg font-semibold tracking-[-0.03em] text-foreground"
-              >
-                Add a thought now
-              </h2>
-              <p className="mt-2 text-ui-sm leading-relaxed text-muted-foreground">
-                Everything saves immediately to this local demo workspace. No
-                AI provider is called.
-              </p>
-              <div className="mt-6 grid flex-1 gap-3 sm:grid-cols-2">
-                {QUICK_CAPTURE.map((item) => (
-                  <button
-                    key={item.kind}
-                    type="button"
-                    data-glass=""
-                    onClick={() => openCreate(item.kind)}
-                    className="glass glass-interactive flex min-h-[104px] flex-col items-start gap-2 rounded-2xl p-4 text-left outline-none focus-ring"
-                  >
-                    <item.icon
-                      className="size-5 text-foreground"
-                      strokeWidth={1.7}
-                      aria-hidden="true"
-                    />
-                    <span className="text-ui font-medium tracking-[-0.01em] text-foreground">
-                      {item.label}
-                    </span>
-                    <span className="text-caption leading-snug text-muted-foreground">
-                      {item.description}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          </ScrollReveal>
-
-          <ScrollReveal className="lg:col-span-7" delay={60}>
-            <section
               aria-labelledby="home-featured-heading"
-              className="surface-card flex h-full flex-col rounded-[2rem] p-6 sm:p-8"
+              className="surface-card flex h-full flex-col rounded-2xl p-5 sm:p-6"
             >
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <p className="label-mono text-subtle-foreground">
-                    In your workspace
+                    Continue your research
                   </p>
                   <h2
                     id="home-featured-heading"
-                    className="mt-2 text-heading-lg font-semibold tracking-[-0.03em] text-foreground"
+                    className="mt-1.5 font-serif text-title-lg font-semibold text-foreground"
                   >
                     Starting points
                   </h2>
                 </div>
                 <span className="text-caption text-subtle-foreground">
-                  Sorted by relationship count
+                  Ranked by connection count
                 </span>
               </div>
               {metrics && metrics.featured.length > 0 ? (
-                <ul className="mt-6 divide-y divide-hairline">
+                <ul className="mt-4 divide-y divide-hairline">
                   {metrics.featured.map((entity) => (
                     <li key={entity.id}>
                       <button
                         type="button"
                         onClick={() => openEntity(entity)}
-                        className="group flex w-full items-center justify-between gap-4 rounded-xl px-2 py-4 text-left outline-none transition-colors duration-150 hover:bg-surface-hover focus-ring"
+                        className="group flex w-full items-center justify-between gap-4 rounded-lg px-2 py-3 text-left outline-none transition-colors duration-150 hover:bg-tint focus-ring"
                       >
                         <span className="min-w-0">
-                          <span className="block truncate text-ui-lg font-medium tracking-[-0.015em] text-foreground">
+                          <span className="block truncate font-serif text-[1.05rem] leading-snug font-medium tracking-[-0.01em] text-foreground">
                             {entity.title}
                           </span>
                           <span className="mt-1 flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
@@ -511,7 +711,7 @@ export function HomeScreen() {
                           </span>
                         </span>
                         <ArrowRight
-                          className="size-5 shrink-0 text-subtle-foreground transition-transform duration-200 group-hover:translate-x-1 group-hover:text-foreground"
+                          className="size-4 shrink-0 text-subtle-foreground transition-transform duration-200 group-hover:translate-x-1 group-hover:text-foreground"
                           strokeWidth={1.7}
                           aria-hidden="true"
                         />
@@ -520,8 +720,8 @@ export function HomeScreen() {
                   ))}
                 </ul>
               ) : (
-                <div className="glass-inset mt-6 flex flex-1 flex-col items-center justify-center rounded-2xl px-6 py-10 text-center">
-                  <p className="text-ui font-medium text-foreground">
+                <div className="glass-inset mt-5 flex flex-1 flex-col items-center justify-center rounded-xl px-6 py-10 text-center">
+                  <p className="font-serif text-ui-lg font-medium text-foreground">
                     This workspace is empty
                   </p>
                   <p className="mt-1.5 max-w-sm text-ui-sm leading-relaxed text-muted-foreground">
@@ -541,79 +741,152 @@ export function HomeScreen() {
             </section>
           </ScrollReveal>
 
-          <ScrollReveal className="lg:col-span-5" delay={140}>
+          <ScrollReveal className="lg:col-span-5" delay={90}>
             <section
-              aria-labelledby="home-workspace-heading"
-              className="surface-card flex h-full flex-col rounded-[2rem] p-6 sm:p-8"
+              aria-labelledby="home-capture-heading"
+              className="surface-card flex h-full flex-col rounded-2xl p-5 sm:p-6"
             >
-              <p className="label-mono text-subtle-foreground">Workspace</p>
+              <p className="label-mono text-subtle-foreground">
+                Capture
+              </p>
               <h2
-                id="home-workspace-heading"
-                className="mt-2 text-heading-lg font-semibold tracking-[-0.03em] text-foreground"
+                id="home-capture-heading"
+                className="mt-1.5 font-serif text-title-lg font-semibold text-foreground"
               >
-                More of your studio
+                Add a thought now
               </h2>
-              <ul className="mt-5 grid flex-1 gap-2.5">
-                {WORKSPACE_LINKS.map((item) => (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      className="glass-nav flex items-center gap-3.5 rounded-2xl border border-transparent px-3.5 py-3.5 outline-none focus-ring"
-                    >
-                      <span className="glass flex size-10 shrink-0 items-center justify-center rounded-xl text-foreground">
-                        <item.icon
-                          className="size-5"
-                          strokeWidth={1.7}
-                          aria-hidden="true"
-                        />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-2">
-                          <span className="text-ui font-medium text-foreground">
-                            {item.title}
-                          </span>
-                          <Badge tone="outline">{item.status}</Badge>
-                        </span>
-                        <span className="mt-0.5 block text-ui-sm leading-snug text-muted-foreground">
-                          {item.description}
-                        </span>
-                      </span>
-                      <ArrowRight
-                        className="size-4 shrink-0 text-subtle-foreground"
+              <p className="mt-1.5 text-caption leading-relaxed text-muted-foreground">
+                Everything saves immediately to this private demo workspace. No
+                AI provider is called.
+              </p>
+              <div className="mt-4 grid flex-1 gap-2 sm:grid-cols-2">
+                {QUICK_CAPTURE.map((item) => (
+                  <button
+                    key={item.kind}
+                    type="button"
+                    data-glass=""
+                    onClick={() => openCreate(item.kind)}
+                    className="group flex min-h-[104px] flex-col items-start gap-1.5 rounded-xl border border-hairline bg-transparent p-3.5 text-left outline-none transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out-soft)] hover:border-hairline-strong hover:bg-tint focus-ring active:scale-[0.985]"
+                  >
+                    <span className="flex items-center gap-2 text-ui-sm font-medium tracking-[-0.01em] text-foreground">
+                      <item.icon
+                        className="size-4 text-muted-foreground transition-colors group-hover:text-foreground"
                         strokeWidth={1.7}
                         aria-hidden="true"
                       />
-                    </Link>
-                  </li>
+                      {item.label}
+                    </span>
+                    <span className="text-caption leading-snug text-muted-foreground">
+                      {item.description}
+                    </span>
+                  </button>
                 ))}
-              </ul>
+              </div>
             </section>
+          </ScrollReveal>
+
+          <ScrollReveal className="lg:col-span-7" delay={40}>
+            <section
+              aria-labelledby="home-graph-heading"
+              className="surface-card flex h-full flex-col rounded-2xl p-5 sm:p-6"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="label-mono text-subtle-foreground">
+                    Knowledge graph
+                  </p>
+                  <h2
+                    id="home-graph-heading"
+                    className="mt-1.5 font-serif text-title-lg font-semibold text-foreground"
+                  >
+                    Your knowledge universe
+                  </h2>
+                  <p className="mt-1.5 max-w-lg text-caption leading-relaxed text-muted-foreground">
+                    {metrics
+                      ? `${metrics.totalNodes} entities and ${metrics.totalRelationships} relationships in ${session.workspaceName}.`
+                      : "Reading the safe workspace projection…"}
+                  </p>
+                </div>
+                <Button asChild variant="secondary" size="sm" className="h-11 gap-1.5">
+                  <Link href="/playground">
+                    Open Playground
+                    <ArrowRight className="size-4" strokeWidth={1.8} aria-hidden="true" />
+                  </Link>
+                </Button>
+              </div>
+              <div className="mt-5 min-h-[230px] flex-1">
+                {data ? (
+                  <MiniGraphPreview
+                    nodes={data.projection.nodes}
+                    edges={data.projection.edges}
+                  />
+                ) : (
+                  <div className="glass-inset flex h-full min-h-[230px] items-center justify-center rounded-xl text-ui-sm text-muted-foreground">
+                    Reading the graph…
+                  </div>
+                )}
+              </div>
+            </section>
+          </ScrollReveal>
+
+          <ScrollReveal className="lg:col-span-5" delay={100}>
+            <RecentNotes />
+          </ScrollReveal>
+
+          <ScrollReveal className="lg:col-span-6" delay={60}>
+            <ActiveChecklists />
+          </ScrollReveal>
+
+          <ScrollReveal className="lg:col-span-6" delay={120}>
+            <ActiveCollections />
+          </ScrollReveal>
+
+          <ScrollReveal className="lg:col-span-12" delay={60}>
+            <nav
+              aria-label="Workspace shortcuts"
+              className="flex flex-wrap items-center justify-between gap-3 border-y border-hairline py-3"
+            >
+              <p className="font-serif text-ui-sm italic text-muted-foreground">
+                Your workspace, in your own words.
+              </p>
+              <div className="flex flex-wrap items-center gap-1">
+                {STUDIO_LINKS.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="inline-flex h-11 items-center gap-2 rounded-full px-3.5 text-ui-sm text-muted-foreground transition-colors duration-150 hover:bg-tint hover:text-foreground focus-ring"
+                  >
+                    <item.icon className="size-4" strokeWidth={1.7} aria-hidden="true" />
+                    {item.label}
+                  </Link>
+                ))}
+              </div>
+            </nav>
           </ScrollReveal>
 
           <ScrollReveal className="lg:col-span-12" delay={80}>
             <section
               aria-labelledby="home-theme-heading"
-              className="surface-card rounded-[2rem] p-6 sm:p-8"
+              className="surface-card rounded-2xl p-5 sm:p-6"
             >
               <div className="max-w-2xl">
                 <p className="label-mono text-subtle-foreground">Appearance</p>
                 <h2
                   id="home-theme-heading"
-                  className="mt-2 text-heading-lg font-semibold tracking-[-0.03em] text-foreground"
+                  className="mt-1.5 font-serif text-title-lg font-semibold text-foreground"
                 >
                   Choose your atmosphere
                 </h2>
-                <p className="mt-2 text-ui-sm leading-relaxed text-muted-foreground">
+                <p className="mt-1.5 text-caption leading-relaxed text-muted-foreground">
                   Pure black Obsidian, pure white Pearl or warm editorial Sand.
                   Your selection is remembered on this device.
                 </p>
               </div>
-              <ThemeSwitcher variant="cards" className="mt-6" />
+              <ThemeSwitcher variant="cards" className="mt-4" />
             </section>
           </ScrollReveal>
         </div>
       </div>
-    </div>
+    </PageScroll>
   );
 }
-

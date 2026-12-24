@@ -31,6 +31,7 @@
     "verify:fe10": "node scripts/verify-fe10.mjs",
     "verify:fe11": "node scripts/verify-fe11.mjs",
     "verify:fe12a": "vitest run src/adapters/http",
+    "verify:ui-refinement": "node scripts/verify-ui-refinement.mjs",
     "db:start": "npx --yes supabase@3.6.0 start",
     "db:stop": "npx --yes supabase@3.6.0 stop",
     "db:reset": "npx --yes supabase@3.6.0 db reset",

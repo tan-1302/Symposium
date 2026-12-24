@@ -1321,7 +1321,9 @@ try {
       db.close();
       return { info, after };
     });
-    assert.equal(migrationInfo.info.version, 8);
+    // FE-07-R1 originally asserted the v8 schema; accepted FE-08/FE-09 advanced
+    // the additive schema to v9, which a populated v6 database now upgrades to.
+    assert.equal(migrationInfo.info.version, 9);
     assert.ok(migrationInfo.info.stores.includes("clusters"));
     assert.ok(migrationInfo.info.stores.includes("clusterMembers"));
     assert.ok(migrationInfo.info.stores.includes("suggestions"));

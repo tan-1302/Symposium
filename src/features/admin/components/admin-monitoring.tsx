@@ -113,7 +113,7 @@ export function AdminMonitoringPanel() {
             <p className="label-mono text-subtle-foreground">Operational health</p>
             <h2
               id="admin-health-heading"
-              className="mt-1 flex items-center gap-2 text-title-md font-medium text-foreground"
+              className="mt-1 flex items-center gap-2 font-serif text-title-lg font-semibold text-foreground"
             >
               <HeartPulse aria-hidden className="size-4" />
               Provider health and honest unavailable states
@@ -224,7 +224,7 @@ export function AdminMonitoringPanel() {
             <p className="label-mono text-subtle-foreground">Generation monitoring</p>
             <h2
               id="admin-jobs-heading"
-              className="mt-1 flex items-center gap-2 text-title-md font-medium text-foreground"
+              className="mt-1 flex items-center gap-2 font-serif text-title-lg font-semibold text-foreground"
             >
               <Activity aria-hidden className="size-4" />
               Generation-job summaries
@@ -414,7 +414,7 @@ export function AdminMonitoringPanel() {
             <p className="label-mono text-subtle-foreground">Administrative audit</p>
             <h2
               id="admin-audit-heading"
-              className="mt-1 flex items-center gap-2 text-title-md font-medium text-foreground"
+              className="mt-1 flex items-center gap-2 font-serif text-title-lg font-semibold text-foreground"
             >
               <ScrollText aria-hidden className="size-4" />
               Administrative activity

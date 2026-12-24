@@ -370,7 +370,7 @@ export function SponsorDialog({
               role="alertdialog"
               aria-label="Confirm sponsorship change"
               data-testid="sponsor-confirm-panel"
-              className="rounded-2xl border border-hairline bg-black/5 p-3 text-caption text-foreground"
+              className="rounded-2xl border border-hairline bg-tint p-3 text-caption text-foreground"
             >
               <p className="flex items-start gap-2">
                 <ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0" />

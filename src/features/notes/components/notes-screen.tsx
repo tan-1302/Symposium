@@ -21,6 +21,7 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { NoteSummary } from "@/domain/notes";
 import { CollectionsPanel } from "@/features/notes/components/collections-panel";
 import {
@@ -61,7 +62,7 @@ function NoteCard({
         <div className="min-w-0 flex-1">
           <Link
             href={`/notes/${note.id}`}
-            className="text-title-md font-medium tracking-[-0.01em] text-foreground underline-offset-4 hover:underline focus-ring"
+            className="font-serif text-title-md font-medium tracking-[-0.01em] text-foreground underline-offset-4 hover:underline focus-ring"
           >
             {note.title}
           </Link>
@@ -241,15 +242,15 @@ export function NotesScreen() {
   const items = notes.items;
 
   return (
-    <div className="scrollbar-subtle h-full overflow-y-auto">
+    <div data-scroll-region="" className="scrollbar-subtle h-full overflow-x-hidden overflow-y-auto">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-7 px-5 py-8 sm:px-8 sm:py-12">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="label-mono text-subtle-foreground">Notes</p>
-            <h1 className="mt-3 text-display leading-tight font-semibold tracking-[-0.025em] text-foreground">
+            <p className="label-mono text-subtle-foreground">Notebook</p>
+            <h1 className="mt-3 font-serif text-[clamp(2.2rem,4.4vw,2.75rem)] leading-[1.1] font-medium tracking-[-0.02em] text-foreground">
               Research notebook
             </h1>
-            <p className="mt-3 max-w-2xl font-serif text-[18px] leading-relaxed text-muted-foreground">
+            <p className="mt-3 max-w-2xl font-serif text-[18px] leading-[1.7] text-muted-foreground">
               Write hypotheses, derivations and source notes with structured
               rich text, exact LaTeX, private attachments and links to the
               knowledge graph.
@@ -286,7 +287,7 @@ export function NotesScreen() {
               role="tab"
               aria-selected={tab === value}
               onClick={() => setTab(value)}
-              className={`-mb-px border-b-2 px-4 py-2.5 text-ui-sm transition-colors focus-ring ${
+              className={`-mb-px h-11 border-b-2 px-4 text-ui-sm transition-colors focus-ring ${
                 tab === value
                   ? "border-foreground text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground"
@@ -337,7 +338,7 @@ export function NotesScreen() {
                       event.target.value as "active" | "archived" | "all",
                     )
                   }
-                  className="h-12 rounded-2xl glass-inset px-3 text-ui text-foreground outline-none focus-ring"
+                  className="glass-inset h-11 rounded-xl px-3.5 text-ui text-foreground outline-none focus-ring"
                 >
                   <option value="active">Active</option>
                   <option value="archived">Archived</option>
@@ -350,7 +351,7 @@ export function NotesScreen() {
                   aria-label="Filter by tag"
                   value={tag}
                   onChange={(event) => setTag(event.target.value)}
-                  className="h-12 rounded-2xl glass-inset px-3 text-ui text-foreground outline-none focus-ring"
+                  className="glass-inset h-11 rounded-xl px-3.5 text-ui text-foreground outline-none focus-ring"
                 >
                   <option value="">All tags</option>
                   {availableTags.map((candidate) => (
@@ -389,14 +390,16 @@ export function NotesScreen() {
 
             {notes.isPending && items.length === 0 ? (
               <div role="status" className="flex flex-col gap-3">
-                <p className="text-caption text-subtle-foreground">
-                  Loading notesâ€¦
-                </p>
+                <p className="sr-only">Loading notes…</p>
                 {[0, 1].map((index) => (
                   <div
                     key={index}
-                    className="h-28 animate-pulse rounded-2xl border border-hairline bg-surface/60"
-                  />
+                    className="surface-card flex flex-col gap-3 rounded-2xl p-5"
+                  >
+                    <Skeleton className="h-5 w-56 max-w-[60%]" />
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-4 w-2/3" />
+                  </div>
                 ))}
               </div>
             ) : notes.isError && items.length === 0 ? (

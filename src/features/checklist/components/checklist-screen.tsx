@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import type { Checklist, ChecklistList } from "@/domain/checklist";
@@ -62,7 +63,7 @@ function ChecklistCard({
         <div className="min-w-0 flex-1">
           <Link
             href={`/checklist/${checklist.id}`}
-            className="text-title-md font-medium tracking-[-0.01em] text-foreground underline-offset-4 hover:underline focus-ring"
+            className="font-serif text-title-md font-medium tracking-[-0.01em] text-foreground underline-offset-4 hover:underline focus-ring"
           >
             {checklist.title}
           </Link>
@@ -323,15 +324,15 @@ export function ChecklistScreen() {
     ) ?? 0;
 
   return (
-    <div className="scrollbar-subtle h-full overflow-y-auto">
+    <div data-scroll-region="" className="scrollbar-subtle h-full overflow-x-hidden overflow-y-auto">
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-7 px-5 py-8 sm:px-8 sm:py-12">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="label-mono text-subtle-foreground">Checklist</p>
-            <h1 className="mt-3 text-display leading-tight font-semibold tracking-[-0.025em] text-foreground">
+            <h1 className="mt-3 font-serif text-[clamp(2.2rem,4.4vw,2.75rem)] leading-[1.1] font-medium tracking-[-0.02em] text-foreground">
               Research tracking
             </h1>
-            <p className="mt-3 max-w-2xl font-serif text-[18px] leading-relaxed text-muted-foreground">
+            <p className="mt-3 max-w-2xl font-serif text-[18px] leading-[1.7] text-muted-foreground">
               Track research steps in ordered checklists. Progress is derived
               from persisted task state and stays consistent across reloads.
             </p>
@@ -356,14 +357,16 @@ export function ChecklistScreen() {
 
         {loading ? (
           <div role="status" className="flex flex-col gap-3">
-            <p className="text-caption text-subtle-foreground">
-              Loading checklists…
-            </p>
+            <p className="sr-only">Loading checklists…</p>
             {[0, 1].map((index) => (
               <div
                 key={index}
-                className="h-32 animate-pulse rounded-2xl border border-hairline bg-surface/60"
-              />
+                className="surface-card flex flex-col gap-3 rounded-2xl p-5"
+              >
+                <Skeleton className="h-5 w-52 max-w-[60%]" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-2 w-full rounded-full" />
+              </div>
             ))}
           </div>
         ) : error ? (

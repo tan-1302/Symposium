@@ -1545,7 +1545,7 @@ export function ResearchEditorSheet({
 
         <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-hairline pr-16 pl-5">
           <div className="min-w-0">
-            <p className="truncate text-title-lg font-semibold tracking-[-0.02em] text-foreground">
+            <p className="truncate font-serif text-title-lg font-semibold tracking-[-0.015em] text-foreground">
               {heading}
             </p>
             <p className="label-mono truncate text-subtle-foreground">

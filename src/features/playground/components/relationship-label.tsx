@@ -75,7 +75,15 @@ export function RelationshipLabel({
         </span>
       ) : (
         <>
-          <span className="label-mono flex items-center gap-1.5 text-[10px] text-subtle-foreground">
+          <span
+            className={cn(
+              "label-mono flex items-center gap-1.5 text-[10px] text-subtle-foreground",
+              "before:block before:size-1.5 before:shrink-0 before:border before:border-current before:content-['']",
+              isSelfString
+                ? "before:rounded-full before:border-dashed"
+                : "before:rounded-[1px] before:border-[1.5px]",
+            )}
+          >
             <span>{relationshipId}</span>
             <span aria-hidden="true">·</span>
             <span>{isSelfString ? "Self-string" : "Connection"}</span>

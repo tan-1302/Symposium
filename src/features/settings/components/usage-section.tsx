@@ -12,6 +12,7 @@ import {
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { humanizeToken } from "@/domain/contracts";
 import type {
   ApiUserUsageSummary,
@@ -448,7 +449,7 @@ export function UsageSection() {
           <p className="label-mono text-subtle-foreground">Allowance & access</p>
           <h2
             id="settings-usage-heading"
-            className="mt-1 flex items-center gap-2 text-title-md font-medium text-foreground"
+            className="mt-1 flex items-center gap-2 font-serif text-title-lg font-semibold text-foreground"
           >
             <Gauge aria-hidden className="size-4" />
             Usage and sponsorship
@@ -472,9 +473,29 @@ export function UsageSection() {
       </div>
 
       {usage.isPending ? (
-        <p role="status" className="mt-5 text-caption text-subtle-foreground">
-          Loading usage and sponsorship...
-        </p>
+        <div role="status" className="mt-5">
+          <span className="sr-only">Loading usage and sponsorship...</span>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="glass-inset space-y-3 rounded-xl p-4">
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-3 w-56 max-w-full" />
+              <div className="grid grid-cols-4 gap-3">
+                {Array.from({ length: 4 }, (_, index) => (
+                  <Skeleton key={index} className="h-9 w-full" />
+                ))}
+              </div>
+            </div>
+            <div className="glass-inset space-y-3 rounded-xl p-4">
+              <Skeleton className="h-4 w-44" />
+              <Skeleton className="h-3 w-52 max-w-full" />
+              <div className="grid grid-cols-3 gap-3">
+                {Array.from({ length: 3 }, (_, index) => (
+                  <Skeleton key={index} className="h-9 w-full" />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
       ) : usage.isError ? (
         <div role="alert" className="mt-5 flex flex-wrap items-center gap-2">
           <p className="text-caption text-foreground">

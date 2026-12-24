@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { useApplicationSession } from "@/application/runtime/application-provider";
 import {
   Tooltip,
   TooltipContent,
@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 
 export function AppSidebar() {
   const { sidebarCollapsed, toggleSidebar } = useShell();
+  const session = useApplicationSession();
 
   return (
     <aside
@@ -52,8 +53,8 @@ export function AppSidebar() {
               <span className="block truncate text-title font-semibold tracking-[-0.025em] text-foreground">
                 {siteConfig.name}
               </span>
-              <span className="label-mono mt-0.5 block truncate text-subtle-foreground">
-                Knowledge OS
+              <span className="mt-0.5 block truncate font-mono text-[9px] leading-tight tracking-[0.035em] text-subtle-foreground uppercase">
+                Learning Across Dimensions
               </span>
             </span>
           )}
@@ -117,14 +118,29 @@ export function AppSidebar() {
               className="glass-inset flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5"
             >
               <div className="min-w-0">
-                <p className="truncate text-ui-sm leading-tight text-muted-foreground">
-                  {siteConfig.workspaceLabel}
+                <p className="truncate text-ui-sm leading-tight text-foreground">
+                  Private workspace
                 </p>
-                <p className="label-mono mt-1 truncate text-subtle-foreground">
-                  {siteConfig.milestoneLabel}
+                <p
+                  className="mt-1 truncate font-mono text-[9px] tracking-[0.04em] text-subtle-foreground uppercase"
+                  title={session.workspaceName}
+                >
+                  {session.workspaceName}
                 </p>
               </div>
-              <Badge tone="outline">Local</Badge>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Link
+                    href="/login"
+                    className="label-mono inline-flex h-9 shrink-0 items-center rounded-full border border-hairline px-2.5 text-muted-foreground transition-colors hover:border-hairline-strong hover:text-foreground focus-ring"
+                  >
+                    Account
+                  </Link>
+                </TooltipTrigger>
+                <TooltipContent side="top">
+                  Account, session and sign-in options
+                </TooltipContent>
+              </Tooltip>
             </div>
           </div>
         )}

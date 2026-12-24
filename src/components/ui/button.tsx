@@ -12,7 +12,10 @@ const buttonVariants = cva(
         default:
           "glass-primary glass-primary-interactive text-primary-foreground",
         secondary: "glass glass-interactive text-foreground",
-        outline: "glass glass-interactive text-foreground",
+        outline:
+          "border border-hairline bg-transparent text-foreground transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out-soft)] hover:border-hairline-strong hover:bg-tint active:scale-[0.98] focus-ring",
+        destructive:
+          "border border-danger-border bg-danger-surface text-danger transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out-soft)] hover:bg-danger-hover active:scale-[0.98] focus-ring",
         ghost:
           "rounded-full text-muted-foreground transition-[background-color,color,transform] duration-150 ease-[var(--ease-out-soft)] hover:bg-surface-hover/70 hover:text-foreground active:scale-[0.97] active:bg-surface-hover active:duration-100",
         link: "text-foreground underline-offset-4 hover:underline",
