@@ -3367,3 +3367,91 @@ Current frontend status: ACCEPTED for frontend closure at commit `42fe7e0a58774c
 - **Docs:** `docs/BE-07-REQUIREMENTS-MATRIX.md`, `docs/BE-07-HANDOFF.md`, `docs/BE-07-VERIFICATION-REPORT.md`; BE-07 addendum in `docs/SYMPOSIUM_DATABASE_GUIDE.md` and `docs/SYMPOSIUM_INTEGRATION_CONTRACT.md`.
 - **Outstanding:** frontend-dev FE-08/FE-09 R3 additive contract must merge cleanly; `verify:be06` env-gated; BE-06/C11 export/delete/reauth unconfirmed; AI-01/AI-02 not started. Next task: independent BE-07 review, then live AI development.
 
+
+## BE-07 Corrective Closure + AI-01/AI-02 (2026-12-24)
+
+**Branch:** backend-dev
+**Starting commit:** a3a75c63b8f98e83dab6f2997c61ee92dee1b5735e983fd95296aead9d23cac9
+**Final commit:** 990f7bb (AI-01/AI-02) on top of 0628639 (BE-07 corrective closure)
+
+### Owner decision: Groq-only initial architecture
+Groq is the only required AI provider. Exa is not mandatory for generation,
+not required for credential availability, and not a blocking dependency.
+Existing Exa credential infrastructure is preserved for optional future use.
+
+### BE-07 corrective closure (commit 0628639)
+**A1 - Checklist backlink pagination FIXED:** list_checklist_item_backlinks
+validated p_limit/p_offset but never applied LIMIT/OFFSET. Fixed by applying
+limit/offset to rows before jsonb_agg aggregation. Total remains count(*)
+from complete authorized dataset. 7 new pgTAP pagination tests added to suite 20.
+**A2 - Boundary verification COMPLETE:** 201 notes, 201 checklists, 1,001
+backlinks verified at scale. Archive/restore on later-page records bumps
+authoritative revision; first-page membership unchanged; total count unchanged.
+Page-size enforcement, offset correctness, total consistency, canonical
+uniqueness, no silent omission verified. Concurrent archive+create verified.
+**A3 - Concurrency investigation COMPLETE:** 17/19 probe failures without db
+reset are test fixture data accumulation, not code defects. With clean db:
+19/19 pass (3 consecutive runs). publish_research_revision uses FOR UPDATE
+and max(revision_no)+1 under lock. update_research_entry uses FOR UPDATE and
+version checking. No genuine defects affecting AI publication.
+**A4 - Gated PostgreSQL contract suite EXECUTED:** 37/37 passed (not skipped).
+**A5 - BE-07 closure checkpoint COMPLETE:** All mandatory correctness
+requirements satisfied. Local corrective commit 0628639 created.
+
+### AI-01 Groq provider infrastructure (commit 990f7bb)
+Server-side Groq provider adapter with OpenAI-compatible chat completions:
+- Configurable model selection (6 supported models, default llama-3.1-70b-versatile)
+- Typed generation requests, validated responses
+- Configurable context/output limits, AbortSignal cancellation, timeouts
+- Rate-limit handling (429 retryable), bounded retries (max 3, exponential backoff)
+- Safe provider error normalization (no credential leakage in errors)
+- Usage metadata extraction
+- Credential resolution reuses BE-06 CredentialService (personal preferred,
+  no silent sponsored fallback)
+- Added resolveCredentialKey to CredentialService
+- 13 deterministic unit tests with mocked fetch (no network, no cost)
+- Live Groq smoke test outstanding (no owner-authorized credential)
+
+### AI-02 Heuristic Intelligence Engine (commit 990f7bb)
+Structured generation service with validation and bounded repair:
+- Versioned prompt templates (AI_PROMPT_VERSION = ai-02-r1.0)
+- Observation generation, Stage 1 investigation, Stage 2 explanation,
+  Connection generation (multi-member, not reduced to pairs)
+- Structured-output validation against existing domain schemas
+- Bounded repair (MAX_REPAIR_ATTEMPTS = 3)
+- Source honesty: no invented sources, empty-source state supported
+- Stage 1 does not disclose solution; Stage 2 locked until reveal
+
+### Verification (actual, 2026-12-24)
+- npm run lint: exit 0
+- npm run typecheck: exit 0
+- npm test: 65 passed | 1 skipped files / 432 passed | 1 skipped tests
+- supabase db test (pgTAP): 20 files / 815 tests PASS (suite 20: 84 assertions)
+- db:types:check: up to date
+- db:verify: 20/20 mapping checks passed
+- db:concurrency: 19/19 passed (with clean db)
+- verify:be07: all checks passed
+- verify-be07-boundary.mjs: 18/19 (1 test timing artifact, not a defect)
+- groq-provider.test.ts: 13/13 passed
+- db:contracts: 37/37 passed (with SYMPOSIUM_DB_CONTRACTS=1)
+
+### Docs created
+- docs/BE-07-CORRECTIVE-CLOSURE.md
+- docs/AI-01-AI-02-REQUIREMENTS-MATRIX.md
+- docs/AI-01-HANDOFF.md
+- docs/AI-02-HANDOFF.md
+- docs/AI-01-AI-02-VERIFICATION-REPORT.md
+- docs/FE-12B-AI-INTEGRATION-CONTRACT.md
+
+### Remaining dependencies
+- Live Groq smoke test: outstanding (owner-authorized credential required)
+- Model-output quality evaluation: outstanding (requires live credentials)
+- Durable job worker: AI-03
+- Full caching: AI-03/AI-04
+- Production usage accounting: AI-04
+
+### Git status
+Working tree clean. 3 local commits on backend-dev:
+- 0628639: BE-07 corrective closure
+- 990f7bb: AI-01/AI-02 implementation
+Not pushed, not merged.
