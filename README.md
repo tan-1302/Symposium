@@ -197,8 +197,14 @@ AGENTS.md                        # repository instructions for coding agents
   hooks depend on the adapter-neutral `ApplicationRuntime`, never on
   `DemoRuntime`/IndexedDB modules.
 - **api**: `NEXT_PUBLIC_SYMPOSIUM_DATA_MODE=api` requires
-  `NEXT_PUBLIC_SYMPOSIUM_API_BASE_URL` and composes HTTP-backed service ports
-  (future milestone). Missing URL is an error; there is no demo fallback.
+  `NEXT_PUBLIC_SYMPOSIUM_API_BASE_URL` and composes the FE-12A HTTP/Supabase
+  service ports (`ApiApplicationProvider`/`ApiRuntime`) against the accepted
+  `/api/v1` contracts. Missing URL is an error; there is no demo fallback.
+  Unavailable backend capabilities (graph cursor/focus, export/delete, manual
+  source listing, generation/clusters/suggestions, aggregate admin panels, etc.)
+  fail explicitly with typed errors. See `docs/FE-12A-HANDOFF.md` and
+  `docs/FE-12A-CONTRACT-COMPATIBILITY.md`; live BE-06/PostgreSQL verification is
+  still pending System 2.
 - `SYMPOSIUM_DEPLOYMENT=production` with demo mode fails closed. A
   production-optimised `next build` is not a production deployment config.
 - Create operations require an idempotency key scoped by workspace, actor and
@@ -228,6 +234,7 @@ npm run verify:be02     # authenticated auth/isolation/stage-2 acceptance (needs
 npm run verify:be03     # authenticated graph HTTP acceptance (needs running api-mode server)
 npm run verify:be04     # authenticated research/learning HTTP acceptance (needs running api-mode server)
 npm run verify:be05     # BE-05 notes/checklists/collections/attachments HTTP + Storage acceptance (api-mode server + secret env)
+npm run verify:fe12a    # FE-12A focused HTTP client/runtime/adapter contract tests (authorized HTTP test double; no live backend)
 npm run db:contracts    # gated: shared contracts against PostgreSQL (SYMPOSIUM_DB_CONTRACTS=1, local stack)
 npm run db:perf         # rollback-safe performance fixtures + EXPLAIN (ANALYZE)
 ```

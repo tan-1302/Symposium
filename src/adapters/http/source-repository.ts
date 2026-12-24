@@ -49,7 +49,12 @@ export function decodeHttpLinkKey(linkKey: string): ParsedLinkKey | null {
 export class HttpSourceRepository implements SourceRepository {
   constructor(private readonly client: HttpClient) {}
 
-  async listManualSources(): Promise<ManualSourceDTO[]> {
+  async listManualSources(
+    entityRef: EntityRef,
+    signal?: AbortSignal,
+  ): Promise<ManualSourceDTO[]> {
+    void entityRef;
+    void signal;
     throw unsupportedOperation(
       "Workspace manual-source listing",
       "BE-04 exposes source create/list, link and unlink endpoints but no HTTP listing of entity-scoped source links with link IDs; editing/unlinking persisted manual links requires a backend endpoint addition.",
@@ -133,7 +138,12 @@ export class HttpSourceRepository implements SourceRepository {
     );
   }
 
-  async updateManualSource(): Promise<ManualSourceDTO> {
+  async updateManualSource(
+    linkKey: string,
+    input: ManualSourceInput,
+  ): Promise<ManualSourceDTO> {
+    void linkKey;
+    void input;
     throw unsupportedOperation(
       "Workspace manual-source update",
       "BE-04 has no endpoint to update a source record or its link after creation.",

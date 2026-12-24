@@ -630,3 +630,13 @@ frontend source was modified.
   BE-03 13, BE-04 19, BE-05 34; unit **64 passed + 1 skipped files / 419 passed
   + 1 skipped tests**; lint/typecheck/build exit 0. Details:
   `docs/BE-06-HANDOFF.md` and `docs/BE-06-VERIFICATION-REPORT.md`.
+- **FE-12A implementation note (frontend reconciliation):** `docs/FE-12A-CONTRACT-COMPATIBILITY.md`
+  records endpoint-by-endpoint how the accepted BE-02 … BE-06/C11 contracts map
+  onto the FE-10/FE-11 DTOs in `src/adapters/http/contracts.ts` and
+  `mappers.ts`, including explicit gaps (displayName, settings subset, export/
+  delete, graph cursor/focus, manual source list/update, R3 revision omission
+  on current HTTP list routes, aggregate/offset admin DTOs, missing BE-07
+  endpoints). FE-12A adapters are implemented under `src/adapters/http/` and
+  verified locally with `npm run verify:fe12a` against an authorized HTTP test
+  double; live BE-06/Supabase/PostgreSQL execution remains pending System 2.
+

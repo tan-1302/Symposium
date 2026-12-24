@@ -35,12 +35,16 @@ import {
   type BackendAdminUserCursorQuery,
   type ProviderConfig,
   type SponsorshipChangeInput,
+  type UpdateUsagePolicyInput,
   type UsagePolicy,
 } from "@/domain/admin";
 import { credentialProviderSchema, type SponsorGrant } from "@/domain/account";
 import type {
+  AdminAuditQuery,
+  AdminJobsQuery,
   AdminNativeServiceApi,
   AdminServiceApi,
+  AdminUsersQuery,
 } from "@/application/services/admin-service";
 import type { HttpClient, HttpQueryValue } from "@/adapters/http/http-client";
 import {
@@ -218,14 +222,24 @@ export class HttpAdminRepository implements AdminServiceApi {
     );
   }
 
-  async listUsers(): Promise<never> {
+  async listUsers(
+    query?: AdminUsersQuery,
+    signal?: AbortSignal,
+  ): Promise<never> {
+    void query;
+    void signal;
     throw unsupportedOperation(
       "Offset-paginated admin user listing",
       "BE-06 GET /admin/users exposes cursor pagination and omits auth email/workspace/status fields; use admin.native.listUsersCursor.",
     );
   }
 
-  async setUserStatus(): Promise<never> {
+  async setUserStatus(input: {
+    readonly userId: UUID;
+    readonly status: "active" | "disabled";
+    readonly expectedVersion: number;
+  }): Promise<never> {
+    void input;
     throw unsupportedOperation(
       "Administrative account disable/enable",
       "BE-06 defines no admin user status mutation endpoint.",
@@ -361,7 +375,10 @@ export class HttpAdminRepository implements AdminServiceApi {
     return updated;
   }
 
-  async testSponsoredCredential(): Promise<AdminProviderTestResult> {
+  async testSponsoredCredential(input: {
+    readonly provider: "exa" | "groq";
+  }): Promise<AdminProviderTestResult> {
+    void input;
     throw unsupportedOperation(
       "Administrator sponsored credential testing",
       "BE-06 exposes no admin credential validation/test endpoint; only user format/decryption validation exists.",
@@ -452,21 +469,34 @@ export class HttpAdminRepository implements AdminServiceApi {
     );
   }
 
-  async updateUsagePolicy(): Promise<UsagePolicy> {
+  async updateUsagePolicy(
+    input?: UpdateUsagePolicyInput,
+  ): Promise<UsagePolicy> {
+    void input;
     throw unsupportedOperation(
       "Legacy aggregated usage policy update",
       "BE-06 updates one scoped policy row per call via PUT /admin/usage-policies; use admin.native.upsertUsagePolicy.",
     );
   }
 
-  async listAudit(): Promise<AdminAuditList> {
+  async listAudit(
+    query?: AdminAuditQuery,
+    signal?: AbortSignal,
+  ): Promise<AdminAuditList> {
+    void query;
+    void signal;
     throw unsupportedOperation(
       "Offset-paginated admin audit listing",
       "BE-06 GET /admin/audit exposes cursor pagination without total/revision metadata; use admin.native.listAuditCursor.",
     );
   }
 
-  async listJobs(): Promise<AdminJobList> {
+  async listJobs(
+    query?: AdminJobsQuery,
+    signal?: AbortSignal,
+  ): Promise<AdminJobList> {
+    void query;
+    void signal;
     throw unsupportedOperation(
       "Generation job monitoring",
       "BE-06 GET /admin/jobs reports available:false because no generation-job table or worker exists yet.",
