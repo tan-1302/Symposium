@@ -1,0 +1,30 @@
+import type { AppSession } from "@/domain/identity";
+import type { LoginInput, RegisterInput } from "@/domain/identity";
+import type {
+  Account,
+  PasswordResetResult,
+  UserProfile,
+} from "@/domain/account";
+
+export interface AuthResult {
+  readonly session: AppSession;
+  readonly account: Account;
+  readonly profile: UserProfile;
+}
+
+export interface PasswordResetInput {
+  readonly email: string;
+}
+
+/**
+ * FE-11 mock authentication boundary. Fake identities only: no passwords or
+ * tokens are stored, and password reset reports honestly that no email is sent.
+ */
+export interface AuthServiceApi {
+  listDemoAccounts(signal?: AbortSignal): Promise<Account[]>;
+  signIn(input: LoginInput): Promise<AuthResult>;
+  register(input: RegisterInput): Promise<AuthResult>;
+  signOut(): Promise<void>;
+  expireSession(): Promise<void>;
+  requestPasswordReset(input: PasswordResetInput): Promise<PasswordResetResult>;
+}

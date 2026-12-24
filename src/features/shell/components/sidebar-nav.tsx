@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ShieldCheck } from "lucide-react";
+
+import { useApplicationRuntime } from "@/application/runtime/application-provider";
 
 import {
   Tooltip,
@@ -20,7 +23,21 @@ interface SidebarNavProps {
 
 export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
   const pathname = usePathname();
+  const runtime = useApplicationRuntime();
   const activeHref = findNavItem(pathname)?.href;
+  const isAdmin =
+    runtime.authState.status === "authenticated" &&
+    runtime.authState.account.platformRole === "admin";
+  const items = isAdmin
+    ? [
+        ...primaryNavigation,
+        {
+          href: "/admin",
+          label: "Administration",
+          icon: ShieldCheck,
+        },
+      ]
+    : primaryNavigation;
 
   return (
     <nav
@@ -33,8 +50,10 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
         </p>
       )}
 
-      {primaryNavigation.map((item) => {
-        const active = activeHref === item.href;
+      {items.map((item) => {
+        const active =
+          activeHref === item.href ||
+          (item.href === "/admin" && pathname.startsWith("/admin"));
 
         const link = (
           <Link

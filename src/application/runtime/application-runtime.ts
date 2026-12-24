@@ -1,6 +1,10 @@
 import type { AppSession } from "@/domain/identity";
+import type { AuthState } from "@/domain/account";
 import type { KnowledgeServiceApi } from "@/application/services/knowledge-service";
 import type { WorkspaceServiceApi } from "@/application/services/workspace-service";
+import type { AccountServiceApi } from "@/application/services/account-service";
+import type { AdminServiceApi } from "@/application/services/admin-service";
+import type { AuthServiceApi } from "@/application/services/auth-service";
 import type { DataMode } from "@/config/runtime";
 
 export interface DemoSessionOption {
@@ -59,9 +63,16 @@ export interface ApplicationCapabilities {
 export interface ApplicationRuntime {
   readonly mode: DataMode;
   readonly session: AppSession;
+  /** Safe authentication state and mock auth operations (FE-11). */
+  readonly authState: AuthState;
+  readonly auth: AuthServiceApi;
   readonly knowledge: KnowledgeServiceApi;
   /** FE-08/FE-09 Notes, Checklist, Collections, activity and attachment service. */
   readonly workspace: WorkspaceServiceApi;
+  /** FE-10 personal profile, settings, credentials, usage and export service. */
+  readonly account: AccountServiceApi;
+  /** FE-11 administrator service; every method verifies the persisted role. */
+  readonly admin: AdminServiceApi;
   readonly relationshipAliases: Readonly<Record<string, string>>;
   initialize(): Promise<void>;
   readonly capabilities: ApplicationCapabilities;

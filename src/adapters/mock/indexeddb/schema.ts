@@ -353,7 +353,12 @@ export interface DatasetRevisionMeta {
 
 export interface MetaRecord {
   readonly key: string;
-  readonly value: DemoFixtureMeta | DatasetRevisionMeta;
+  /**
+   * Fixture markers and dataset revision records have typed shapes; FE-10/
+   * FE-11 account/profile/settings/credential metadata/admin records reuse the
+   * same transactional key-value store and are validated by their repositories.
+   */
+  readonly value: unknown;
 }
 
 export interface DemoDB extends DBSchema {

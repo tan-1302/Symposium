@@ -3,8 +3,11 @@
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { asAppSession } from "@/adapters/mock/demo-sessions";
-import { demoRuntime } from "@/adapters/mock/demo-runtime";
+import {
+  DEMO_AUTH_STORAGE_KEY,
+  DEMO_SESSION_STORAGE_KEY,
+  demoRuntime,
+} from "@/adapters/mock/demo-runtime";
 import { ApplicationProvider } from "@/application/runtime/application-provider";
 import { useWorkspaceMutationSync } from "@/features/workspace/queries/workspace-mutation-sync";
 import type {
@@ -12,7 +15,33 @@ import type {
   DemoGenerationFault,
   DemoSessionOption,
 } from "@/application/runtime/application-runtime";
+import type { AuthServiceApi } from "@/application/services/auth-service";
+import type { AppSession } from "@/domain/identity";
 import { assertDemoWiringAllowed } from "@/config/runtime";
+import { useKnowledgeEditorStore } from "@/features/knowledge/state/knowledge-editor-store";
+import { useGraphDrawStore } from "@/features/playground/state/graph-draw-store";
+import { useGraphSelectionStore } from "@/features/playground/state/graph-selection-store";
+import { useGraphViewStore } from "@/features/playground/state/graph-view-store";
+
+const GUEST_USER_ID = "00000000-0000-4000-8000-000000000000";
+const GUEST_WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
+const GUEST_SESSION: AppSession = {
+  userId: GUEST_USER_ID,
+  workspaceId: GUEST_WORKSPACE_ID,
+  role: "owner",
+  displayName: "Signed out",
+  workspaceName: "Signed out",
+};
+
+const demoAuthService: AuthServiceApi = {
+  listDemoAccounts: () => demoRuntime.listDemoAccounts(),
+  signIn: (input) => demoRuntime.signIn(input),
+  register: (input) => demoRuntime.register(input),
+  signOut: () => demoRuntime.signOut(),
+  expireSession: () => demoRuntime.expireSession(),
+  requestPasswordReset: (input) =>
+    Promise.resolve(demoRuntime.requestPasswordReset(input)),
+};
 
 /**
  * Demo composition root. This is the only browser module that imports the
@@ -26,12 +55,72 @@ export function DemoApplicationProvider({
   assertDemoWiringAllowed();
   const queryClient = useQueryClient();
 
-  const session = React.useSyncExternalStore(
-    demoRuntime.subscribe,
-    demoRuntime.getSnapshot,
-    demoRuntime.getServerSnapshot,
+  const authState = React.useSyncExternalStore(
+    demoRuntime.subscribeAuth,
+    demoRuntime.getAuthSnapshot,
+    demoRuntime.getAuthServerSnapshot,
   );
-  useWorkspaceMutationSync(session.workspaceId, session.userId);
+
+  React.useEffect(() => {
+    void demoRuntime.initialize().catch(() => undefined);
+  }, []);
+
+  // Cross-tab account/session synchronization.
+  React.useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (
+        event.key !== DEMO_AUTH_STORAGE_KEY &&
+        event.key !== DEMO_SESSION_STORAGE_KEY
+      ) {
+        return;
+      }
+      void demoRuntime.restoreAuthFromStorage().catch(() => undefined);
+    }
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  const authenticatedAccount =
+    authState.status === "authenticated" ? authState.account : null;
+  const authenticated = authenticatedAccount !== null;
+  const effectiveSession = React.useMemo<AppSession>(
+    () =>
+      authenticatedAccount
+        ? {
+            userId: authenticatedAccount.userId,
+            workspaceId: authenticatedAccount.workspaceId,
+            role: "owner",
+            displayName: authenticatedAccount.displayName,
+            workspaceName: authenticatedAccount.workspaceName,
+          }
+        : GUEST_SESSION,
+    [authenticatedAccount],
+  );
+  useWorkspaceMutationSync(
+    effectiveSession.workspaceId,
+    effectiveSession.userId,
+  );
+
+  // Cancel outstanding requests, clear actor-scoped caches and reset transient
+  // selection/editor state whenever the authenticated actor/workspace changes
+  // or the session ends.
+  const previousScopeRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    const nextScope = authenticated
+      ? `${effectiveSession.userId}:${effectiveSession.workspaceId}`
+      : null;
+    const previous = previousScopeRef.current;
+    if (previous !== null && previous !== nextScope) {
+      void queryClient.cancelQueries().catch(() => undefined);
+      queryClient.clear();
+      useGraphSelectionStore.getState().clearSelection();
+      useKnowledgeEditorStore.getState().close();
+      useKnowledgeEditorStore.getState().closeArchive();
+      useGraphViewStore.getState().reset();
+      useGraphDrawStore.getState().reset();
+    }
+    previousScopeRef.current = nextScope;
+  }, [authenticated, effectiveSession.userId, effectiveSession.workspaceId, queryClient]);
 
   const runtime = React.useMemo<ApplicationRuntime>(() => {
     const sessions: DemoSessionOption[] = demoRuntime
@@ -46,9 +135,13 @@ export function DemoApplicationProvider({
 
     return {
       mode: "demo",
-      session: asAppSession(session),
-      knowledge: demoRuntime.createKnowledgeService(session),
-      workspace: demoRuntime.createWorkspaceService(session),
+      session: effectiveSession,
+      authState,
+      auth: demoAuthService,
+      knowledge: demoRuntime.createKnowledgeService(effectiveSession),
+      workspace: demoRuntime.createWorkspaceService(effectiveSession),
+      account: demoRuntime.createAccountService(effectiveSession),
+      admin: demoRuntime.createAdminService(effectiveSession.userId),
       relationshipAliases: demoRuntime.getRelationshipAliases(),
       initialize: () => demoRuntime.initialize(),
       capabilities: {
@@ -86,7 +179,7 @@ export function DemoApplicationProvider({
         },
       },
     };
-  }, [session]);
+  }, [authState, effectiveSession]);
 
   /**
    * Demo-only, read-only test instrumentation. It is mounted solely by the
@@ -124,6 +217,10 @@ export function DemoApplicationProvider({
         failNextRead: () => demoRuntime.failNextWorkspaceReadOnce(),
         holdNextListRead: () => demoRuntime.holdNextWorkspaceListReadOnce(),
         releaseListRead: () => demoRuntime.releaseHeldWorkspaceListRead(),
+      },
+      auth: {
+        expire: () => demoRuntime.expireSession(),
+        restore: () => demoRuntime.restoreAuthFromStorage(),
       },
       queryCache: () =>
         queryClient.getQueryCache().getAll().map((query) => ({

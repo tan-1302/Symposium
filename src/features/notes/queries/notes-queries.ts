@@ -303,6 +303,12 @@ export function useInvalidateCollections() {
       queryClient.invalidateQueries({
         queryKey: ["workspace", "collection", session.workspaceId, session.userId],
       }),
+      queryClient.invalidateQueries({
+        queryKey: ["account", "stats", session.workspaceId, session.userId],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["account", "activity", session.workspaceId, session.userId],
+      }),
     ]);
     broadcastWorkspaceMutation(session, ["collections"]);
   };

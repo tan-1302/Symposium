@@ -339,6 +339,11 @@ export function isSymposiumError(value: unknown): value is SymposiumError {
   return value instanceof SymposiumError;
 }
 
+/** Typed conflict helper shared by account/settings/admin recovery UIs. */
+export function isConflictError(value: unknown): boolean {
+  return isSymposiumError(value) && value.code === "conflict";
+}
+
 function fieldErrorsFromZod(error: z.ZodError): Record<string, string[]> {
   const fieldErrors: Record<string, string[]> = {};
 
