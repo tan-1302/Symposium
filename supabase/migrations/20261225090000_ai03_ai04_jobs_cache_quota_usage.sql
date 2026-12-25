@@ -72,8 +72,7 @@ create table private.generation_cache (
   artifact_entity_type text check (artifact_entity_type in ('observation', 'connection')),
   artifact_entity_id uuid,
   created_at timestamptz not null default now(),
-  primary key (workspace_id, cache_key),
-  composite key (workspace_id, cache_key) references public.workspaces(id)
+  primary key (workspace_id, cache_key)
 );
 
 create index idx_generation_cache_workspace
@@ -121,8 +120,7 @@ create table private.usage_logs (
   charge_status text not null default 'pending'
     check (charge_status in ('pending', 'settled', 'refunded', 'waived')),
   created_at timestamptz not null default now(),
-  unique (workspace_id, id),
-  composite key (workspace_id, id) references public.workspaces(id)
+  unique (workspace_id, id)
 );
 
 create index idx_usage_logs_workspace_created
