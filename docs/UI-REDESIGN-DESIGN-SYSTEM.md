@@ -118,6 +118,8 @@ Defined in `src/features/theme/theme.ts` and rendered by `ThemeSwitcher` (`segme
 
 ## 9. Web graph implementation
 
+> **Owner closeout note (2026-12-25):** The owner completed visual inspection and **deferred further Web graph aesthetic improvements**. The existing rectangular-node **Canvas remains the default graph experience**; Web remains an optional selectable view. No further visual redesign was undertaken after this decision; the notes below describe the preserved implementation as-is.
+
 Files: `src/config/views.ts`, `src/domain/web-graph-layout.ts` (+ unit tests), `src/features/playground/components/web-graph-surface.tsx`, Playground integration in `playground-canvas.tsx` / `use-playground-view.ts` / `inspector-content.tsx` / `entity-actions.tsx`.
 
 **Data boundary**

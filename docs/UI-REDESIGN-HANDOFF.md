@@ -9,6 +9,8 @@
 
 ## 1. Current state
 
+> **Owner closeout (2026-12-25):** Owner visual inspection is complete and **further Web graph aesthetic improvements are deferred**. Canvas remains the default graph experience; Web remains an optional view. Scenario P was compared against baseline `frontend-dev@7df417c` under equivalent conditions; no redesign-specific regression was established and no performance code change was required (`UI-REDESIGN-PERF-COMPARISON.md`). The completed redesign checkpoint `5430592` is integrated into local `frontend-dev` by fast-forward merge — see the closeout section appended at the end of this file and `DEVELOPMENT_LOG.md` for post-merge verification results.
+
 Implementation of the consolidated UI redesign assignment is **complete** for the frontend scope. All nine themes, typography, filled buttons, pointer-responsive surfaces, sidebar/shell, page compositions, Canvas polish and the circular-node Web view are implemented. Automated verification is mostly green; one existing performance suite (`verify:fe07-r1` Scenario P) failed in full-suite runs on this machine at the unchanged 1000 ms Canvas incremental threshold (details in `docs/UI-REDESIGN-VERIFICATION-REPORT.md` §4). **Visual quality has not been approved** — the owner must review the site and screenshots.
 
 ### Completed
