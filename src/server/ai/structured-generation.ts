@@ -60,7 +60,7 @@ export async function generateObservation(
         prompt: userPrompt,
         systemPrompt,
         temperature: 0.3,
-        maxTokens: 8192,
+        maxTokens: 16384,
         responseFormat: "json_object",
         requestId: `obs-${context.topic.slice(0, 40)}-${attempt}`,
       }, signal);
@@ -275,12 +275,35 @@ JSON schema:
   "safeSummary": string,
   "disciplines": string[],
   "tags": string[],
-  "stage1": { ... stage1 schema ... },
-  "stage2": { ... stage2 schema ... },
+  "stage1": {
+    "originators": [{ "name": string, "context": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }, "sourceIds": [] }],
+    "historicalPeriod": string | null,
+    "originalContext": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
+    "significance": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
+    "bottleneck": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
+    "problemStatement": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
+    "investigationQuestions": [{ "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }],
+    "sourceIds": []
+  },
+  "stage2": {
+    "coreSolution": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
+    "mechanism": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
+    "timeline": [{ "period": string, "event": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }, "sourceIds": [] }],
+    "originalBreakthrough": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] } | null,
+    "intermediateWorkarounds": [{ "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }],
+    "modernDevelopments": [{ "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }],
+    "limitations": [{ "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }],
+    "crossDimensionalFraming": [{ "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }],
+    "claims": [{ "text": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }, "sourceIds": [], "evidenceType": "fact"|"interpretation"|"hypothesis"|"analogy", "verification": "supported"|"partial"|"uncertain" }],
+    "sourceIds": [],
+    "relationshipDetails": null
+  },
   "sources": []
 }
 
-Stage 1 must NOT disclose the solution. Stage 2 is locked.
+Stage 1 must NOT disclose the solution. Stage 2 is locked until reveal.
+Both stage1 and stage2 are required and must be included in the same response.
+Return empty sources array if no external sources were retrieved.
 `;
 }
 
@@ -303,17 +326,18 @@ Include:
 
 JSON:
 {
-  "originators": [{ "name": string, "context": { "schemaVersion": 1, "blocks": [...] }, "sourceIds": [] }],
+  "originators": [{ "name": string, "context": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }, "sourceIds": [] }],
   "historicalPeriod": string | null,
-  "originalContext": { "schemaVersion": 1, "blocks": [...] },
-  "significance": { "schemaVersion": 1, "blocks": [...] },
-  "bottleneck": { "schemaVersion": 1, "blocks": [...] },
-  "problemStatement": { "schemaVersion": 1, "blocks": [...] },
-  "investigationQuestions": [{ "schemaVersion": 1, "blocks": [...] }],
+  "originalContext": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
+  "significance": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
+  "bottleneck": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
+  "problemStatement": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
+  "investigationQuestions": [{ "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }],
   "sourceIds": []
 }
 
-Do not disclose the solution. Return empty sourceIds.`;
+Do not disclose the solution. Return empty sourceIds.
+`;
 }
 
 function buildStage2SystemPrompt(topic: string, context?: string): string {
