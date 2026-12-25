@@ -377,8 +377,10 @@ create or replace function private.cancel_generation_job(
 declare
   v_existing_state text;
   v_existing_token uuid;
+  v_user_id uuid;
 begin
-  select gj.state, gj.lease_token into v_existing_state, v_existing_token
+  select gj.state, gj.lease_token, gj.requested_by
+    into v_existing_state, v_existing_token, v_user_id
   from private.generation_jobs gj where gj.id = p_job_id
   for update;
 
@@ -399,6 +401,10 @@ begin
   where gj.id = p_job_id
     and gj.state not in ('succeeded', 'failed', 'cancelled');
 
+  if found then
+    perform private.release_quota(v_user_id, p_job_id);
+  end if;
+
   return true;
 end;
 $$;
@@ -411,6 +417,9 @@ create or replace function private.finalize_generation_job(
   p_safe_error_code text default null,
   p_run_after timestamptz default null
 ) returns void language plpgsql set search_path = '' as $$
+declare
+  v_user_id uuid;
+  v_state text;
 begin
   if p_new_state not in ('failed', 'retry_wait', 'cancelled', 'succeeded') then
     raise exception 'invalid generation terminal state';
@@ -425,7 +434,14 @@ begin
       updated_at = pg_catalog.now()
   where gj.id = p_job_id
     and gj.lease_token = p_lease_token
-    and gj.state = 'generating';
+    and gj.state = 'generating'
+  returning gj.requested_by, gj.state into v_user_id, v_state;
+
+  -- Terminal failure/cancellation releases the reservation in the same
+  -- transaction; retry_wait keeps it for the automatic retry claim.
+  if v_user_id is not null and v_state in ('failed', 'cancelled') then
+    perform private.release_quota(v_user_id, p_job_id);
+  end if;
 end;
 $$;
 
@@ -646,6 +662,7 @@ begin
       'entityId', o.id,
       'kind', o.kind,
       'status', o.status,
+      'version', o.version,
       'title', o.title,
       'safeSummary', o.safe_summary,
       'memberIds', '[]'::jsonb,
@@ -659,6 +676,7 @@ begin
       'entityId', c.id,
       'kind', c.kind,
       'status', c.status,
+      'version', c.version,
       'title', coalesce(c.title, ''),
       'safeSummary', c.safe_summary,
       'memberIds', coalesce((
@@ -735,12 +753,18 @@ create or replace function account_api.publish_generated_research(
   p_model text,
   p_prompt_version text,
   p_schema_version integer,
-  p_created_by uuid
+  p_created_by uuid,
+  p_settled_units numeric default 10,
+  p_usage jsonb default null
 ) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   v_job private.generation_jobs;
   v_publication jsonb;
+  v_input_tokens integer := 0;
+  v_output_tokens integer := 0;
+  v_total_tokens integer := 0;
+  v_cost numeric := null;
 begin
   select gj.* into v_job
   from private.generation_jobs gj
@@ -785,6 +809,32 @@ begin
       lease_until = null,
       updated_at = pg_catalog.now()
   where gj.id = p_job_id;
+
+  -- Publication, job completion, quota settlement and actual usage recording
+  -- commit together so a published revision can never strand its quota state.
+  perform private.settle_quota(
+    v_job.requested_by,
+    p_job_id,
+    greatest(0, coalesce(p_settled_units, 10))
+  );
+
+  if p_usage is not null then
+    v_input_tokens := greatest(0, coalesce((p_usage->>'inputTokens')::integer, 0));
+    v_output_tokens := greatest(0, coalesce((p_usage->>'outputTokens')::integer, 0));
+    v_total_tokens := greatest(0, coalesce((p_usage->>'totalTokens')::integer, 0));
+    if p_usage->'estimatedCost' is not null
+       and pg_catalog.jsonb_typeof(p_usage->'estimatedCost') = 'number' then
+      v_cost := (p_usage->>'estimatedCost')::numeric;
+    end if;
+    insert into private.usage_logs (
+      workspace_id, user_id, job_id, attempt_id, provider, model,
+      input_tokens, output_tokens, total_tokens, estimated_cost, charge_status
+    ) values (
+      p_workspace_id, v_job.requested_by, p_job_id, greatest(1, v_job.attempt),
+      p_provider, p_model, v_input_tokens, v_output_tokens, v_total_tokens,
+      v_cost, 'settled'
+    );
+  end if;
 
   return v_publication;
 end;
@@ -931,7 +981,40 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- -----------------------------------------------------------------------------
--- 4. Grants: generation/worker RPCs are service_role only
+-- 4. Publication wrapper compatibility (forward-only for already-applied DBs)
+-- -----------------------------------------------------------------------------
+
+create or replace function research_api.publish_research_revision(
+  p_workspace_id uuid,
+  p_entity_type text,
+  p_entity_id uuid,
+  p_stage1 jsonb,
+  p_stage2 jsonb,
+  p_provenance jsonb,
+  p_provider text,
+  p_model text,
+  p_prompt_version text,
+  p_schema_version integer,
+  p_created_by uuid,
+  p_source_links jsonb,
+  p_activate boolean
+) returns jsonb language sql security definer set search_path = '' as $$
+  select private.publish_research_revision(
+    p_workspace_id, p_entity_type, p_entity_id, p_stage1, p_stage2,
+    p_provenance, p_provider, p_model, p_prompt_version, p_schema_version,
+    p_created_by, p_source_links, p_activate
+  );
+$$;
+
+revoke all on function research_api.publish_research_revision(
+  uuid, text, uuid, jsonb, jsonb, jsonb, text, text, text, integer, uuid, jsonb, boolean
+) from public, anon, authenticated;
+grant execute on function research_api.publish_research_revision(
+  uuid, text, uuid, jsonb, jsonb, jsonb, text, text, text, integer, uuid, jsonb, boolean
+) to service_role;
+
+-- -----------------------------------------------------------------------------
+-- 5. Grants: generation/worker RPCs are service_role only
 -- -----------------------------------------------------------------------------
 
 revoke all on function account_api.create_generation_job(uuid, uuid, text, jsonb, text, text, text, uuid, integer) from public, anon, authenticated;
@@ -948,7 +1031,7 @@ revoke all on function account_api.list_generation_jobs(uuid, integer, text, uui
 revoke all on function account_api.get_generation_target(uuid, text, uuid) from public, anon, authenticated;
 revoke all on function account_api.is_generation_job_active(uuid, uuid) from public, anon, authenticated;
 revoke all on function account_api.finalize_generation_job(uuid, uuid, text, text, timestamptz) from public, anon, authenticated;
-revoke all on function account_api.publish_generated_research(uuid, uuid, uuid, text, uuid, jsonb, jsonb, jsonb, text, text, text, integer, uuid) from public, anon, authenticated;
+revoke all on function account_api.publish_generated_research(uuid, uuid, uuid, text, uuid, jsonb, jsonb, jsonb, text, text, text, integer, uuid, numeric, jsonb) from public, anon, authenticated;
 revoke all on function account_api.get_quota_reservation(uuid, uuid) from public, anon, authenticated;
 revoke all on function account_api.lookup_generation_cache(uuid, text) from public, anon, authenticated;
 revoke all on function account_api.store_generation_cache(uuid, text, text, text, uuid) from public, anon, authenticated;
@@ -970,7 +1053,7 @@ grant execute on function account_api.list_generation_jobs(uuid, integer, text, 
 grant execute on function account_api.get_generation_target(uuid, text, uuid) to service_role;
 grant execute on function account_api.is_generation_job_active(uuid, uuid) to service_role;
 grant execute on function account_api.finalize_generation_job(uuid, uuid, text, text, timestamptz) to service_role;
-grant execute on function account_api.publish_generated_research(uuid, uuid, uuid, text, uuid, jsonb, jsonb, jsonb, text, text, text, integer, uuid) to service_role;
+grant execute on function account_api.publish_generated_research(uuid, uuid, uuid, text, uuid, jsonb, jsonb, jsonb, text, text, text, integer, uuid, numeric, jsonb) to service_role;
 grant execute on function account_api.get_quota_reservation(uuid, uuid) to service_role;
 grant execute on function account_api.lookup_generation_cache(uuid, text) to service_role;
 grant execute on function account_api.store_generation_cache(uuid, text, text, text, uuid) to service_role;

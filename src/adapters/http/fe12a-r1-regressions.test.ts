@@ -521,7 +521,9 @@ describe("FE-12A-R1 P1-A session-bound protected operations", () => {
     }
     expect(f.backend.requests.length).toBe(before);
 
-    // Active-session generation boundary still fails explicit unsupported.
+    // Active-session generation now uses the live HTTP adapter; invalid input
+    // fails local validation without dispatching a provider or backend request.
+    const beforeGeneration = f.backend.requests.length;
     const generation = await settle(
       f.runtime.createKnowledgeService().requestGeneration({
         mode: "standard",
@@ -529,8 +531,9 @@ describe("FE-12A-R1 P1-A session-bound protected operations", () => {
     );
     expect(generation.ok).toBe(false);
     if (!generation.ok) {
-      expect(generation.error).toMatchObject({ code: "unsupported" });
+      expect(generation.error).toMatchObject({ code: "validation" });
     }
+    expect(f.backend.requests.length).toBe(beforeGeneration);
   });
 
   it("workspace switch during an operation invalidates contexts and old services", async () => {

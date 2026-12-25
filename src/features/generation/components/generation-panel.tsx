@@ -23,12 +23,18 @@ import { useApplicationRuntime } from "@/application/runtime/application-provide
 import { isSymposiumError, toUserMessage } from "@/domain/contracts";
 import type { EntityRef } from "@/domain/contracts";
 import { isSimulatedQuotaExhaustedError } from "@/domain/quota";
-import type {
-  GenerationJobDTO,
-  GenerationOperation,
+import {
+  DEFAULT_AI_MODEL,
+  type AiProviderAvailability,
+  type GenerationJobDTO,
+  type GenerationOperation,
 } from "@/domain/generation";
 
 import {
+  apiGenerationPhaseSteps,
+  apiGenerationProgressLabel,
+  apiGenerationStateLabels,
+  apiGenerationStepIndex,
   cacheStatusLabel,
   canCancelGenerationJob,
   canRetryGenerationJob,
@@ -46,6 +52,7 @@ import {
 import {
   useCancelGenerationJob,
   useEntityGenerationJobs,
+  useGenerationAvailability,
   useGenerationJob,
   useGenerationQuota,
   useResetSimulatedQuota,
@@ -65,7 +72,40 @@ export interface GenerationPanelProps {
   archived: boolean;
   hasExistingRevision: boolean;
   activeRevisionId: string | null;
+  /** API-mode topic sent to the durable job request; ignored by the demo. */
+  generationPrompt?: string;
   onRevisionPublished?: (job: GenerationJobDTO) => void;
+}
+
+function apiAvailabilitySummary(
+  item: AiProviderAvailability | null,
+): string {
+  if (!item) {
+    return "AI provider availability could not be determined. Check your Settings and retry.";
+  }
+  if (item.generationAvailable) {
+    return "Groq is available through your personal credential. Requests use BYOK only; sponsored credentials are never selected silently.";
+  }
+  if (
+    item.source === "sponsored" ||
+    item.generationReason === "sponsored_generation_unavailable"
+  ) {
+    return "Sponsored Groq access is active, but sponsored generation is not supported yet and automatic fallback is disabled. Configure a personal Groq credential in Settings to generate research.";
+  }
+  switch (item.generationReason) {
+    case "provider_disabled":
+      return "The Groq provider is disabled by the administrator.";
+    case "usage_policy_disabled":
+      return "Generation is disabled by your current usage policy.";
+    case "personal_credential_unavailable":
+    case "sponsored_credential_unavailable":
+      return "No usable personal Groq credential is configured. Add one in Settings to generate research.";
+    case "sponsored_disabled":
+    case "sponsorship_not_active":
+      return "Sponsored access is unavailable. Configure a personal Groq credential and use BYOK.";
+    default:
+      return "Generation is not available for this account right now.";
+  }
 }
 
 function operationLabel(
@@ -93,6 +133,7 @@ export function GenerationPanel({
   archived,
   hasExistingRevision,
   activeRevisionId,
+  generationPrompt,
   onRevisionPublished,
 }: GenerationPanelProps) {
   const isFormal =
@@ -101,9 +142,29 @@ export function GenerationPanel({
       : entityKind === "connection";
 
   const runtime = useApplicationRuntime();
+  const isApiMode = runtime.mode === "api";
   const jobsQuery = useEntityGenerationJobs(entityRef, isFormal);
+  const availabilityQuery = useGenerationAvailability(isFormal);
   const quotaQuery = useGenerationQuota(isFormal);
   const quota = quotaQuery.data;
+  const availability = availabilityQuery.data;
+  const groqAvailability =
+    availability?.providers.find((item) => item.provider === "groq") ?? null;
+  const groqLimit =
+    availability?.usage.limits.find((item) => item.provider === "groq") ?? null;
+  const apiGenerationBlocked = Boolean(
+    isApiMode &&
+      (availabilityQuery.isPending ||
+        availabilityQuery.isError ||
+        !groqAvailability?.generationAvailable),
+  );
+  const apiPrompt = React.useMemo(() => {
+    const provided = generationPrompt?.trim();
+    if (provided) return provided;
+    return entityRef.type === "observation"
+      ? "Generate research for this observation."
+      : "Generate research for this connection.";
+  }, [generationPrompt, entityRef.type]);
   const resetQuotaMutation = useResetSimulatedQuota();
   const [confirmRegenerate, setConfirmRegenerate] = React.useState(false);
   const [regenerateError, setRegenerateError] = React.useState<string | null>(
@@ -170,29 +231,51 @@ export function GenerationPanel({
   const progressPercent = displayedJob
     ? generationProgressPercent(displayedJob.state)
     : null;
-  const isFailed =
-    displayedJob?.state === "failed" ||
-    displayedJob?.state === "retry_wait";
+  const isFailed = isApiMode
+    ? displayedJob?.state === "failed"
+    : displayedJob?.state === "failed" ||
+      displayedJob?.state === "retry_wait";
   const isCancelled = displayedJob?.state === "cancelled";
   const isSucceeded = displayedJob?.state === "succeeded";
   const isUnsupportedState =
-    displayedJob?.safeErrorCode === "fixture_unavailable";
+    !isApiMode && displayedJob?.safeErrorCode === "fixture_unavailable";
   const canCancel = canCancelGenerationJob(displayedJob);
-  const canRetry = canRetryGenerationJob(displayedJob);
+  const canRetry = isApiMode
+    ? Boolean(
+        displayedJob &&
+          (displayedJob.state === "failed" ||
+            displayedJob.state === "cancelled") &&
+          displayedJob.retryable,
+      )
+    : canRetryGenerationJob(displayedJob);
   const isPollingError = polledJob.isError && !cancelling && !retrying;
   const activeStepIndex = displayedJob
     ? generationStepIndex(displayedJob.state)
     : -1;
+  const apiActiveStepIndex = displayedJob
+    ? apiGenerationStepIndex(displayedJob.state)
+    : -1;
   const cacheStatus = displayedJob?.cacheStatus ?? null;
   const cacheStatusText = cacheStatusLabel(cacheStatus);
   const cacheHit = cacheStatus === "hit";
-  const quotaExhausted = Boolean(
-    (quota && !quota.canGenerate) || quotaBlocked,
-  );
+  const quotaExhausted = isApiMode
+    ? false
+    : Boolean((quota && !quota.canGenerate) || quotaBlocked);
   const quotaResetBlocked = Boolean(quota && quota.reserved > 0);
   const demoCanResetQuota = Boolean(
     runtime.capabilities.demo?.generation?.resetQuota,
   );
+  const displayedStateLabel = displayedJob
+    ? isApiMode
+      ? (apiGenerationStateLabels[displayedJob.state] ??
+        generationStateLabels[displayedJob.state])
+      : generationStateLabels[displayedJob.state]
+    : null;
+  const displayedProgressLabel = displayedJob
+    ? isApiMode
+      ? apiGenerationProgressLabel(displayedJob.state)
+      : generationProgressLabel(displayedJob.state)
+    : null;
 
   async function handleResetQuota(): Promise<void> {
     setActionError(null);
@@ -209,6 +292,7 @@ export function GenerationPanel({
     requestedOperation: GenerationOperation,
   ): Promise<void> {
     if (jobActive || starting || archived) return;
+    if (isApiMode && apiGenerationBlocked) return;
     setActionError(null);
     setRegenerateError(null);
     setQuotaBlocked(false);
@@ -221,6 +305,14 @@ export function GenerationPanel({
           operation: requestedOperation,
           target: entityRef,
           expectedEntityVersion: entityVersion,
+          ...(isApiMode
+            ? {
+                prompt: apiPrompt,
+                model: availability?.defaultModel ?? DEFAULT_AI_MODEL,
+                language: "en",
+                providerMode: "byok" as const,
+              }
+            : {}),
         },
         idempotencyKey,
       });
@@ -229,7 +321,7 @@ export function GenerationPanel({
     } catch (error) {
       setActionError(toUserMessage(error));
       setRegenerateError(toUserMessage(error));
-      if (isSimulatedQuotaExhaustedError(error)) {
+      if (!isApiMode && isSimulatedQuotaExhaustedError(error)) {
         setQuotaBlocked(true);
       }
       if (
@@ -260,7 +352,7 @@ export function GenerationPanel({
       await retryMutation.mutateAsync(displayedJob.id);
     } catch (error) {
       setActionError(toUserMessage(error));
-      if (isSimulatedQuotaExhaustedError(error)) {
+      if (!isApiMode && isSimulatedQuotaExhaustedError(error)) {
         setQuotaBlocked(true);
       }
     }
@@ -279,18 +371,25 @@ export function GenerationPanel({
             <span className="label-mono text-subtle-foreground">
               Research generation
             </span>
-            <Badge tone="outline">Simulated demo · no external provider</Badge>
+            {isApiMode ? (
+              <Badge tone="outline">Groq · durable backend job</Badge>
+            ) : (
+              <Badge tone="outline">Simulated demo · no external provider</Badge>
+            )}
           </div>
           <p className="mt-2 max-w-[70ch] text-ui leading-relaxed text-muted-foreground">
-            {hasExistingRevision
-              ? "Regenerate research from deterministic local demonstration fixtures. A new immutable revision will be published; previous revisions, sources, reveal records, membership snapshots and personal research remain preserved. The new revision begins locked."
-              : "Generate a Stage 1 investigation and a Stage 2 solution from deterministic local demonstration fixtures. Both stages are validated together; Stage 2 stays locked until you explicitly reveal it."}
+            {isApiMode
+              ? hasExistingRevision
+                ? "Regenerate research using your personal Groq credential. The durable worker publishes a new immutable revision; previous revisions, sources, reveal records, membership snapshots and personal research remain preserved. The new revision begins locked."
+                : "Generate a Stage 1 investigation and a Stage 2 solution with Groq through the durable backend queue. Both stages are validated together; Stage 2 is stored with the revision and stays locked until you explicitly reveal it."
+              : hasExistingRevision
+                ? "Regenerate research from deterministic local demonstration fixtures. A new immutable revision will be published; previous revisions, sources, reveal records, membership snapshots and personal research remain preserved. The new revision begins locked."
+                : "Generate a Stage 1 investigation and a Stage 2 solution from deterministic local demonstration fixtures. Both stages are validated together; Stage 2 stays locked until you explicitly reveal it."}
           </p>
           <p className="mt-2 max-w-[70ch] text-ui-sm leading-relaxed text-subtle-foreground">
-            Nothing leaves this browser and no external AI provider is called.
-            Fixtures exist only for curated demonstration topics and
-            relationships; unsupported entities report an accurate failure
-            state instead of inventing research.
+            {isApiMode
+              ? "Requests are queued server-side and processed by a separate durable worker. Prompts, generated content and Stage 2 are never returned by job-status endpoints."
+              : "Nothing leaves this browser and no external AI provider is called. Fixtures exist only for curated demonstration topics and relationships; unsupported entities report an accurate failure state instead of inventing research."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -304,6 +403,90 @@ export function GenerationPanel({
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2.5">
+        {isApiMode ? (
+          <div
+            data-testid="generation-availability"
+            role="status"
+            aria-live="polite"
+            className="glass-inset w-full rounded-2xl px-4 py-3.5"
+          >
+            {availabilityQuery.isPending ? (
+              <p className="text-ui-sm text-muted-foreground">
+                Checking AI provider, credential and usage-policy availability…
+              </p>
+            ) : availabilityQuery.isError ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-ui-sm text-foreground">
+                  AI availability could not be loaded:{" "}
+                  {toUserMessage(availabilityQuery.error)}
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void availabilityQuery.refetch()}
+                >
+                  <RefreshCw
+                    className="size-4"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  Retry availability
+                </Button>
+              </div>
+            ) : availability ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge
+                      tone={
+                        groqAvailability?.generationAvailable
+                          ? "solid"
+                          : "outline"
+                      }
+                    >
+                      Groq generation
+                    </Badge>
+                    <span className="text-ui-sm font-medium text-foreground">
+                      {groqAvailability?.generationAvailable
+                        ? "Personal Groq credential ready"
+                        : "Generation unavailable"}
+                    </span>
+                    {groqAvailability?.personalConfigured ? (
+                      <Badge tone="neutral">Personal credential configured</Badge>
+                    ) : (
+                      <Badge tone="outline">No personal credential</Badge>
+                    )}
+                    {groqAvailability?.source === "sponsored" ? (
+                      <Badge tone="outline">Sponsored access active</Badge>
+                    ) : null}
+                  </div>
+                  {groqLimit ? (
+                    <span className="numeric text-caption text-subtle-foreground">
+                      Limits: {groqLimit.dailyUnits} units/day ·{" "}
+                      {groqLimit.monthlyUnits} units/month ·{" "}
+                      {groqLimit.concurrencyLimit} concurrent
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-1.5 max-w-[78ch] text-ui-sm leading-relaxed text-subtle-foreground">
+                  {apiAvailabilitySummary(groqAvailability)}
+                </p>
+                {groqLimit && !groqLimit.enabled ? (
+                  <p className="mt-1.5 max-w-[78ch] text-ui-sm leading-relaxed text-subtle-foreground">
+                    Generation is disabled by the current usage policy.
+                  </p>
+                ) : null}
+                <p className="mt-1.5 max-w-[78ch] text-ui-sm leading-relaxed text-subtle-foreground">
+                  Configured usage limits are authoritative and enforced by the
+                  backend. Live usage counters are not exposed by the backend
+                  yet, and worker health is not exposed by the API; queued jobs
+                  wait for the durable worker.
+                </p>
+              </>
+            ) : null}
+          </div>
+        ) : (
         <div
           data-testid="generation-quota"
           data-quota-state={
@@ -402,6 +585,7 @@ export function GenerationPanel({
             </>
           ) : null}
         </div>
+        )}
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2.5">
@@ -409,7 +593,12 @@ export function GenerationPanel({
           <Button
             type="button"
             size="sm"
-            disabled={archived || jobActive || starting || quotaExhausted}
+            disabled={
+              archived ||
+              jobActive ||
+              starting ||
+              (isApiMode ? apiGenerationBlocked : quotaExhausted)
+            }
             onClick={() => {
               setRegenerateError(null);
               setConfirmRegenerate(true);
@@ -429,7 +618,12 @@ export function GenerationPanel({
           <Button
             type="button"
             size="sm"
-            disabled={archived || jobActive || starting}
+            disabled={
+              archived ||
+              jobActive ||
+              starting ||
+              (isApiMode && apiGenerationBlocked)
+            }
             onClick={() => void requestGeneration(operation)}
           >
             {starting ? (
@@ -445,11 +639,12 @@ export function GenerationPanel({
         )}
         {jobActive ? (
           <span className="text-ui-sm text-muted-foreground">
-            A simulated generation job is active. Duplicate requests are
-            prevented.
+            {isApiMode
+              ? "A generation job is active. Duplicate requests are prevented."
+              : "A simulated generation job is active. Duplicate requests are prevented."}
           </span>
         ) : null}
-        {quotaExhausted && !hasExistingRevision ? (
+        {!isApiMode && quotaExhausted && !hasExistingRevision ? (
           <span className="text-ui-sm text-subtle-foreground">
             Fresh generation is blocked while exhausted; requesting generation
             will only succeed if a valid cached result is available.
@@ -457,7 +652,7 @@ export function GenerationPanel({
         ) : null}
       </div>
 
-      {quotaExhausted ? (
+      {!isApiMode && quotaExhausted ? (
         <p
           role="status"
           className="glass-inset mt-4 flex items-start gap-2.5 rounded-2xl px-3.5 py-3 text-ui-sm leading-relaxed text-foreground"
@@ -498,6 +693,7 @@ export function GenerationPanel({
           data-job-state={displayedJob.state}
           data-job-attempt={String(displayedJob.attempt)}
           data-job-cache-status={cacheStatus ?? ""}
+          data-generation-mode={isApiMode ? "api" : "demo"}
           className="mt-5 border-t border-hairline pt-5"
         >
           <div
@@ -507,7 +703,7 @@ export function GenerationPanel({
           >
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-ui-lg font-medium text-foreground">
-                {generationStateLabels[displayedJob.state]}
+                {displayedStateLabel}
               </span>
               <Badge tone={jobStateTone(displayedJob.state)}>
                 {operationLabel(displayedJob.operation, entityRef)}
@@ -526,11 +722,87 @@ export function GenerationPanel({
               </span>
             </div>
             <span className="numeric text-caption text-subtle-foreground">
-              {generationProgressLabel(displayedJob.state)}
+              {displayedProgressLabel}
             </span>
           </div>
 
           {jobActive || isSucceeded ? (
+            isApiMode ? (
+              <div className="mt-4">
+                {jobActive ? (
+                  <div
+                    role="progressbar"
+                    aria-label="Generation in progress"
+                    aria-valuetext={displayedProgressLabel ?? undefined}
+                    className="h-1.5 w-full overflow-hidden rounded-full bg-surface-hover"
+                  >
+                    <div className="h-full w-1/3 animate-pulse rounded-full bg-foreground motion-reduce:animate-none" />
+                  </div>
+                ) : null}
+                {displayedJob.state === "queued" ? (
+                  <p className="mt-2 text-ui-sm text-subtle-foreground">
+                    Waiting for the durable worker to claim this queued job.
+                  </p>
+                ) : null}
+                {displayedJob.state === "retry_wait" ? (
+                  <p className="mt-2 text-ui-sm text-subtle-foreground">
+                    Automatic retry scheduled after a retryable provider error.
+                    No action is needed; status polling continues.
+                  </p>
+                ) : null}
+                <ol
+                  aria-label="Generation lifecycle"
+                  className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3"
+                >
+                  {apiGenerationPhaseSteps.map((step, index) => {
+                    const complete =
+                      displayedJob.state === "succeeded" ||
+                      index < apiActiveStepIndex;
+                    const current =
+                      displayedJob.state !== "succeeded" &&
+                      index === apiActiveStepIndex;
+                    return (
+                      <li
+                        key={step.state}
+                        aria-current={current ? "step" : undefined}
+                        className={cn(
+                          "flex items-start gap-2 rounded-xl px-2.5 py-2 text-ui-sm",
+                          current
+                            ? "glass-inset text-foreground"
+                            : "text-subtle-foreground",
+                        )}
+                      >
+                        {complete ? (
+                          <Check
+                            className="mt-0.5 size-4 shrink-0 text-foreground"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                        ) : current ? (
+                          <LoaderCircle
+                            className="mt-0.5 size-4 shrink-0 animate-spin motion-reduce:animate-none"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Circle
+                            className="mt-0.5 size-4 shrink-0"
+                            strokeWidth={1.5}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>
+                          <span className="block font-medium">{step.label}</span>
+                          <span className="block text-caption text-subtle-foreground">
+                            {step.description}
+                          </span>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            ) : (
             <div className="mt-4">
               <div
                 role="progressbar"
@@ -605,13 +877,18 @@ export function GenerationPanel({
                 })}
               </ol>
             </div>
+            )
           ) : null}
 
           {isSucceeded ? (
             <p className="mt-4 max-w-[72ch] text-ui-sm leading-relaxed text-muted-foreground">
-              {cacheHit
-                ? "Simulated research was reused from a validated workspace cache entry and published as a new immutable revision with fresh revision-local sources. Stage 2 for this revision begins locked; reveal records and personal research were not transferred or modified."
-                : "Simulated research was published as a new immutable revision and set as the active revision. Stage 2 for this revision begins locked; previously revealed revisions keep their own reveal records. Personal research and historical revisions were not modified."}
+              {isApiMode
+                ? cacheHit
+                  ? "A valid cached result was reused and the job completed without a new provider call. The active revision and its Stage 2 remain locked until explicit reveal; previous revisions and personal research were not modified."
+                  : "Stage 1 and complete Stage 2 were published together in a new immutable revision and set active. Stage 2 is stored durably with the revision and remains locked until explicit per-user reveal; previous revisions and personal research were not modified."
+                : cacheHit
+                  ? "Simulated research was reused from a validated workspace cache entry and published as a new immutable revision with fresh revision-local sources. Stage 2 for this revision begins locked; reveal records and personal research were not transferred or modified."
+                  : "Simulated research was published as a new immutable revision and set as the active revision. Stage 2 for this revision begins locked; previously revealed revisions keep their own reveal records. Personal research and historical revisions were not modified."}
             </p>
           ) : null}
 
@@ -681,6 +958,31 @@ export function GenerationPanel({
               <p className="mt-1 max-w-[72ch] text-ui-sm leading-relaxed text-muted-foreground">
                 {generationFailureMessage("cancelled")}
               </p>
+              {isApiMode && canRetry ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={retrying}
+                    onClick={() => void retryJob()}
+                  >
+                    {retrying ? (
+                      <LoaderCircle
+                        className="size-4 animate-spin motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <RefreshCw
+                        className="size-4"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    )}
+                    Retry generation
+                  </Button>
+                </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -704,6 +1006,31 @@ export function GenerationPanel({
                   aria-hidden="true"
                 />
                 Retry
+              </Button>
+            </div>
+          ) : null}
+
+          {isApiMode && polledJob.pollingPaused && jobActive ? (
+            <div
+              role="status"
+              className="glass-inset mt-4 flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3"
+            >
+              <p className="text-ui-sm text-foreground">
+                Automatic status polling paused after five minutes. The job may
+                still be processing in the durable worker.
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => void polledJob.refreshNow()}
+              >
+                <RefreshCw
+                  className="size-4"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                Refresh status
               </Button>
             </div>
           ) : null}
@@ -762,12 +1089,9 @@ export function GenerationPanel({
           </div>
           <DialogTitle className="mt-4">Regenerate research?</DialogTitle>
           <DialogDescription id="regenerate-description">
-            Regeneration creates a new immutable research revision from the
-            deterministic local demonstration fixture. The current revision and
-            all historical revisions, their sources, reveal records and
-            historical membership snapshots remain preserved. The new revision
-            starts with its own reveal state, so Stage 2 begins locked even if
-            an older revision was revealed. Personal research is never modified.
+            {isApiMode
+              ? "Regeneration queues a fresh generation request with cache bypass for the durable worker. It publishes a new immutable research revision; the current revision, historical revisions, sources, reveal records and membership snapshots remain preserved. The new revision starts with its own reveal state, so Stage 2 begins locked even if an older revision was revealed. Personal research is never modified."
+              : "Regeneration creates a new immutable research revision from the deterministic local demonstration fixture. The current revision and all historical revisions, their sources, reveal records and historical membership snapshots remain preserved. The new revision starts with its own reveal state, so Stage 2 begins locked even if an older revision was revealed. Personal research is never modified."}
           </DialogDescription>
           {regenerateError ? (
             <p
@@ -782,7 +1106,7 @@ export function GenerationPanel({
               {regenerateError}
             </p>
           ) : null}
-          {quotaExhausted ? (
+          {!isApiMode && quotaExhausted ? (
             <p
               role="status"
               className="glass-inset mt-3 rounded-2xl px-3.5 py-3 text-ui-sm leading-relaxed text-muted-foreground"
@@ -790,6 +1114,14 @@ export function GenerationPanel({
               Simulated demo allowance is exhausted, so explicit regeneration
               cannot start. Reset the simulated quota (demo) or wait for the
               period to reset.
+            </p>
+          ) : null}
+          {isApiMode && apiGenerationBlocked ? (
+            <p
+              role="status"
+              className="glass-inset mt-3 rounded-2xl px-3.5 py-3 text-ui-sm leading-relaxed text-muted-foreground"
+            >
+              {apiAvailabilitySummary(groqAvailability)}
             </p>
           ) : null}
           <div className="mt-5 flex flex-wrap justify-end gap-2">
@@ -808,7 +1140,10 @@ export function GenerationPanel({
             <Button
               type="button"
               size="sm"
-              disabled={starting || quotaExhausted}
+              disabled={
+                starting ||
+                (isApiMode ? apiGenerationBlocked : quotaExhausted)
+              }
               onClick={() => void requestGeneration("refresh")}
             >
               {starting ? (

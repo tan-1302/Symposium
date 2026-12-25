@@ -2,34 +2,32 @@
  * AI-04 — Usage logging service.
  *
  * Records actual provider usage: model, input/output/total tokens, estimated
- * cost, charge status, latency, credential category, actor/workspace attribution.
- * Never invents token counts or costs; distinguishes unavailable from zero.
+ * cost, charge status and actor/workspace attribution. Never invents token
+ * counts or costs; distinguishes unavailable from zero. Reaches private
+ * usage_logs only through service-role account_api RPCs.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import {
-  SymposiumError,
-  uuidSchema,
-  type UUID,
-} from "@/domain/contracts";
+import { SymposiumError, uuidSchema, type UUID } from "@/domain/contracts";
+import { createServerServiceRoleClient } from "@/server/account/service-client";
 import { assertServerOnly } from "@/server/config";
 
-const usageLogSchema = z.object({
+const usageLogRowSchema = z.object({
   id: uuidSchema,
-  workspaceId: uuidSchema,
-  userId: uuidSchema,
-  jobId: uuidSchema.nullable(),
-  attemptId: z.number().int().nonnegative(),
+  workspace_id: uuidSchema,
+  user_id: uuidSchema,
+  job_id: uuidSchema.nullable(),
+  attempt_id: z.number().int().nonnegative(),
   provider: z.string(),
   model: z.string(),
-  inputTokens: z.number().int().nonnegative(),
-  outputTokens: z.number().int().nonnegative(),
-  totalTokens: z.number().int().nonnegative(),
-  estimatedCost: z.number().nullable(),
-  chargeStatus: z.string(),
-  createdAt: z.string().datetime(),
+  input_tokens: z.number().int().nonnegative(),
+  output_tokens: z.number().int().nonnegative(),
+  total_tokens: z.number().int().nonnegative(),
+  estimated_cost: z.number().nullable(),
+  charge_status: z.string(),
+  created_at: z.string().min(1),
 });
 
 export interface UsageLog {
@@ -49,9 +47,9 @@ export interface UsageLog {
 }
 
 export interface UsageServiceOptions {
-  readonly supabase: SupabaseClient;
   readonly workspaceId: UUID;
   readonly userId: UUID;
+  readonly serviceClient?: SupabaseClient;
 }
 
 export class UsageService {
@@ -59,8 +57,8 @@ export class UsageService {
     assertServerOnly("UsageService");
   }
 
-  private getClient() {
-    return this.options.supabase;
+  private getClient(): SupabaseClient {
+    return this.options.serviceClient ?? createServerServiceRoleClient();
   }
 
   /**
@@ -79,86 +77,65 @@ export class UsageService {
     chargeStatus?: "pending" | "settled" | "refunded" | "waived";
   }): Promise<UsageLog> {
     const { data, error } = await this.getClient()
-      .from("usage_logs")
-      .insert({
-        workspace_id: this.options.workspaceId,
-        user_id: this.options.userId,
-        job_id: input.jobId ?? null,
-        attempt_id: input.attemptId ?? 0,
-        provider: input.provider,
-        model: input.model,
-        input_tokens: input.inputTokens ?? 0,
-        output_tokens: input.outputTokens ?? 0,
-        total_tokens: input.totalTokens ?? 0,
-        estimated_cost: input.estimatedCost ?? null,
-        charge_status: input.chargeStatus ?? "pending",
-      })
-      .select()
-      .single();
+      .schema("account_api")
+      .rpc("log_generation_usage", {
+        p_workspace_id: this.options.workspaceId,
+        p_user_id: this.options.userId,
+        p_job_id: input.jobId ?? null,
+        p_attempt_id: input.attemptId ?? 0,
+        p_provider: input.provider,
+        p_model: input.model,
+        p_input_tokens: input.inputTokens ?? 0,
+        p_output_tokens: input.outputTokens ?? 0,
+        p_total_tokens: input.totalTokens ?? 0,
+        p_estimated_cost: input.estimatedCost ?? null,
+        p_charge_status: input.chargeStatus ?? "pending",
+      });
 
     if (error) {
-      throw new SymposiumError("internal", error.message);
+      throw new SymposiumError("internal", "Usage could not be recorded.");
     }
-
-    const parsed = usageLogSchema.parse(data);
-    return {
-      id: parsed.id,
-      workspaceId: parsed.workspaceId,
-      userId: parsed.userId,
-      jobId: parsed.jobId,
-      attemptId: parsed.attemptId,
-      provider: parsed.provider,
-      model: parsed.model,
-      inputTokens: parsed.inputTokens,
-      outputTokens: parsed.outputTokens,
-      totalTokens: parsed.totalTokens,
-      estimatedCost: parsed.estimatedCost,
-      chargeStatus: parsed.chargeStatus as UsageLog["chargeStatus"],
-      createdAt: new Date(parsed.createdAt),
-    };
+    if (!data) {
+      throw new SymposiumError("internal", "Usage could not be recorded.");
+    }
+    return this.mapRow(data);
   }
 
   async listJobs(filter?: {
     userId?: UUID;
     limit?: number;
   }): Promise<UsageLog[]> {
-    let query = this.getClient()
-      .from("usage_logs")
-      .select("*")
-      .eq("workspace_id", this.options.workspaceId)
-      .order("created_at", { ascending: false });
+    const { data, error } = await this.getClient()
+      .schema("account_api")
+      .rpc("list_generation_usage", {
+        p_workspace_id: this.options.workspaceId,
+        p_user_id: filter?.userId ?? null,
+        p_limit: filter?.limit ?? 50,
+      });
 
-    if (filter?.userId) {
-      query = query.eq("user_id", filter.userId);
-    }
-    if (filter?.limit) {
-      query = query.limit(filter.limit);
-    }
-
-    const { data, error } = await query;
     if (error) {
-      throw new SymposiumError("internal", error.message);
+      throw new SymposiumError("internal", "Usage could not be loaded.");
     }
-
-    return (data as unknown[]).map((row) => this.mapRow(row));
+    const rows = Array.isArray(data) ? data : [];
+    return rows.map((row) => this.mapRow(row));
   }
 
   private mapRow(row: unknown): UsageLog {
-    const parsed = usageLogSchema.parse(row);
+    const parsed = usageLogRowSchema.parse(row);
     return {
       id: parsed.id,
-      workspaceId: parsed.workspaceId,
-      userId: parsed.userId,
-      jobId: parsed.jobId,
-      attemptId: parsed.attemptId,
+      workspaceId: parsed.workspace_id,
+      userId: parsed.user_id,
+      jobId: parsed.job_id,
+      attemptId: parsed.attempt_id,
       provider: parsed.provider,
       model: parsed.model,
-      inputTokens: parsed.inputTokens,
-      outputTokens: parsed.outputTokens,
-      totalTokens: parsed.totalTokens,
-      estimatedCost: parsed.estimatedCost,
-      chargeStatus: parsed.chargeStatus as UsageLog["chargeStatus"],
-      createdAt: new Date(parsed.createdAt),
+      inputTokens: parsed.input_tokens,
+      outputTokens: parsed.output_tokens,
+      totalTokens: parsed.total_tokens,
+      estimatedCost: parsed.estimated_cost,
+      chargeStatus: parsed.charge_status as UsageLog["chargeStatus"],
+      createdAt: new Date(parsed.created_at),
     };
   }
 }

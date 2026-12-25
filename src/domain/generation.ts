@@ -71,6 +71,9 @@ export type GenerationCacheStatus = z.infer<
 export const SIMULATED_GENERATION_CACHE_SCHEMA_VERSION = 1;
 export const SIMULATED_GENERATION_POLICY_VERSION = "fe06-r1.1";
 
+/** Browser-safe default model identifier matching the backend AI-01 registry. */
+export const DEFAULT_AI_MODEL = "openai/gpt-oss-120b";
+
 export const generationFailureCodeSchema = z.enum(generationFailureCodes);
 export type GenerationFailureCode = z.infer<typeof generationFailureCodeSchema>;
 
@@ -147,12 +150,84 @@ export const createGenerationJobInputSchema = z
     operation: generationOperationSchema,
     target: entityRefSchema,
     expectedEntityVersion: versionSchema.optional(),
+    // Additive API-mode request context. The simulated demo adapter ignores
+    // these fields; the live HTTP adapter sends them to the durable worker.
+    prompt: z.string().min(1).max(50_000).optional(),
+    model: z.string().min(1).max(100).optional(),
+    language: z.string().min(2).max(35).optional(),
+    providerMode: z.enum(["byok", "sponsored"]).optional(),
   })
   .strict();
 
 export type CreateGenerationJobInput = z.infer<
   typeof createGenerationJobInputSchema
 >;
+
+/* ---------------------------------------------------------------------------
+   API-mode AI availability (FE-12B)
+   ------------------------------------------------------------------------- */
+
+export const aiGenerationReasonSchema = z.enum([
+  "provider_disabled",
+  "usage_policy_disabled",
+  "sponsored_disabled",
+  "sponsorship_not_active",
+  "sponsored_credential_unavailable",
+  "personal_credential_unavailable",
+  "sponsored_generation_unavailable",
+]);
+export type AiGenerationReason = z.infer<typeof aiGenerationReasonSchema>;
+
+export const aiProviderAvailabilitySchema = z
+  .object({
+    provider: z.enum(["exa", "groq"]),
+    available: z.boolean(),
+    source: z.enum(["personal", "sponsored"]).nullable(),
+    reason: aiGenerationReasonSchema.nullable(),
+    generationAvailable: z.boolean(),
+    generationReason: aiGenerationReasonSchema.nullable(),
+    personalConfigured: z.boolean(),
+  })
+  .strict();
+export type AiProviderAvailability = z.infer<
+  typeof aiProviderAvailabilitySchema
+>;
+
+export const aiAvailabilitySchema = z
+  .object({
+    providers: z.array(aiProviderAvailabilitySchema).max(2),
+    defaultProvider: z.literal("groq"),
+    defaultModel: z.string().min(1).max(100),
+    supportedModels: z.array(z.string().min(1).max(100)).min(1).max(20),
+    exaRequired: z.literal(false),
+    usage: z
+      .object({
+        liveUsageAvailable: z.literal(false),
+        period: z.literal("utc_day"),
+        limits: z
+          .array(
+            z
+              .object({
+                provider: z.enum(["exa", "groq"]),
+                dailyUnits: z.number().int().nonnegative(),
+                monthlyUnits: z.number().int().nonnegative(),
+                concurrencyLimit: z.number().int().nonnegative(),
+                enabled: z.boolean(),
+              })
+              .strict(),
+          )
+          .max(2),
+      })
+      .strict(),
+    worker: z
+      .object({
+        observable: z.literal(false),
+        note: z.string().min(1).max(300),
+      })
+      .strict(),
+  })
+  .strict();
+export type AiAvailabilityDTO = z.infer<typeof aiAvailabilitySchema>;
 
 /**
  * Additive generation job DTO. The first block mirrors the approved C03 job

@@ -10,6 +10,7 @@ import {
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import { SymposiumError, type EntityRef } from "@/domain/contracts";
 import type {
+  AiAvailabilityDTO,
   CreateGenerationJobInput,
   GenerationJobDTO,
 } from "@/domain/generation";
@@ -44,13 +45,35 @@ export function generationQuotaKey(workspaceId: string, userId: string) {
   return ["generation", "quota", workspaceId, userId] as const;
 }
 
+export function generationAvailabilityKey(
+  workspaceId: string,
+  userId: string,
+) {
+  return ["generation", "availability", workspaceId, userId] as const;
+}
+
+export function useGenerationAvailability(enabled = true) {
+  const runtime = useApplicationRuntime();
+  const session = runtime.session;
+
+  return useQuery<AiAvailabilityDTO>({
+    queryKey: generationAvailabilityKey(session.workspaceId, session.userId),
+    enabled: enabled && runtime.mode === "api",
+    staleTime: 30_000,
+    queryFn: async ({ signal }) => {
+      await runtime.initialize();
+      return runtime.knowledge.getGenerationAvailability(signal);
+    },
+  });
+}
+
 export function useGenerationQuota(enabled = true) {
   const runtime = useApplicationRuntime();
   const session = runtime.session;
 
   return useQuery<GenerationQuotaDTO>({
     queryKey: generationQuotaKey(session.workspaceId, session.userId),
-    enabled,
+    enabled: enabled && runtime.mode === "demo",
     staleTime: 0,
     queryFn: async ({ signal }) => {
       await runtime.initialize();
@@ -85,11 +108,26 @@ export function useGenerationJob(jobId: string | null) {
   const runtime = useApplicationRuntime();
   const session = runtime.session;
   const queryClient = useQueryClient();
+  const isApiMode = runtime.mode === "api";
+  const [pausedForJobId, setPausedForJobId] = React.useState<string | null>(
+    null,
+  );
   const previousRef = React.useRef<{
     id: string;
     state: GenerationJobDTO["state"];
     revisionId: string | null;
   } | null>(null);
+
+  React.useEffect(() => {
+    if (!jobId || !isApiMode) return;
+    // Bound automatic API-mode polling to a five-minute window; the panel
+    // offers an explicit refresh after that instead of polling indefinitely.
+    const timer = setTimeout(() => setPausedForJobId(jobId), 5 * 60 * 1000);
+    return () => clearTimeout(timer);
+  }, [jobId, isApiMode]);
+
+  const pollingPaused =
+    isApiMode && jobId !== null && pausedForJobId === jobId;
 
   const query = useQuery<GenerationJobDTO>({
     queryKey: generationJobKey(session.workspaceId, session.userId, jobId ?? "none"),
@@ -97,9 +135,14 @@ export function useGenerationJob(jobId: string | null) {
     staleTime: 0,
     refetchInterval: (queryState) => {
       const data = queryState.state.data as GenerationJobDTO | undefined;
-      return data && isJobPolling(data) ? 300 : false;
+      if (!data) return false;
+      const stillPolling =
+        isJobPolling(data) || (isApiMode && data.state === "retry_wait");
+      if (!stillPolling) return false;
+      if (isApiMode) return pollingPaused ? false : 1500;
+      return 300;
     },
-    refetchIntervalInBackground: true,
+    refetchIntervalInBackground: !isApiMode,
     queryFn: async ({ signal }) => {
       if (!jobId) {
         throw new Error("No generation job was requested.");
@@ -132,14 +175,7 @@ export function useGenerationJob(jobId: string | null) {
     void queryClient.invalidateQueries({ queryKey: ["generation", "quota"] });
 
     if (data.state === "succeeded") {
-      void Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["observation-learning"] }),
-        queryClient.invalidateQueries({ queryKey: ["research"] }),
-        queryClient.invalidateQueries({ queryKey: ["knowledge-entity"] }),
-        queryClient.invalidateQueries({ queryKey: ["graph"] }),
-        queryClient.invalidateQueries({ queryKey: ["knowledge-search"] }),
-        queryClient.invalidateQueries({ queryKey: ["knowledge-archive"] }),
-      ]);
+      void invalidateGeneratedResearch(queryClient);
     }
   }, [data, queryClient]);
 
@@ -148,7 +184,23 @@ export function useGenerationJob(jobId: string | null) {
     previousRef.current = null;
   }, [jobId]);
 
-  return { ...query, data, state, revisionId };
+  const refreshNow = React.useCallback(async () => {
+    setPausedForJobId(null);
+    return query.refetch();
+  }, [query]);
+
+  return { ...query, data, state, revisionId, pollingPaused, refreshNow };
+}
+
+function invalidateGeneratedResearch(queryClient: ReturnType<typeof useQueryClient>) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["observation-learning"] }),
+    queryClient.invalidateQueries({ queryKey: ["research"] }),
+    queryClient.invalidateQueries({ queryKey: ["knowledge-entity"] }),
+    queryClient.invalidateQueries({ queryKey: ["graph"] }),
+    queryClient.invalidateQueries({ queryKey: ["knowledge-search"] }),
+    queryClient.invalidateQueries({ queryKey: ["knowledge-archive"] }),
+  ]);
 }
 
 export function useStartGeneration(entityRef: EntityRef) {
@@ -181,6 +233,9 @@ export function useStartGeneration(entityRef: EntityRef) {
       void queryClient.invalidateQueries({
         queryKey: generationQuotaKey(session.workspaceId, session.userId),
       });
+      if (job.state === "succeeded") {
+        void invalidateGeneratedResearch(queryClient);
+      }
     },
   });
 }

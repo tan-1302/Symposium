@@ -294,6 +294,24 @@ export function ConnectionWorkspace({ id }: { id: string }) {
     () => buildConnectionMembers(graph.data?.snapshot, entity?.memberIds ?? []),
     [graph.data, entity?.memberIds],
   );
+  const generationPrompt = React.useMemo(() => {
+    if (!entity) return undefined;
+    const parts = [entity.title?.trim(), entity.safeSummary?.trim()].filter(
+      Boolean,
+    );
+    if (connectionMembers.length > 0) {
+      parts.push(
+        `Members:\n${connectionMembers
+          .map((member) =>
+            member.safeSummary
+              ? `- ${member.title}: ${member.safeSummary}`
+              : `- ${member.title}`,
+          )
+          .join("\n")}`,
+      );
+    }
+    return parts.join("\n\n");
+  }, [entity, connectionMembers]);
 
   React.useEffect(() => {
     const scroller = scrollerRef.current;
@@ -830,6 +848,7 @@ export function ConnectionWorkspace({ id }: { id: string }) {
                     archived={archived}
                     hasExistingRevision={Boolean(activeRevisionId)}
                     activeRevisionId={activeRevisionId}
+                    generationPrompt={generationPrompt}
                     onRevisionPublished={handleRevisionPublished}
                   />
                 ) : null}

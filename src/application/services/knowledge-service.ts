@@ -57,6 +57,7 @@ import type {
   AttachmentRepository,
 } from "@/application/ports/attachment-repository";
 import type {
+  AiAvailabilityDTO,
   CreateGenerationJobInput,
   GenerationJobDTO,
   GenerationJobFilter,
@@ -236,6 +237,7 @@ export interface KnowledgeServiceApi {
     signal?: AbortSignal,
   ): Promise<GenerationJobDTO>;
   getGenerationQuota(signal?: AbortSignal): Promise<GenerationQuotaDTO>;
+  getGenerationAvailability(signal?: AbortSignal): Promise<AiAvailabilityDTO>;
   listClusters(signal?: AbortSignal): Promise<Cluster[]>;
   createCluster(
     input: CreateClusterInput,
@@ -568,6 +570,18 @@ export class KnowledgeService implements KnowledgeServiceApi {
     signal?: AbortSignal,
   ): Promise<GenerationQuotaDTO> {
     return this.ports.generation.getQuota(signal);
+  }
+
+  async getGenerationAvailability(
+    signal?: AbortSignal,
+  ): Promise<AiAvailabilityDTO> {
+    if (!this.ports.generation.getAvailability) {
+      throw new SymposiumError(
+        "unsupported",
+        "AI availability is not available in this adapter.",
+      );
+    }
+    return this.ports.generation.getAvailability(signal);
   }
 
   private requireClusters(): ClusterRepository {

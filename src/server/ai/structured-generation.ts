@@ -22,6 +22,7 @@ import { DEFAULT_GROQ_MODEL } from "@/server/ai/groq-provider";
 export interface StructuredGenerationOptions {
   readonly provider: AIProvider;
   readonly maxRepairAttempts?: number;
+  readonly model?: string;
 }
 
 export interface GenerationContext {
@@ -46,6 +47,7 @@ export async function generateObservation(
   sources: never[];
 }> {
   const { provider } = options;
+  const model = options.model ?? DEFAULT_GROQ_MODEL;
   const maxAttempts = options.maxRepairAttempts ?? 3;
 
   const systemPrompt = buildObservationSystemPrompt(context.topic, context.context);
@@ -56,7 +58,7 @@ export async function generateObservation(
     try {
       const response = await provider.generate({
         operation: "observation",
-        model: DEFAULT_GROQ_MODEL,
+        model,
         prompt: userPrompt,
         systemPrompt,
         temperature: 0.3,
@@ -72,7 +74,11 @@ export async function generateObservation(
       const tags = parsed.tags as string[];
 
       const stage1 = parseContract(stage1Schema, parsed.stage1, "Stage 1");
-      const stage2 = parseContract(stage2Schema, parsed.stage2, "Stage 2");
+      const stage2 = parseContract(
+        stage2Schema,
+        withoutRelationshipDetails(parsed.stage2),
+        "Stage 2",
+      );
 
       const observationBase = {
         title,
@@ -107,6 +113,7 @@ export async function generateStage1(
   signal?: AbortSignal,
 ): Promise<Stage1> {
   const { provider } = options;
+  const model = options.model ?? DEFAULT_GROQ_MODEL;
   const maxAttempts = options.maxRepairAttempts ?? 3;
 
   const prompt = buildStage1Prompt(topic);
@@ -116,7 +123,7 @@ export async function generateStage1(
     try {
       const response = await provider.generate({
         operation: "observation",
-        model: DEFAULT_GROQ_MODEL,
+        model,
         prompt,
         systemPrompt: buildStage1SystemPrompt(topic, context),
         temperature: 0.4,
@@ -147,6 +154,7 @@ export async function generateStage2(
   signal?: AbortSignal,
 ): Promise<Stage2> {
   const { provider } = options;
+  const model = options.model ?? DEFAULT_GROQ_MODEL;
   const maxAttempts = options.maxRepairAttempts ?? 3;
 
   const prompt = buildStage2Prompt(topic);
@@ -156,7 +164,7 @@ export async function generateStage2(
     try {
       const response = await provider.generate({
         operation: "observation",
-        model: DEFAULT_GROQ_MODEL,
+        model,
         prompt,
         systemPrompt: buildStage2SystemPrompt(topic, context),
         temperature: 0.3,
@@ -165,7 +173,11 @@ export async function generateStage2(
         requestId: `stage2-${topic.slice(0, 40)}-${attempt}`,
       }, signal);
 
-      return parseContract(stage2Schema, JSON.parse(response.content), "Stage 2");
+      return parseContract(
+        stage2Schema,
+        withoutRelationshipDetails(JSON.parse(response.content)),
+        "Stage 2",
+      );
     } catch (error) {
       lastError = error as Error;
       if (attempt >= maxAttempts) break;
@@ -209,6 +221,7 @@ export async function generateConnection(
   }
 
   const { provider } = options;
+  const model = options.model ?? DEFAULT_GROQ_MODEL;
   const maxAttempts = options.maxRepairAttempts ?? 3;
 
   const prompt = buildConnectionPrompt(topic, memberIds.length, memberSummaries);
@@ -218,7 +231,7 @@ export async function generateConnection(
     try {
       const response = await provider.generate({
         operation: "connection",
-        model: DEFAULT_GROQ_MODEL,
+        model,
         prompt,
         systemPrompt: buildConnectionSystemPrompt(topic, memberIds.length, memberSummaries, context),
         temperature: 0.4,
@@ -228,6 +241,19 @@ export async function generateConnection(
       }, signal);
 
       const parsed = JSON.parse(response.content);
+      const rawStage2 =
+        parsed.stage2 && typeof parsed.stage2 === "object" && !Array.isArray(parsed.stage2)
+          ? (parsed.stage2 as Record<string, unknown>)
+          : parsed.stage2;
+      const stage2WithDetails =
+        rawStage2 && typeof rawStage2 === "object" && !Array.isArray(rawStage2)
+          ? {
+              ...(rawStage2 as Record<string, unknown>),
+              relationshipDetails:
+                (rawStage2 as Record<string, unknown>).relationshipDetails ??
+                buildConnectionRelationshipDetails(parsed),
+            }
+          : rawStage2;
       return {
         title: parsed.title as string,
         safeSummary: parsed.safeSummary as string,
@@ -238,7 +264,7 @@ export async function generateConnection(
         analogyLimits: parsed.analogyLimits as unknown[],
         verification: parsed.verification as "supported" | "partial" | "uncertain" | "unsupported",
         stage1: parseContract(stage1Schema, parsed.stage1, "Stage 1"),
-        stage2: parseContract(stage2Schema, parsed.stage2, "Stage 2"),
+        stage2: parseContract(stage2Schema, stage2WithDetails, "Stage 2"),
         sources: [],
       };
     } catch (error) {
@@ -250,6 +276,61 @@ export async function generateConnection(
   throw new SymposiumError("internal", `Connection generation failed after ${maxAttempts} attempts.`, {
     cause: lastError,
   });
+}
+
+function withoutRelationshipDetails(value: unknown): unknown {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const rest = { ...(value as Record<string, unknown>) };
+    delete rest.relationshipDetails;
+    return rest;
+  }
+  return value;
+}
+
+function coerceRichBlocks(value: unknown): unknown {
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (!text) return value;
+    return {
+      schemaVersion: 1,
+      blocks: [
+        {
+          type: "paragraph",
+          inlines: [{ type: "text", text }],
+        },
+      ],
+    };
+  }
+  return value;
+}
+
+function richBlocksList(value: unknown): unknown[] {
+  return Array.isArray(value) ? value.map(coerceRichBlocks) : [];
+}
+
+function buildConnectionRelationshipDetails(parsed: Record<string, unknown>) {
+  const evidence = Array.isArray(parsed.evidence) ? parsed.evidence : [];
+  return {
+    sharedPrinciples: richBlocksList(parsed.sharedPrinciples),
+    similarities: richBlocksList(parsed.similarities),
+    differences: richBlocksList(parsed.differences),
+    analogyLimits: richBlocksList(parsed.analogyLimits),
+    evidence: evidence.map((item) => {
+      const record =
+        item && typeof item === "object" && !Array.isArray(item)
+          ? (item as Record<string, unknown>)
+          : {};
+      const caveat = record.caveat;
+      return {
+        claim: coerceRichBlocks(record.claim),
+        sourceIds: Array.isArray(record.sourceIds) ? record.sourceIds : [],
+        caveat:
+          caveat === null || caveat === undefined
+            ? null
+            : coerceRichBlocks(caveat),
+      };
+    }),
+  };
 }
 
 /* ---------------------------------------------------------------------------
@@ -276,6 +357,7 @@ JSON schema:
   "disciplines": string[],
   "tags": string[],
   "stage1": {
+    "schemaVersion": 1,
     "originators": [{ "name": string, "context": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }, "sourceIds": [] }],
     "historicalPeriod": string | null,
     "originalContext": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
@@ -286,6 +368,7 @@ JSON schema:
     "sourceIds": []
   },
   "stage2": {
+    "schemaVersion": 1,
     "coreSolution": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
     "mechanism": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
     "timeline": [{ "period": string, "event": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }, "sourceIds": [] }],
@@ -295,8 +378,7 @@ JSON schema:
     "limitations": [{ "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }],
     "crossDimensionalFraming": [{ "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }],
     "claims": [{ "text": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }, "sourceIds": [], "evidenceType": "fact"|"interpretation"|"hypothesis"|"analogy", "verification": "supported"|"partial"|"uncertain" }],
-    "sourceIds": [],
-    "relationshipDetails": null
+    "sourceIds": []
   },
   "sources": []
 }
@@ -361,6 +443,7 @@ Include:
 
 JSON:
 {
+  "schemaVersion": 1,
   "coreSolution": { "schemaVersion": 1, "blocks": [...] },
   "mechanism": { "schemaVersion": 1, "blocks": [...] },
   "timeline": [{ "period": string, "event": { "schemaVersion": 1, "blocks": [...] }, "sourceIds": [] }],
@@ -370,8 +453,7 @@ JSON:
   "limitations": [{ "schemaVersion": 1, "blocks": [...] }],
   "crossDimensionalFraming": [{ "schemaVersion": 1, "blocks": [...] }],
   "claims": [{ "text": { "schemaVersion": 1, "blocks": [...] }, "sourceIds": [], "evidenceType": "fact"|"interpretation"|"hypothesis"|"analogy", "verification": "supported"|"partial"|"uncertain" }],
-  "sourceIds": [],
-  "relationshipDetails": null
+  "sourceIds": []
 }
 
 Return empty sourceIds.`;
@@ -416,11 +498,40 @@ JSON:
   "sharedPrinciples": [{ "schemaVersion": 1, "blocks": [...] }],
   "similarities": [{ "schemaVersion": 1, "blocks": [...] }],
   "differences": [{ "schemaVersion": 1, "blocks": [...] }],
-  "evidence": [{ "claim": { "schemaVersion": 1, "blocks": [...] }, "sourceIds": [], "caveat": string|null }],
+  "evidence": [{ "claim": { "schemaVersion": 1, "blocks": [...] }, "sourceIds": [], "caveat": { "schemaVersion": 1, "blocks": [...] } | null }],
   "analogyLimits": [{ "schemaVersion": 1, "blocks": [...] }],
   "verification": "supported"|"partial"|"uncertain"|"unsupported",
-  "stage1": { ... },
-  "stage2": { ... },
+  "stage1": {
+    "schemaVersion": 1,
+    "originators": [{ "name": string, "context": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }, "sourceIds": [] }],
+    "historicalPeriod": string | null,
+    "originalContext": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
+    "significance": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
+    "bottleneck": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
+    "problemStatement": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
+    "investigationQuestions": [{ "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }],
+    "sourceIds": []
+  },
+  "stage2": {
+    "schemaVersion": 1,
+    "coreSolution": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
+    "mechanism": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] },
+    "timeline": [{ "period": string, "event": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }, "sourceIds": [] }],
+    "originalBreakthrough": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] } | null,
+    "intermediateWorkarounds": [{ "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }],
+    "modernDevelopments": [{ "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }],
+    "limitations": [{ "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }],
+    "crossDimensionalFraming": [{ "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }],
+    "claims": [{ "text": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }, "sourceIds": [], "evidenceType": "fact"|"interpretation"|"hypothesis"|"analogy", "verification": "supported"|"partial"|"uncertain" }],
+    "sourceIds": [],
+    "relationshipDetails": {
+      "sharedPrinciples": [{ "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }],
+      "similarities": [{ "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }],
+      "differences": [{ "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }],
+      "analogyLimits": [{ "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }],
+      "evidence": [{ "claim": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] }, "sourceIds": [], "caveat": { "schemaVersion": 1, "blocks": [ { "type": "paragraph", "inlines": [ { "type": "text", "text": "..." } ] } ] } | null }]
+    }
+  },
   "sourceIds": []
 }
 

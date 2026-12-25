@@ -2,53 +2,33 @@
  * AI-03 — Generation job detail endpoint.
  *
  * GET /api/v1/generation-jobs/:id
- * Returns safe JobDTO — never Stage 1/2 content, locked sources or stack traces.
+ * Returns a safe JobDTO — never prompts, provider output, Stage 1/2 content,
+ * locked sources or stack traces.
  */
 
-import { handleApiRoute, jsonData } from "@/server/http/responses";
+import { parseContract, SymposiumError, uuidSchema } from "@/domain/contracts";
 import { createAccountRouteContext } from "@/server/account/route-support";
+import { toGenerationJobDto } from "@/server/generation/job-dto";
 import { GenerationJobService } from "@/server/generation/job-service";
+import { handleApiRoute, jsonData } from "@/server/http/responses";
 
 type RouteContext = { readonly params: Promise<Record<string, string>> };
 
 export async function GET(request: Request, context: RouteContext) {
   return handleApiRoute(async () => {
     const params = await context.params;
-    const { authorized, supabase } = await createAccountRouteContext(request, {
+    const { authorized } = await createAccountRouteContext(request, {
       mutating: false,
     });
 
-    const jobId = params.id;
-    if (!jobId) {
-      throw new SymposiumError("invalid_request", "Job id is required.");
-    }
-
+    const jobId = parseContract(uuidSchema, params.id, "job id");
     const jobService = new GenerationJobService({
-      supabase,
       workspaceId: authorized.workspaceId,
     });
-
     const job = await jobService.getJob(jobId);
     if (!job) {
       throw new SymposiumError("not_found", "Generation job not found.");
     }
-
-    return jsonData({
-      id: job.id,
-      state: job.state,
-      operation: job.operation,
-      target: job.targetEntityId
-        ? { type: job.targetEntityType, id: job.targetEntityId }
-        : null,
-      result: job.resultEntityId
-        ? { type: job.resultEntityType, id: job.resultEntityId }
-        : null,
-      safeErrorCode: job.safeErrorCode,
-      retryable: !["succeeded", "failed", "cancelled"].includes(job.state),
-      updatedAt: job.updatedAt.toISOString(),
-      cacheHit: false,
-    });
+    return jsonData(toGenerationJobDto(job));
   });
 }
-
-import { SymposiumError } from "@/domain/contracts";

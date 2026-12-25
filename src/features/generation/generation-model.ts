@@ -58,6 +58,84 @@ export const generationStateLabels: Record<GenerationJobState, string> = {
   cancelled: "Cancelled",
 };
 
+/** Live API-mode lifecycle. Only states the durable backend actually emits. */
+export const apiGenerationPhaseSteps: readonly {
+  readonly state: GenerationJobState;
+  readonly label: string;
+  readonly description: string;
+}[] = [
+  {
+    state: "queued",
+    label: "Queued",
+    description: "Waiting for the durable generation worker to claim this job.",
+  },
+  {
+    state: "generating",
+    label: "Generating with Groq",
+    description:
+      "Building and validating Stage 1 and the complete locked Stage 2 content.",
+  },
+  {
+    state: "succeeded",
+    label: "Published",
+    description:
+      "Immutable revision published; Stage 2 stays locked until explicit reveal.",
+  },
+];
+
+export const apiGenerationStateLabels: Partial<
+  Record<GenerationJobState, string>
+> = {
+  queued: "Queued",
+  retrieving: "Generating with Groq",
+  generating: "Generating with Groq",
+  validating: "Generating with Groq",
+  publishing: "Publishing revision",
+  retry_wait: "Retry scheduled",
+  succeeded: "Completed",
+  failed: "Generation failed",
+  cancelled: "Cancelled",
+};
+
+export function apiGenerationStepIndex(state: GenerationJobState): number {
+  switch (state) {
+    case "queued":
+    case "retry_wait":
+      return 0;
+    case "retrieving":
+    case "generating":
+    case "validating":
+    case "publishing":
+      return 1;
+    case "succeeded":
+      return 2;
+    default:
+      return -1;
+  }
+}
+
+export function apiGenerationProgressLabel(state: GenerationJobState): string {
+  switch (state) {
+    case "queued":
+      return "Waiting for worker";
+    case "retry_wait":
+      return "Automatic retry scheduled";
+    case "retrieving":
+    case "generating":
+    case "validating":
+    case "publishing":
+      return "Provider call in progress";
+    case "succeeded":
+      return "Stage 1 published · Stage 2 locked";
+    case "failed":
+      return "Failed";
+    case "cancelled":
+      return "Cancelled";
+    default:
+      return apiGenerationStateLabels[state] ?? state;
+  }
+}
+
 const failureDetails: Record<
   string,
   { readonly title: string; readonly message: string }
@@ -111,6 +189,56 @@ const failureDetails: Record<
     title: "Retry limit reached",
     message:
       "This job used all available attempts. Start a new generation from the current entity state.",
+  },
+  rate_limited: {
+    title: "Provider rate limit reached",
+    message:
+      "The provider or your generation quota is temporarily rate limited. No revision was changed; the job retries automatically when scheduled or can be retried later.",
+  },
+  transient: {
+    title: "Temporary provider interruption",
+    message:
+      "A temporary provider or network failure interrupted this attempt. Existing research is unchanged; the job retries automatically when scheduled or can be retried later.",
+  },
+  credential_unavailable: {
+    title: "Personal Groq credential unavailable",
+    message:
+      "The worker could not use a personal Groq credential for this job. Sponsored credentials are never used as a silent fallback. Add or replace your personal credential in Settings, then retry.",
+  },
+  target_unavailable: {
+    title: "Target entity unavailable",
+    message:
+      "The target observation or connection could not be loaded for generation. Nothing was published; reload the workspace and try again.",
+  },
+  target_invalid: {
+    title: "Target is not eligible for generation",
+    message:
+      "Generation is available only for formal Observations and structured Connections with valid membership. Nothing was published.",
+  },
+  target_archived: {
+    title: "Target was archived",
+    message:
+      "Archived knowledge cannot receive new research. Nothing was published; existing revisions were preserved.",
+  },
+  target_changed: {
+    title: "Target changed before generation completed",
+    message:
+      "The entity changed while the job was running, so stale research was not published. Regenerate from the current state.",
+  },
+  invalid_request: {
+    title: "Generation request was invalid",
+    message:
+      "The durable worker rejected the job request before calling the provider. No revision was changed.",
+  },
+  sponsored_unavailable: {
+    title: "Sponsored generation is not available",
+    message:
+      "This deployment currently requires a personal Groq credential for generation; sponsored credentials are never selected silently.",
+  },
+  internal: {
+    title: "Generation service error",
+    message:
+      "The durable worker could not complete this job. Existing research is unchanged; retry or start a new generation.",
   },
 };
 

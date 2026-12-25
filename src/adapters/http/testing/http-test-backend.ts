@@ -56,7 +56,20 @@ const EMPTY_BLOCKS = { schemaVersion: 1 as const, blocks: [] };
 
 const REVEALED_STAGE2 = {
   schemaVersion: 1 as const,
-  coreSolution: EMPTY_BLOCKS,
+  coreSolution: {
+    schemaVersion: 1 as const,
+    blocks: [
+      {
+        type: "paragraph" as const,
+        inlines: [
+          {
+            type: "text" as const,
+            text: "STAGE2_REVEAL_CANARY: durable Stage 2 content revealed only after authorization.",
+          },
+        ],
+      },
+    ],
+  },
   mechanism: EMPTY_BLOCKS,
   timeline: [],
   originalBreakthrough: null,
@@ -67,6 +80,22 @@ const REVEALED_STAGE2 = {
   claims: [],
   sourceIds: [],
 };
+
+interface TestGenerationJob {
+  id: string;
+  workspaceId: string;
+  userId: string;
+  idempotencyKey: string;
+  operation: "observation" | "connection" | "refresh";
+  target: { type: "observation" | "connection"; id: string } | null;
+  result: { type: "observation" | "connection"; id: string } | null;
+  state: "queued" | "generating" | "retry_wait" | "succeeded" | "failed" | "cancelled";
+  safeErrorCode: string | null;
+  attempt: number;
+  maxAttempts: number;
+  createdAt: string;
+  updatedAt: string;
+}
 
 const PNG_BYTES = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -266,6 +295,10 @@ export class HttpTestBackend implements HttpMediaOptions {
   connection = this.baseConnection();
   layout = this.baseLayout("canvas");
   revealed = false;
+  readonly generationJobs = new Map<string, TestGenerationJob>();
+  private generationJobSequence = 0;
+  generationCacheTarget: { type: "observation" | "connection"; id: string } | null =
+    null;
 
   researchEntries = [
     {
@@ -487,6 +520,34 @@ export class HttpTestBackend implements HttpMediaOptions {
         : { state: "locked" as const, revisionId: TEST_IDS.revision },
       sources: [],
     };
+  }
+
+  private generationJobDto(job: TestGenerationJob) {
+    const retryable =
+      job.state === "queued" ||
+      job.state === "generating" ||
+      job.state === "retry_wait" ||
+      ((job.state === "failed" || job.state === "cancelled") &&
+        job.attempt < job.maxAttempts);
+    return {
+      id: job.id,
+      state: job.state,
+      operation: job.operation,
+      target: job.target,
+      result: job.result,
+      safeErrorCode: job.safeErrorCode,
+      retryable,
+      updatedAt: job.updatedAt,
+      createdAt: job.createdAt,
+      attempt: job.attempt,
+      maxAttempts: job.maxAttempts,
+      cacheHit: false,
+    };
+  }
+
+  private nextGenerationJobId(): string {
+    this.generationJobSequence += 1;
+    return `20000000-0000-4000-8000-${String(this.generationJobSequence).padStart(12, "0")}`;
   }
 
   private activeUser(): TestUser | null {
@@ -1136,6 +1197,208 @@ export class HttpTestBackend implements HttpMediaOptions {
       }
       this.revealed = true;
       return this.data(200, this.baseLearning());
+    }
+
+    /* --------------------------- AI availability / generation jobs --------------------------- */
+    if (method === "GET" && path === "/ai/availability") {
+      const map = this.credentials.get(user.userId) ?? new Map();
+      const providers = (["exa", "groq"] as const).map((provider) => {
+        const item = this.availability(user, provider);
+        const personalConfigured = map.has(provider);
+        const generationAvailable =
+          item.available && item.source === "personal";
+        const generationReason = generationAvailable
+          ? null
+          : item.available && item.source === "sponsored"
+            ? "sponsored_generation_unavailable"
+            : (item.reason ?? "personal_credential_unavailable");
+        return {
+          ...item,
+          generationAvailable,
+          generationReason,
+          personalConfigured,
+        };
+      });
+      return this.data(200, {
+        providers,
+        defaultProvider: "groq",
+        defaultModel: "openai/gpt-oss-120b",
+        supportedModels: [
+          "openai/gpt-oss-120b",
+          "openai/gpt-oss-20b",
+          "llama-3.3-70b-versatile",
+        ],
+        exaRequired: false,
+        usage: {
+          liveUsageAvailable: false,
+          period: "utc_day",
+          limits: (["exa", "groq"] as const).map((provider) => {
+            const row = this.effectivePolicy(user.userId, provider);
+            return {
+              provider,
+              dailyUnits: row?.dailyUnits ?? 0,
+              monthlyUnits: row?.monthlyUnits ?? 0,
+              concurrencyLimit: row?.concurrencyLimit ?? 0,
+              enabled: row?.enabled ?? false,
+            };
+          }),
+        },
+        worker: {
+          observable: false,
+          note: "Durable generation workers run separately; worker health is not exposed by the HTTP API.",
+        },
+      });
+    }
+    if (method === "GET" && path === "/generation-jobs") {
+      const targetType = url.searchParams.get("targetType");
+      const targetId = url.searchParams.get("targetId");
+      const limit = Number(url.searchParams.get("limit") ?? "20");
+      const jobs = [...this.generationJobs.values()]
+        .filter((job) => job.workspaceId === user.workspaceId)
+        .filter(
+          (job) =>
+            !targetType ||
+            (job.target?.type === targetType && job.target?.id === targetId),
+        )
+        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+        .slice(0, Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 20)
+        .map((job) => this.generationJobDto(job));
+      return this.data(200, jobs);
+    }
+    if (method === "POST" && path === "/generation-jobs") {
+      const key = headerRecord["idempotency-key"];
+      if (!key) {
+        return this.error(400, "invalid_request", "Idempotency-Key is required.");
+      }
+      const operation = String(body.operation ?? "");
+      if (!["observation", "connection", "refresh"].includes(operation)) {
+        return this.error(
+          501,
+          "unsupported",
+          "This generation operation is not supported by the durable worker yet.",
+        );
+      }
+      if (body.providerMode === "sponsored") {
+        return this.error(
+          501,
+          "unsupported",
+          "Sponsored generation is not available yet. Configure a personal Groq credential and use BYOK.",
+        );
+      }
+      if (typeof body.prompt !== "string" || body.prompt.trim().length === 0) {
+        return this.error(422, "validation", "A research topic is required.");
+      }
+      const targetType = body.targetEntityType;
+      const targetId = body.targetEntityId;
+      const validTarget =
+        (targetType === "observation" &&
+          (targetId === TEST_IDS.observationOne ||
+            targetId === TEST_IDS.observationTwo)) ||
+        (targetType === "connection" && targetId === TEST_IDS.connectionOne);
+      if (!validTarget) {
+        return this.error(404, "not_found", "Generation target was not found.");
+      }
+      const existing = [...this.generationJobs.values()].find(
+        (job) =>
+          job.workspaceId === user.workspaceId &&
+          job.userId === user.userId &&
+          job.idempotencyKey === key,
+      );
+      if (existing) {
+        return this.data(202, this.generationJobDto(existing));
+      }
+      const target = {
+        type: targetType as "observation" | "connection",
+        id: String(targetId),
+      };
+      if (operation !== "refresh" && this.generationCacheTarget) {
+        const cachedJob: TestGenerationJob = {
+          id: this.nextGenerationJobId(),
+          workspaceId: user.workspaceId,
+          userId: user.userId,
+          idempotencyKey: key,
+          operation: operation as TestGenerationJob["operation"],
+          target,
+          result: target,
+          state: "succeeded",
+          safeErrorCode: null,
+          attempt: 1,
+          maxAttempts: 1,
+          createdAt: TEST_NOW,
+          updatedAt: TEST_NOW,
+        };
+        this.generationJobs.set(cachedJob.id, cachedJob);
+        return this.data(202, {
+          ...this.generationJobDto(cachedJob),
+          cacheHit: true,
+        });
+      }
+      const job: TestGenerationJob = {
+        id: this.nextGenerationJobId(),
+        workspaceId: user.workspaceId,
+        userId: user.userId,
+        idempotencyKey: key,
+        operation: operation as TestGenerationJob["operation"],
+        target,
+        result: null,
+        state: "queued",
+        safeErrorCode: null,
+        attempt: 1,
+        maxAttempts:
+          typeof body.maxAttempts === "number" ? body.maxAttempts : 3,
+        createdAt: TEST_NOW,
+        updatedAt: TEST_NOW,
+      };
+      this.generationJobs.set(job.id, job);
+      return this.data(202, this.generationJobDto(job));
+    }
+    if (method === "GET" && /^\/generation-jobs\/[^/]+$/.test(path)) {
+      const job = this.generationJobs.get(segments[1] ?? "");
+      if (!job || job.workspaceId !== user.workspaceId) {
+        return this.error(404, "not_found", "Generation job not found.");
+      }
+      return this.data(200, this.generationJobDto(job));
+    }
+    if (method === "POST" && /^\/generation-jobs\/[^/]+\/cancel$/.test(path)) {
+      const job = this.generationJobs.get(segments[1] ?? "");
+      if (!job || job.workspaceId !== user.workspaceId) {
+        return this.error(404, "not_found", "Generation job not found.");
+      }
+      if (["succeeded", "failed", "cancelled"].includes(job.state)) {
+        return this.error(
+          404,
+          "not_found",
+          "Job not found or already in a terminal state.",
+        );
+      }
+      job.state = "cancelled";
+      job.updatedAt = TEST_NOW;
+      return this.data(200, this.generationJobDto(job));
+    }
+    if (method === "POST" && /^\/generation-jobs\/[^/]+\/retry$/.test(path)) {
+      const job = this.generationJobs.get(segments[1] ?? "");
+      if (!job || job.workspaceId !== user.workspaceId) {
+        return this.error(404, "not_found", "Generation job not found.");
+      }
+      if (job.state !== "failed" && job.state !== "cancelled") {
+        return this.error(
+          409,
+          "conflict",
+          "This job cannot be retried in its current state.",
+        );
+      }
+      if (job.attempt >= job.maxAttempts) {
+        return this.error(
+          409,
+          "conflict",
+          "Retry attempts are exhausted for this job.",
+        );
+      }
+      job.state = "queued";
+      job.safeErrorCode = null;
+      job.result = null;
+      job.updatedAt = TEST_NOW;
+      return this.data(200, this.generationJobDto(job));
     }
     if (method === "GET" && path === "/research/entries") {
       const entityType = url.searchParams.get("entityType");

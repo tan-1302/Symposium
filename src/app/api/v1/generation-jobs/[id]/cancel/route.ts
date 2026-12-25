@@ -2,29 +2,29 @@
  * AI-03 — Generation job cancellation endpoint.
  *
  * POST /api/v1/generation-jobs/:id/cancel
- * Cooperative cancellation — checks before each provider call and publication.
+ * Cooperative cancellation — the worker checks cancellation before provider
+ * calls and publication is lease-fenced inside the database, so a cancelled
+ * job can never publish a revision or overwrite the terminal state.
  */
 
-import { handleApiRoute, jsonData } from "@/server/http/responses";
+import { parseContract, SymposiumError, uuidSchema } from "@/domain/contracts";
 import { createAccountRouteContext } from "@/server/account/route-support";
+import { toGenerationJobDto } from "@/server/generation/job-dto";
 import { GenerationJobService } from "@/server/generation/job-service";
+import { QuotaService } from "@/server/generation/quota-service";
+import { handleApiRoute, jsonData } from "@/server/http/responses";
 
 type RouteContext = { readonly params: Promise<Record<string, string>> };
 
 export async function POST(request: Request, context: RouteContext) {
   return handleApiRoute(async () => {
     const params = await context.params;
-    const { authorized, supabase } = await createAccountRouteContext(request, {
+    const { authorized } = await createAccountRouteContext(request, {
       mutating: true,
     });
 
-    const jobId = params.id;
-    if (!jobId) {
-      throw new SymposiumError("invalid_request", "Job id is required.");
-    }
-
+    const jobId = parseContract(uuidSchema, params.id, "job id");
     const jobService = new GenerationJobService({
-      supabase,
       workspaceId: authorized.workspaceId,
     });
 
@@ -36,8 +36,17 @@ export async function POST(request: Request, context: RouteContext) {
       );
     }
 
-    return jsonData({ id: jobId, state: "cancelled" });
+    const quotaService = new QuotaService({ userId: authorized.userId });
+    try {
+      await quotaService.release(jobId);
+    } catch {
+      // Quota release is idempotent and retriable; cancellation remains valid.
+    }
+
+    const job = await jobService.getJob(jobId);
+    if (!job) {
+      throw new SymposiumError("not_found", "Generation job not found.");
+    }
+    return jsonData(toGenerationJobDto(job));
   });
 }
-
-import { SymposiumError } from "@/domain/contracts";

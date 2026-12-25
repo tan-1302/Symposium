@@ -3,27 +3,25 @@
  *
  * Atomic quota reservation with worst-case cost estimation before provider
  * execution, usage settlement on completion/failure, and reservation release.
- * Prevents concurrent reservation bypass and duplicate settlement.
+ * Reaches `private.quota_reservations` only through service-role account_api
+ * RPCs after route-level session/membership authorization.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import {
-  SymposiumError,
-  uuidSchema,
-  type UUID,
-} from "@/domain/contracts";
+import { SymposiumError, uuidSchema, type UUID } from "@/domain/contracts";
+import { createServerServiceRoleClient } from "@/server/account/service-client";
 import { assertServerOnly } from "@/server/config";
 
-const reservationResultSchema = z.object({
+const reservationRowSchema = z.object({
   id: uuidSchema,
-  userId: uuidSchema,
-  jobId: uuidSchema.nullable(),
-  reservedUnits: z.number().nonnegative(),
-  settledUnits: z.number().nonnegative(),
+  user_id: uuidSchema,
+  job_id: uuidSchema.nullable(),
+  reserved_units: z.number().nonnegative(),
+  settled_units: z.number().nonnegative(),
   state: z.string(),
-  expiresAt: z.string().datetime(),
+  expires_at: z.string().min(1),
 });
 
 export interface QuotaReservation {
@@ -37,8 +35,13 @@ export interface QuotaReservation {
 }
 
 export interface QuotaServiceOptions {
-  readonly supabase: SupabaseClient;
   readonly userId: UUID;
+  readonly serviceClient?: SupabaseClient;
+}
+
+function firstRow(data: unknown): unknown {
+  if (Array.isArray(data)) return data[0] ?? null;
+  return data ?? null;
 }
 
 export class QuotaService {
@@ -46,13 +49,26 @@ export class QuotaService {
     assertServerOnly("QuotaService");
   }
 
-  private getClient() {
-    return this.options.supabase;
+  private getClient(): SupabaseClient {
+    return this.options.serviceClient ?? createServerServiceRoleClient();
+  }
+
+  private mapReservation(row: unknown): QuotaReservation {
+    const parsed = reservationRowSchema.parse(row);
+    return {
+      id: parsed.id,
+      userId: parsed.user_id,
+      jobId: parsed.job_id,
+      reservedUnits: parsed.reserved_units,
+      settledUnits: parsed.settled_units,
+      state: parsed.state as QuotaReservation["state"],
+      expiresAt: new Date(parsed.expires_at),
+    };
   }
 
   /**
    * Atomically reserve quota units for a job. Returns the reservation.
-   * Enforces per-user concurrent and daily limits.
+   * Enforces per-user concurrent, daily and monthly limits.
    */
   async reserve(input: {
     reservedUnits: number;
@@ -60,6 +76,7 @@ export class QuotaService {
     expiresInMinutes?: number;
   }): Promise<QuotaReservation> {
     const { data, error } = await this.getClient()
+      .schema("account_api")
       .rpc("reserve_quota", {
         p_user_id: this.options.userId,
         p_job_id: input.jobId ?? null,
@@ -68,24 +85,48 @@ export class QuotaService {
       });
 
     if (error) {
-      if (error.message.includes("quota") || error.message.includes("limit")) {
-        throw new SymposiumError("rate_limited", error.message, {
-          fieldErrors: { quota: [error.message] },
-        });
+      const message = error.message.toLowerCase();
+      if (message.includes("concurrent")) {
+        throw new SymposiumError(
+          "rate_limited",
+          "Too many generations are already in progress. Wait for one to finish and try again.",
+          { fieldErrors: { quota: ["concurrency_limit"] } },
+        );
       }
-      throw new SymposiumError("internal", error.message);
+      if (message.includes("daily")) {
+        throw new SymposiumError(
+          "rate_limited",
+          "Daily generation limit reached. Try again after the limit resets.",
+          { fieldErrors: { quota: ["daily_limit"] } },
+        );
+      }
+      if (message.includes("monthly")) {
+        throw new SymposiumError(
+          "rate_limited",
+          "Monthly generation limit reached. Try again after the limit resets.",
+          { fieldErrors: { quota: ["monthly_limit"] } },
+        );
+      }
+      if (message.includes("already exists")) {
+        throw new SymposiumError(
+          "conflict",
+          "A generation reservation already exists for this job.",
+        );
+      }
+      throw new SymposiumError(
+        "internal",
+        "Generation quota could not be reserved.",
+      );
     }
 
-    const parsed = reservationResultSchema.parse(data);
-    return {
-      id: parsed.id,
-      userId: parsed.userId,
-      jobId: parsed.jobId,
-      reservedUnits: parsed.reservedUnits,
-      settledUnits: parsed.settledUnits,
-      state: parsed.state as QuotaReservation["state"],
-      expiresAt: new Date(parsed.expiresAt),
-    };
+    const row = firstRow(data);
+    if (!row) {
+      throw new SymposiumError(
+        "internal",
+        "Generation quota could not be reserved.",
+      );
+    }
+    return this.mapReservation(row);
   }
 
   /**
@@ -94,6 +135,7 @@ export class QuotaService {
    */
   async settle(input: { reservedUnits: number; jobId: UUID }): Promise<void> {
     const { error } = await this.getClient()
+      .schema("account_api")
       .rpc("settle_quota", {
         p_user_id: this.options.userId,
         p_job_id: input.jobId,
@@ -101,7 +143,10 @@ export class QuotaService {
       });
 
     if (error) {
-      throw new SymposiumError("internal", error.message);
+      throw new SymposiumError(
+        "internal",
+        "Generation usage could not be settled.",
+      );
     }
   }
 
@@ -110,13 +155,17 @@ export class QuotaService {
    */
   async release(jobId: UUID): Promise<void> {
     const { error } = await this.getClient()
+      .schema("account_api")
       .rpc("release_quota", {
         p_user_id: this.options.userId,
         p_job_id: jobId,
       });
 
     if (error) {
-      throw new SymposiumError("internal", error.message);
+      throw new SymposiumError(
+        "internal",
+        "Generation quota could not be released.",
+      );
     }
   }
 
@@ -125,28 +174,19 @@ export class QuotaService {
    */
   async getReservation(jobId: UUID): Promise<QuotaReservation | null> {
     const { data, error } = await this.getClient()
-      .from("quota_reservations")
-      .select("*")
-      .eq("user_id", this.options.userId)
-      .eq("job_id", jobId)
-      .single();
+      .schema("account_api")
+      .rpc("get_quota_reservation", {
+        p_user_id: this.options.userId,
+        p_job_id: jobId,
+      });
 
     if (error) {
-      if (error.code === "PGRST116") {
-        return null;
-      }
-      throw new SymposiumError("internal", error.message);
+      throw new SymposiumError(
+        "internal",
+        "Generation quota could not be loaded.",
+      );
     }
-
-    const parsed = reservationResultSchema.parse(data);
-    return {
-      id: parsed.id,
-      userId: parsed.userId,
-      jobId: parsed.jobId,
-      reservedUnits: parsed.reservedUnits,
-      settledUnits: parsed.settledUnits,
-      state: parsed.state as QuotaReservation["state"],
-      expiresAt: new Date(parsed.expiresAt),
-    };
+    if (!data) return null;
+    return this.mapReservation(data);
   }
 }

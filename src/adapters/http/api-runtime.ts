@@ -34,9 +34,9 @@ import {
 } from "@/adapters/http/workspace-repositories";
 import { HttpAccountRepository } from "@/adapters/http/account-repository";
 import { HttpAdminRepository } from "@/adapters/http/admin-repository";
+import { HttpGenerationRepository } from "@/adapters/http/generation-repository";
 import {
   UnsupportedClusterRepository,
-  UnsupportedGenerationRepository,
   UnsupportedSuggestionRepository,
 } from "@/adapters/http/unsupported-repositories";
 import { unsupportedOperation } from "@/adapters/http/mappers";
@@ -251,7 +251,7 @@ export class ApiRuntime {
             apiBaseUrl: this.baseUrl,
             pendingUploads,
           }),
-          generation: new UnsupportedGenerationRepository(),
+          generation: new HttpGenerationRepository(client),
           clusters: new UnsupportedClusterRepository(),
           suggestions: new UnsupportedSuggestionRepository(),
           session,

@@ -8,12 +8,20 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
 
-import {
-  SymposiumError,
-  type UUID,
-} from "@/domain/contracts";
+import { SymposiumError, uuidSchema, type UUID } from "@/domain/contracts";
+import { createServerServiceRoleClient } from "@/server/account/service-client";
 import { assertServerOnly } from "@/server/config";
+
+const cacheEntrySchema = z.object({
+  workspace_id: uuidSchema,
+  cache_key: z.string(),
+  operation: z.string(),
+  artifact_entity_type: z.enum(["observation", "connection"]).nullable(),
+  artifact_entity_id: uuidSchema.nullable(),
+  created_at: z.string().min(1),
+});
 
 export interface GenerationCacheEntry {
   workspaceId: UUID;
@@ -25,8 +33,8 @@ export interface GenerationCacheEntry {
 }
 
 export interface CacheServiceOptions {
-  readonly supabase: SupabaseClient;
   readonly workspaceId: UUID;
+  readonly serviceClient?: SupabaseClient;
 }
 
 export class GenerationCacheService {
@@ -34,8 +42,8 @@ export class GenerationCacheService {
     assertServerOnly("GenerationCacheService");
   }
 
-  private getClient() {
-    return this.options.supabase;
+  private getClient(): SupabaseClient {
+    return this.options.serviceClient ?? createServerServiceRoleClient();
   }
 
   /**
@@ -43,29 +51,28 @@ export class GenerationCacheService {
    */
   async lookup(cacheKey: string): Promise<GenerationCacheEntry | null> {
     const { data, error } = await this.getClient()
-      .from("generation_cache")
-      .select("*")
-      .eq("workspace_id", this.options.workspaceId)
-      .eq("cache_key", cacheKey)
-      .single();
+      .schema("account_api")
+      .rpc("lookup_generation_cache", {
+        p_workspace_id: this.options.workspaceId,
+        p_cache_key: cacheKey,
+      });
 
     if (error) {
-      if (error.code === "PGRST116") {
-        return null;
-      }
-      throw new SymposiumError("internal", error.message);
+      throw new SymposiumError(
+        "internal",
+        "The generation cache could not be checked.",
+      );
     }
+    if (!data) return null;
 
+    const parsed = cacheEntrySchema.parse(data);
     return {
-      workspaceId: data.workspace_id as UUID,
-      cacheKey: data.cache_key as string,
-      operation: data.operation as string,
-      artifactEntityType: data.artifact_entity_type as
-        | "observation"
-        | "connection"
-        | null,
-      artifactEntityId: data.artifact_entity_id as UUID | null,
-      createdAt: new Date(data.created_at as string),
+      workspaceId: parsed.workspace_id,
+      cacheKey: parsed.cache_key,
+      operation: parsed.operation,
+      artifactEntityType: parsed.artifact_entity_type,
+      artifactEntityId: parsed.artifact_entity_id,
+      createdAt: new Date(parsed.created_at),
     };
   }
 
@@ -79,18 +86,20 @@ export class GenerationCacheService {
     artifactEntityId?: UUID | null;
   }): Promise<void> {
     const { error } = await this.getClient()
-      .from("generation_cache")
-      .upsert({
-        workspace_id: this.options.workspaceId,
-        cache_key: input.cacheKey,
-        operation: input.operation,
-        artifact_entity_type: input.artifactEntityType ?? null,
-        artifact_entity_id: input.artifactEntityId ?? null,
-        created_at: new Date().toISOString(),
-      }, { onConflict: "workspace_id,cache_key" });
+      .schema("account_api")
+      .rpc("store_generation_cache", {
+        p_workspace_id: this.options.workspaceId,
+        p_cache_key: input.cacheKey,
+        p_operation: input.operation,
+        p_artifact_entity_type: input.artifactEntityType ?? null,
+        p_artifact_entity_id: input.artifactEntityId ?? null,
+      });
 
     if (error) {
-      throw new SymposiumError("internal", error.message);
+      throw new SymposiumError(
+        "internal",
+        "The generation cache could not be updated.",
+      );
     }
   }
 
@@ -99,13 +108,17 @@ export class GenerationCacheService {
    */
   async invalidate(cacheKey: string): Promise<void> {
     const { error } = await this.getClient()
-      .from("generation_cache")
-      .delete()
-      .eq("workspace_id", this.options.workspaceId)
-      .eq("cache_key", cacheKey);
+      .schema("account_api")
+      .rpc("delete_generation_cache", {
+        p_workspace_id: this.options.workspaceId,
+        p_cache_key: cacheKey,
+      });
 
     if (error) {
-      throw new SymposiumError("internal", error.message);
+      throw new SymposiumError(
+        "internal",
+        "The generation cache could not be invalidated.",
+      );
     }
   }
 }

@@ -55,7 +55,12 @@ import {
   backendSettingsEnvelopeSchema,
   backendSponsorshipSchema,
   backendUsageSchema,
+  type BackendGenerationJob,
 } from "@/adapters/http/contracts";
+import {
+  generationJobDtoSchema,
+  type GenerationJobDTO,
+} from "@/domain/generation";
 import {
   isoDateSchema,
   parseContract,
@@ -653,4 +658,38 @@ export function toNativeAdminUserPage(
 
 export function ensureUuid(value: string, label = "identifier"): UUID {
   return parseContract(uuidSchema, value, label) as UUID;
+}
+
+/**
+ * Maps an AI-03 safe backend job projection to the application DTO without
+ * inventing a revision id, cache content or progress percentage. Backend
+ * lifecycle states are projected verbatim; `attempt`/`createdAt` are additive
+ * safe metadata when present on the response.
+ */
+export function toGenerationJobDto(job: BackendGenerationJob): GenerationJobDTO {
+  const attempt =
+    job.attempt !== undefined && job.attempt > 0
+      ? Math.min(job.attempt, job.maxAttempts ?? job.attempt)
+      : 1;
+  const maxAttempts = Math.max(job.maxAttempts ?? attempt, attempt);
+  const cacheHit = job.cacheHit === true;
+  return parseContract(
+    generationJobDtoSchema,
+    {
+      id: job.id,
+      state: job.state,
+      operation: job.operation,
+      target: job.target,
+      result: job.result,
+      safeErrorCode: job.safeErrorCode,
+      retryable: job.retryable,
+      updatedAt: job.updatedAt,
+      createdAt: job.createdAt ?? job.updatedAt,
+      revisionId: null,
+      attempt,
+      maxAttempts,
+      ...(cacheHit ? { cacheStatus: "hit" as const } : {}),
+    },
+    "generation job",
+  );
 }

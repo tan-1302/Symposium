@@ -1,5 +1,6 @@
 import type { MutationOptions, UUID } from "@/domain/contracts";
 import type {
+  AiAvailabilityDTO,
   CreateGenerationJobInput,
   GenerationJobDTO,
   GenerationJobFilter,
@@ -25,4 +26,6 @@ export interface GenerationRepository {
   retryJob(jobId: UUID, signal?: AbortSignal): Promise<GenerationJobDTO>;
   /** Simulated safe allowance summary for the current actor/workspace. */
   getQuota(signal?: AbortSignal): Promise<GenerationQuotaDTO>;
+  /** Live API-mode provider/credential/usage-policy availability summary. */
+  getAvailability?(signal?: AbortSignal): Promise<AiAvailabilityDTO>;
 }

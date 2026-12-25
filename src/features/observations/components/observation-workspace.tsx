@@ -230,6 +230,12 @@ export function ObservationWorkspace({ id }: { id: string }) {
   );
   const stage1 = learningData?.stage1 ?? null;
   const activeStage1 = activeLearningData?.stage1 ?? null;
+  const generationPrompt = React.useMemo(() => {
+    if (!entity) return undefined;
+    return [entity.title?.trim(), entity.safeSummary?.trim()]
+      .filter(Boolean)
+      .join("\n\n");
+  }, [entity]);
   const stage2: Stage2Projection = learningData?.stage2 ?? {
     state: "not_generated",
     revisionId: null,
@@ -821,6 +827,7 @@ export function ObservationWorkspace({ id }: { id: string }) {
                     archived={archived}
                     hasExistingRevision={Boolean(activeRevisionId)}
                     activeRevisionId={activeRevisionId}
+                    generationPrompt={generationPrompt}
                     onRevisionPublished={handleRevisionPublished}
                   />
                 ) : null}

@@ -2,68 +2,85 @@
  * AI-03 — Generation job retry endpoint.
  *
  * POST /api/v1/generation-jobs/:id/retry
- * Requeues a failed or cancelled job. Rechecks credential and quota.
+ * Requeues a failed or cancelled job after checking quota. The existing
+ * reservation for the job is reused so the unique job reservation invariant is
+ * preserved; failed reservations are released before retry.
  */
 
-import { handleApiRoute, jsonData } from "@/server/http/responses";
+import { parseContract, SymposiumError, uuidSchema } from "@/domain/contracts";
 import { createAccountRouteContext } from "@/server/account/route-support";
+import { toGenerationJobDto } from "@/server/generation/job-dto";
 import { GenerationJobService } from "@/server/generation/job-service";
 import { QuotaService } from "@/server/generation/quota-service";
+import { handleApiRoute, jsonData } from "@/server/http/responses";
 
 type RouteContext = { readonly params: Promise<Record<string, string>> };
 
 export async function POST(request: Request, context: RouteContext) {
   return handleApiRoute(async () => {
     const params = await context.params;
-    const { authorized, supabase } = await createAccountRouteContext(request, {
+    const { authorized } = await createAccountRouteContext(request, {
       mutating: true,
     });
 
-    const jobId = params.id;
-    if (!jobId) {
-      throw new SymposiumError("invalid_request", "Job id is required.");
-    }
-
+    const jobId = parseContract(uuidSchema, params.id, "job id");
     const jobService = new GenerationJobService({
-      supabase,
       workspaceId: authorized.workspaceId,
     });
+    const existing = await jobService.getJob(jobId);
+    if (!existing) {
+      throw new SymposiumError("not_found", "Generation job not found.");
+    }
+    if (existing.state !== "failed" && existing.state !== "cancelled") {
+      throw new SymposiumError(
+        "conflict",
+        "This job cannot be retried in its current state.",
+      );
+    }
+    if (existing.attempt >= existing.maxAttempts) {
+      throw new SymposiumError(
+        "conflict",
+        "Retry attempts are exhausted for this job.",
+      );
+    }
 
-    // Recheck quota before retrying
-    const quotaService = new QuotaService({
-      supabase,
-      userId: authorized.userId,
-    });
-
+    const quotaService = new QuotaService({ userId: authorized.userId });
+    try {
+      // Clear a stale reserved/expired reservation from a crashed worker before
+      // reusing the job's unique reservation row.
+      await quotaService.release(jobId);
+    } catch {
+      // Releasing a non-reserved row is a no-op; reserve below is authoritative.
+    }
     await quotaService.reserve({
       reservedUnits: 10,
+      jobId,
       expiresInMinutes: 60,
     });
 
-    const job = await jobService.retryJob(jobId);
+    let job;
+    try {
+      job = await jobService.retryJob(jobId);
+    } catch (error) {
+      try {
+        await quotaService.release(jobId);
+      } catch {
+        // Preserve the original retry error.
+      }
+      throw error;
+    }
     if (!job) {
+      try {
+        await quotaService.release(jobId);
+      } catch {
+        // Preserve the not-found response.
+      }
       throw new SymposiumError(
         "not_found",
         "Job not found or not in a retryable state.",
       );
     }
 
-    return jsonData({
-      id: job.id,
-      state: job.state,
-      operation: job.operation,
-      target: job.targetEntityId
-        ? { type: job.targetEntityType, id: job.targetEntityId }
-        : null,
-      result: job.resultEntityId
-        ? { type: job.resultEntityType, id: job.resultEntityId }
-        : null,
-      safeErrorCode: job.safeErrorCode,
-      retryable: true,
-      updatedAt: job.updatedAt.toISOString(),
-      cacheHit: false,
-    });
+    return jsonData(toGenerationJobDto(job));
   });
 }
-
-import { SymposiumError } from "@/domain/contracts";

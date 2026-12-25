@@ -18,6 +18,11 @@ import {
   profileSchema,
 } from "@/domain/identity";
 import { credentialProviderSchema } from "@/domain/account";
+import {
+  aiAvailabilitySchema,
+  generationJobStates,
+  generationOperations,
+} from "@/domain/generation";
 
 /* ---------------------------------------------------------------------------
    Envelopes and shared fragments
@@ -517,3 +522,52 @@ export const backendCleanupResultSchema = z
     failed: nonNegativeInt,
   })
   .strict();
+
+/* ---------------------------------------------------------------------------
+   AI-03 durable generation jobs + FE-12B availability
+   ------------------------------------------------------------------------- */
+
+const backendGenerationTargetSchema = z
+  .object({
+    type: z.enum(["observation", "connection"]),
+    id: uuidSchema,
+  })
+  .strict();
+
+export const backendGenerationJobSchema = z
+  .object({
+    id: uuidSchema,
+    state: z.enum(generationJobStates),
+    operation: z.enum(generationOperations),
+    target: backendGenerationTargetSchema.nullable(),
+    result: backendGenerationTargetSchema.nullable(),
+    safeErrorCode: z.string().min(1).max(80).nullable(),
+    retryable: z.boolean(),
+    updatedAt: isoDateSchema,
+    createdAt: isoDateSchema.optional(),
+    attempt: z.number().int().min(0).max(10).optional(),
+    maxAttempts: z.number().int().min(1).max(10).optional(),
+    cacheHit: z.boolean(),
+  })
+  .strict();
+export type BackendGenerationJob = z.infer<typeof backendGenerationJobSchema>;
+
+export const backendGenerationJobListSchema = z
+  .array(backendGenerationJobSchema)
+  .max(100);
+
+export const backendCreateGenerationJobBodySchema = z
+  .object({
+    operation: z.enum(generationOperations),
+    model: z.string().min(1).max(100),
+    prompt: z.string().min(1).max(50_000),
+    targetEntityType: z.enum(["observation", "connection"]),
+    targetEntityId: uuidSchema,
+    expectedEntityVersion: versionSchema.optional(),
+    language: z.string().min(2).max(35).optional(),
+    providerMode: z.enum(["byok", "sponsored"]).optional(),
+    maxAttempts: z.number().int().min(1).max(5).optional(),
+  })
+  .strict();
+
+export const backendAiAvailabilitySchema = aiAvailabilitySchema;
