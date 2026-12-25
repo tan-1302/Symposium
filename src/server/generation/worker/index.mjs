@@ -31,16 +31,46 @@
 import { createClient } from "@supabase/supabase-js";
 import { GroqProvider } from "../../../server/ai/groq-provider.ts";
 import { CredentialService } from "../../../server/account/credential-service.ts";
+import * as fs from "node:fs";
+import * as path from "node:path";
 
-const WORKER_ID = process.env.WORKER_ID ?? crypto.randomUUID();
-const LEASE_MINUTES = parseInt(process.env.LEASE_MINUTES ?? "30", 10);
-const POLL_INTERVAL_MS = parseInt(process.env.POLL_INTERVAL_MS ?? "2000", 10);
-const GROQ_TOKEN_BUDGET = parseInt(process.env.GROQ_TOKEN_BUDGET ?? "8000", 10);
+// Load .env.local for local development
+function loadEnv() {
+  const envPath = path.resolve(".env.local");
+  if (!fs.existsSync(envPath)) return {};
+  const env = {};
+  for (const line of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq === -1) continue;
+    env[trimmed.slice(0, eq).trim()] = trimmed.slice(eq + 1).trim();
+  }
+  return env;
+}
+
+const env = loadEnv();
+
+const WORKER_ID = process.env.WORKER_ID ?? env.WORKER_ID ?? crypto.randomUUID();
+const LEASE_MINUTES = parseInt(process.env.LEASE_MINUTES ?? env.LEASE_MINUTES ?? "30", 10);
+const POLL_INTERVAL_MS = parseInt(process.env.POLL_INTERVAL_MS ?? env.POLL_INTERVAL_MS ?? "2000", 10);
+const GROQ_TOKEN_BUDGET = parseInt(process.env.GROQ_TOKEN_BUDGET ?? env.GROQ_TOKEN_BUDGET ?? "8000", 10);
 
 const SUPABASE_URL =
-  process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+  process.env.SUPABASE_URL ??
+  env.SUPABASE_URL ??
+  process.env.NEXT_PUBLIC_SUPABASE_URL ??
+  env.NEXT_PUBLIC_SUPABASE_URL;
 const SERVICE_ROLE_KEY =
-  process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SECRET_KEY;
+  process.env.SUPABASE_SERVICE_ROLE_KEY ??
+  env.SUPABASE_SERVICE_ROLE_KEY ??
+  process.env.SUPABASE_SECRET_KEY ??
+  env.SUPABASE_SECRET_KEY;
+
+if (!process.env.GROQ_API_KEY && env.GROQ_API_KEY) {
+  process.env.GROQ_API_KEY = env.GROQ_API_KEY;
+}
+const GROQ_API_KEY = process.env.GROQ_API_KEY;
 
 let running = true;
 
@@ -100,8 +130,8 @@ async function main() {
 }
 
 async function claimJob(supabase) {
-  const { data, error } = await supabase.rpc("claim_generation_job", {
-    p_workspace_id: null,
+  const { data, error } = await supabase.schema('account_api').rpc("claim_generation_job", {
+    p_workspace_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     p_worker_id: WORKER_ID,
     p_lease_minutes: LEASE_MINUTES,
   });
@@ -120,7 +150,7 @@ async function claimJob(supabase) {
 
 async function processJob(supabase, job) {
   // Mark as generating with heartbeat
-  await supabase.rpc("heartbeat_generation_job", {
+  await supabase.schema('account_api').rpc("heartbeat_generation_job", {
     p_job_id: job.id,
     p_lease_token: job.lease_token,
     p_lease_minutes: LEASE_MINUTES,
@@ -175,14 +205,14 @@ async function processJob(supabase, job) {
     await publishResult(supabase, job, response);
 
     // Mark job as succeeded
-    await supabase.rpc("release_generation_job", {
+    await supabase.schema('account_api').rpc("release_generation_job", {
       p_job_id: job.id,
       p_lease_token: job.lease_token,
       p_new_state: "succeeded",
     });
 
     // Settle quota with actual token usage
-    await supabase.rpc("settle_quota", {
+    await supabase.schema('account_api').rpc("settle_quota", {
       p_user_id: job.requested_by,
       p_job_id: job.id,
       p_settled_units: usageSummary ? usageSummary.totalTokens : 10,
@@ -229,27 +259,24 @@ async function publishResult(supabase, job, response) {
 
   // Publish research entry through research_api RPC
   // This creates an immutable revision with active revision pointer
-  const { error: publishError } = await supabase.rpc(
-    "publish_research_revision",
-    {
-      p_entity_type: entityType,
-      p_entity_id: entityId,
-      p_type: "investigation",
-      p_content: {
-        stage1,
-        stage2: null, // Stage 2 locked until reveal
-        sources: parsed.sources ?? [],
-        title: parsed.title,
-        safeSummary: parsed.safeSummary,
-      },
-      p_source_metadata: {
-        provider: "groq",
-        model: response.model,
-        usage: response.usage,
-        generatedAt: new Date().toISOString(),
-      },
-    }
-  );
+  const { error: publishError } = await supabase.schema('research_api').rpc("publish_research_revision", {
+    p_entity_type: entityType,
+    p_entity_id: entityId,
+    p_type: "investigation",
+    p_content: {
+      stage1,
+      stage2: null, // Stage 2 locked until reveal
+      sources: parsed.sources ?? [],
+      title: parsed.title,
+      safeSummary: parsed.safeSummary,
+    },
+    p_source_metadata: {
+      provider: "groq",
+      model: response.model,
+      usage: response.usage,
+      generatedAt: new Date().toISOString(),
+    },
+  });
 
   if (publishError) {
     throw new Error(`Research publication failed: ${publishError.message}`);
