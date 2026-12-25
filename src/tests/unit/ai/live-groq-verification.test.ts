@@ -2,7 +2,11 @@
  * Live Groq verification test for AI-02 structured generation.
  *
  * Uses a mock provider that forwards to the real Groq API with
- * GROQ_API_KEY from .env.local. Skipped if no key is configured.
+ * GROQ_API_KEY from .env.local.
+ *
+ * Opt-in: only runs when SYMPOSIUM_LIVE_GROQ=1 is set. Deterministic test
+ * suites (npm test) must not fail due to external provider rate limits or
+ * missing credentials.
  */
 
 import { describe, expect, it, beforeAll } from "vitest";
@@ -34,6 +38,12 @@ function loadEnv(): Record<string, string> {
 
 const env = loadEnv();
 const hasGroqKey = !!env.GROQ_API_KEY && env.GROQ_API_KEY.length >= 8;
+const liveEnabled = process.env.SYMPOSIUM_LIVE_GROQ === "1";
+const shouldRun = liveEnabled && hasGroqKey;
+
+if (!liveEnabled && hasGroqKey) {
+  console.log("Live Groq verification skipped: set SYMPOSIUM_LIVE_GROQ=1 to enable");
+}
 
 class LiveGroqProvider {
   readonly name = "groq" as const;
@@ -59,8 +69,8 @@ describe("Live Groq verification", () => {
   let context: GenerationContext;
 
   beforeAll(() => {
-    if (!hasGroqKey) {
-      console.log("SKIP: GROQ_API_KEY not configured");
+    if (!shouldRun) {
+      console.log("SKIP: Live Groq verification disabled (set SYMPOSIUM_LIVE_GROQ=1 and configure GROQ_API_KEY)");
     }
     provider = new LiveGroqProvider();
     options = { provider, maxRepairAttempts: 3 };
@@ -70,13 +80,13 @@ describe("Live Groq verification", () => {
   });
 
   it("authenticates with Groq and lists available models", async () => {
-    if (!hasGroqKey) return;
+    if (!shouldRun) return;
     // Authentication is verified by the successful generation call below
     expect(true).toBe(true);
   });
 
   it("generates a valid Observation with structured Stage 1 and Stage 2", async () => {
-    if (!hasGroqKey) return;
+    if (!shouldRun) return;
 
     const result = await generateObservation(options, context);
 
@@ -113,7 +123,7 @@ describe("Live Groq verification", () => {
   });
 
   it("Stage 1 does not disclose the solution (spoiler-free)", async () => {
-    if (!hasGroqKey) return;
+    if (!shouldRun) return;
 
     const result = await generateObservation(options, context);
 
@@ -157,7 +167,7 @@ describe("Live Groq verification", () => {
   });
 
   it("validates Stage 1 against stage1Schema", async () => {
-    if (!hasGroqKey) return;
+    if (!shouldRun) return;
 
     const result = await generateObservation(options, context);
     // If we reach here, parseContract already passed
@@ -166,7 +176,7 @@ describe("Live Groq verification", () => {
   });
 
   it("validates Stage 2 against stage2Schema", async () => {
-    if (!hasGroqKey) return;
+    if (!shouldRun) return;
 
     const result = await generateObservation(options, context);
     const validated = parseContract(stage2Schema, result.stage2, "Stage 2");

@@ -32,6 +32,7 @@ declare
   v_expires_at timestamptz := now() + (p_expires_in_minutes * interval '1 minute');
   v_concurrent_count integer;
   v_daily_units numeric;
+  v_monthly_units numeric;
 begin
   -- Enforce concurrent-generation limit per user (max 3 concurrent reservations)
   select count(*) into v_concurrent_count
@@ -53,6 +54,17 @@ begin
 
   if v_daily_units + v_reserved_units > 100 then
     raise exception 'Daily generation quota exceeded for user %', p_user_id;
+  end if;
+
+  -- Enforce monthly limit (1000 units per user per month)
+  select coalesce(sum(reserved_units), 0) into v_monthly_units
+  from private.quota_reservations
+  where user_id = p_user_id
+    and state in ('reserved', 'settled')
+    and created_at >= now() - interval '1 month';
+
+  if v_monthly_units + v_reserved_units > 1000 then
+    raise exception 'Monthly generation quota exceeded for user %', p_user_id;
   end if;
 
   insert into private.quota_reservations (

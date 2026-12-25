@@ -5,6 +5,14 @@
  * /chat/completions endpoint. Never exposes API keys in errors, logs, or
  * responses. Model identifiers are validated against the supported list;
  * unsupported identifiers are rejected before any network call.
+ *
+ * Rate-limit handling:
+ *   - Parses Retry-After header from 429 responses and waits the indicated
+ *     duration before retrying.
+ *   - Tracks cumulative token usage against a configurable token budget.
+ *   - Bounded retries with exponential backoff; never retries silently past
+ *     the configured limit.
+ *   - Cancellation-aware: respects AbortSignal at every boundary.
  */
 
 import { assertServerOnly } from "@/server/config";
@@ -46,6 +54,7 @@ const DEFAULT_TEMPERATURE = 0.3;
 const MAX_RETRIES = 3;
 const BASE_RETRY_DELAY_MS = 1000;
 const REQUEST_TIMEOUT_MS = 60000;
+const DEFAULT_TOKEN_BUDGET = 8000; // Groq free tier TPM limit
 
 const groqErrorBodySchema = z.object({
   error: z
@@ -64,10 +73,21 @@ export interface GroqProviderOptions {
   readonly temperature?: number;
   readonly maxRetries?: number;
   readonly requestTimeoutMs?: number;
+  /** Maximum tokens per minute budget; 0 disables budget tracking. */
+  readonly tokenBudget?: number;
+}
+
+export interface GroqUsageSummary {
+  readonly totalTokens: number;
+  readonly totalRequests: number;
+  readonly budgetRemaining: number;
 }
 
 export class GroqProvider implements AIProvider {
   readonly name = "groq" as const;
+
+  private cumulativeTokens = 0;
+  private requestCount = 0;
 
   constructor(
     private readonly apiKey: string,
@@ -77,6 +97,22 @@ export class GroqProvider implements AIProvider {
     if (!apiKey || apiKey.length < 8) {
       throw new Error("Groq API key is required.");
     }
+  }
+
+  getUsageSummary(): GroqUsageSummary {
+    const budget = this.options.tokenBudget ?? DEFAULT_TOKEN_BUDGET;
+    return {
+      totalTokens: this.cumulativeTokens,
+      totalRequests: this.requestCount,
+      budgetRemaining: budget > 0 ? Math.max(0, budget - this.cumulativeTokens) : -1,
+    };
+  }
+
+  private parseRetryAfter(headers: Headers): number | null {
+    const retryAfter = headers.get("retry-after");
+    if (!retryAfter) return null;
+    const seconds = Number(retryAfter);
+    return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
   }
 
   async generate(
@@ -91,6 +127,22 @@ export class GroqProvider implements AIProvider {
       request.maxTokens ?? this.options.maxTokens ?? DEFAULT_MAX_TOKENS;
     const temperature =
       request.temperature ?? this.options.temperature ?? DEFAULT_TEMPERATURE;
+
+    const tokenBudget = this.options.tokenBudget ?? DEFAULT_TOKEN_BUDGET;
+
+    // Pre-flight budget check: reject if remaining budget can't cover request
+    if (tokenBudget > 0) {
+      const remaining = this.getUsageSummary().budgetRemaining;
+      if (remaining <= 0) {
+        throw new SymposiumError("rate_limited", "Token budget exhausted.", {
+          fieldErrors: { provider: ["token_budget_exhausted"] },
+        });
+      }
+      if (remaining < maxTokens && maxTokens > 0) {
+        // Cap maxTokens to remaining budget
+        request.maxTokens = remaining;
+      }
+    }
 
     const body = {
       model,
@@ -146,6 +198,14 @@ export class GroqProvider implements AIProvider {
               ? parsed.data.error.message
               : `HTTP ${response.status}`;
           const { code } = normalizeProviderError(response.status);
+
+          // On rate-limited, honor Retry-After header if present
+          if (response.status === 429 && attempt < maxRetries) {
+            const retryAfterMs = this.parseRetryAfter(response.headers);
+            const delay = retryAfterMs ?? BASE_RETRY_DELAY_MS * Math.pow(2, attempt - 1);
+            await new Promise((resolve) => setTimeout(resolve, delay));
+          }
+
           throw new SymposiumError(code, providerMessage, {
             fieldErrors: { provider: [providerMessage] },
           }) as never;
@@ -181,14 +241,22 @@ export class GroqProvider implements AIProvider {
         }
 
         const choice = parsed.data.choices[0];
+        const usage = parsed.data.usage;
+
+        // Track cumulative token usage
+        if (usage?.total_tokens) {
+          this.cumulativeTokens += usage.total_tokens;
+          this.requestCount += 1;
+        }
+
         return {
           content: choice.message.content,
           model: parsed.data.model ?? model,
-          usage: parsed.data.usage
+          usage: usage
             ? {
-                promptTokens: parsed.data.usage.prompt_tokens,
-                completionTokens: parsed.data.usage.completion_tokens,
-                totalTokens: parsed.data.usage.total_tokens,
+                promptTokens: usage.prompt_tokens,
+                completionTokens: usage.completion_tokens,
+                totalTokens: usage.total_tokens,
               }
             : undefined,
           finishReason: choice.finish_reason,

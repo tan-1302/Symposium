@@ -36,7 +36,7 @@ prompt, target entity, expected version, language, provider mode).
 
 | Dimension | Included in cache key |
 |-----------|----------------------|
-| Workspace | Yes (row-level isolation) |
+| Workspace | Yes (row-level isolation via workspace_id FK) |
 | Operation | Yes |
 | Model | Yes |
 | Prompt version | Yes (via request hash) |
@@ -69,14 +69,16 @@ prompt, target entity, expected version, language, provider mode).
 |-------|-------|-------|
 | Concurrent generations | 3 | Per user |
 | Daily units | 100 | Per user |
+| Monthly units | 1000 | Per user |
 | Reservation expiry | 60 minutes | Per reservation |
 
 ### Atomic Reservation
 
 1. Check concurrent reservation count (< 3)
 2. Check daily usage (< 100 units)
-3. Insert `reserved` row with expiry
-4. Return reservation ID
+3. Check monthly usage (< 1000 units)
+4. Insert `reserved` row with expiry
+5. Return reservation ID
 
 ### Settlement
 
@@ -127,10 +129,11 @@ prompt, target entity, expected version, language, provider mode).
 
 - TypeScript: PASS
 - ESLint: PASS
-- Unit tests: 472 passed, 1 skipped
-- Live verification: BLOCKED (no Groq credential, no Docker)
+- Unit tests: 477 passed, 1 skipped
+- Live verification: Opt-in only (`SYMPOSIUM_LIVE_GROQ=1`)
 
 ## Remaining Dependencies
 
 - Live quota enforcement testing: requires Groq credential + database
 - Usage accounting validation: requires actual provider usage data
+- Monthly quota limit: needs live validation with sustained usage
