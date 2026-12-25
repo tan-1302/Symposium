@@ -5,9 +5,9 @@ import { useShell } from "@/features/shell/shell-provider";
 import { cn } from "@/lib/utils";
 
 /**
- * Liquid segmented control: a glass track with a sliding, cursor-lit thumb.
- * Tabs share equal widths so the thumb can travel by percentage, and every
- * button keeps its own `aria-pressed` state for assistive technology.
+ * Filled segmented view selector. A recessed track holds a raised sliding
+ * thumb sized for all five graph modes; each option keeps `aria-pressed` for
+ * assistive technology and keyboard selection.
  */
 export function ViewSwitcher() {
   const { view, setView } = useShell();
@@ -20,14 +20,14 @@ export function ViewSwitcher() {
     <div
       role="group"
       aria-label="Graph view"
-      className="glass-track relative hidden h-12 w-[356px] shrink-0 items-center rounded-full p-1.5 lg:flex"
+      className="glass-track relative hidden h-11 w-[clamp(320px,30vw,400px)] shrink-0 items-center rounded-[12px] p-1 lg:flex"
     >
       <span
         aria-hidden="true"
         data-glass=""
-        className="glass-thumb pointer-events-none absolute inset-y-1.5 left-1.5 rounded-full transition-transform duration-300 ease-[var(--ease-out-soft)] motion-reduce:transition-none"
+        className="pointer-events-none absolute inset-y-1 left-1 rounded-[9px] border border-[var(--button-secondary-border)] bg-[var(--button-secondary-fill)] shadow-[var(--button-secondary-shadow)] transition-transform duration-300 ease-[var(--ease-out-soft)] motion-reduce:transition-none"
         style={{
-          width: `calc((100% - 0.75rem) / ${graphViews.length})`,
+          width: `calc((100% - 0.5rem) / ${graphViews.length})`,
           transform: `translateX(${activeIndex * 100}%)`,
         }}
       />
@@ -43,16 +43,21 @@ export function ViewSwitcher() {
             aria-pressed={active}
             title={item.description}
             className={cn(
-              "relative z-10 h-9 min-w-0 flex-1 rounded-full font-mono text-[11.5px] font-semibold tracking-[0.07em] uppercase outline-none",
-              "transition-[color,translate,scale] duration-200 ease-[var(--ease-out-soft)]",
-              "focus-ring",
-              "hover:-translate-y-px active:translate-y-0 active:scale-95",
+              "relative z-10 h-9 min-w-0 flex-1 rounded-[9px] font-mono text-[10.5px] font-semibold tracking-[0.1em] uppercase outline-none",
+              "transition-[color,transform] duration-200 ease-[var(--ease-out-soft)]",
+              "focus-ring active:scale-[0.97]",
               active
                 ? "text-foreground"
-                : "text-subtle-foreground hover:text-foreground",
+                : "text-muted-foreground hover:text-foreground",
             )}
           >
             {item.label}
+            {active ? (
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-0 -bottom-[3px] mx-auto h-[2px] w-4 rounded-full bg-[var(--accent)]"
+              />
+            ) : null}
           </button>
         );
       })}

@@ -12,9 +12,9 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { toPersistedViewKey } from "@/config/views";
 import { toUserMessage } from "@/domain/contracts";
 import type { EntityRef } from "@/domain/contracts";
-import type { GraphViewKey } from "@/domain/graph";
 import type { SelectionDetails } from "@/domain/graph-projection";
 
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
@@ -69,7 +69,7 @@ const NUDGE = 16;
  * batched layout patch and refreshes the authoritative layout version.
  */
 export function NodeArrangeControls({ nodeId }: { nodeId: string }) {
-  const view = useShell().view as GraphViewKey;
+  const view = toPersistedViewKey(useShell().view);
   const projection = usePlaygroundProjection(view);
   const runtime = useApplicationRuntime();
   const queryClient = useQueryClient();

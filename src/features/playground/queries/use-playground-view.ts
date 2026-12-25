@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { useApplicationRuntime } from "@/application/runtime/application-provider";
+import { toPersistedViewKey, type GraphView } from "@/config/views";
 import { buildGraphProjection } from "@/domain/graph-projection";
 import { getFallbackPosition } from "@/domain/graph-projection";
 import { buildSphereFallbackPositions } from "@/domain/graph-views";
@@ -11,7 +12,6 @@ import type {
   GraphPosition,
   GraphProjection,
   GraphSnapshot,
-  GraphViewKey,
 } from "@/domain/graph";
 
 import { useClusters } from "@/features/playground/queries/use-clusters";
@@ -80,9 +80,13 @@ export interface PlaygroundViewResult {
  * derived without mutating canonical entities or persisted layout rows.
  */
 export function usePlaygroundProjection(
-  viewKey: GraphViewKey = "canvas",
+  uiViewKey: GraphView = "canvas",
 ): PlaygroundViewResult {
   const runtime = useApplicationRuntime();
+  // The Web mode is a pure presentation lens over the canonical Canvas
+  // snapshot: it never sends `web` to repository endpoints and never reads or
+  // writes persisted layout coordinates.
+  const viewKey = toPersistedViewKey(uiViewKey);
   const query = usePlaygroundGraph(viewKey);
   const clusters = useClusters();
   const selection = useGraphSelection();
@@ -126,10 +130,11 @@ export function usePlaygroundProjection(
 
   const fallbackPositions = React.useMemo(() => {
     if (!raw) return undefined;
+    if (uiViewKey === "web") return undefined;
     return viewKey === "sphere"
       ? buildSphereFallbackPositions(raw.snapshot.nodes)
       : buildCollisionFreeFallbackPositions(raw.snapshot);
-  }, [raw, viewKey]);
+  }, [raw, viewKey, uiViewKey]);
 
   const data = React.useMemo<PlaygroundViewData | undefined>(() => {
     if (!raw || !view) return undefined;

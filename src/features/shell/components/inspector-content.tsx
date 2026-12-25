@@ -17,7 +17,7 @@ import {
   getRelationshipKindLabel,
 } from "@/domain/graph";
 import { resolveSelection } from "@/domain/graph-projection";
-import type { GraphViewKey } from "@/domain/graph";
+import { toPersistedViewKey } from "@/config/views";
 import { usePlaygroundGraph } from "@/features/playground/queries/use-playground-graph";
 import { GraphEntityInspector } from "@/features/playground/components/graph-entity-inspector";
 import {
@@ -40,7 +40,8 @@ interface InspectorContentProps {
 
 export function InspectorContent({ onClose }: InspectorContentProps) {
   const selection = useGraphSelection();
-  const view = useShell().view as GraphViewKey;
+  const uiView = useShell().view;
+  const view = toPersistedViewKey(uiView);
   const graph = usePlaygroundGraph(view);
   const details = useMemo(
     () => (graph.data ? resolveSelection(graph.data.snapshot, selection) : null),
@@ -78,7 +79,7 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
           <>
             <GraphEntityInspector details={details} />
             <SelectionActions details={details} />
-            {details.type === "node" ? (
+            {details.type === "node" && uiView !== "web" ? (
               <NodeArrangeControls nodeId={details.node.id} />
             ) : null}
           </>
@@ -94,8 +95,8 @@ export function InspectorContent({ onClose }: InspectorContentProps) {
                 No selection
               </p>
               <p className="mt-2 max-w-64 text-ui-sm leading-relaxed text-muted-foreground">
-                Select an observation or relationship on the canvas to inspect
-                its metadata.
+                Select an observation or relationship in the Playground —
+                canvas or web — to inspect its metadata.
               </p>
             </div>
 

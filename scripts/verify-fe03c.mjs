@@ -424,7 +424,7 @@ try {
   const settingsCards = cardsSection
     .getByRole("group", { name: "Appearance theme" })
     .getByRole("button");
-  assert.equal(await settingsCards.count(), 3);
+  assert.equal(await settingsCards.count(), 9);
   await cardsSection.getByRole("button", { name: /^Pearl/ }).click();
   await page.waitForFunction(
     () => document.documentElement.dataset.theme === "pearl",
@@ -444,7 +444,7 @@ try {
     undefined,
     { timeout: 5_000 },
   );
-  log("Theme persistence survives reload and Settings cards switch all three themes");
+  log("Theme persistence survives reload and Settings cards expose all nine themes");
 
   // 5. Motion: button hover/press, theme transition, reduced motion.
   await gotoPlayground(page);

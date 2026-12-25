@@ -1799,6 +1799,11 @@ try {
       // Warm the independently keyed Focus pages before measuring its warm view
       // readiness. Page retrieval remains bounded; no cache/store injection.
       await switchView(page, "Focus");
+      // Focus is a separate bounded query: wait until its first page has
+      // produced the status HUD before paginating the warm-up loop.
+      await page
+        .locator('[data-testid="graph-page-status"]')
+        .waitFor({ timeout: 30_000 });
       for (let pageNumber = 0; (await pageStatus(page)).hasNextPage; pageNumber += 1) {
         assert.ok(pageNumber < 80, "Focus pagination must terminate");
         const previous = (await graphCacheEntry(page, IDS.workspaceB, IDS.userB, "focus")).data.pages.length;

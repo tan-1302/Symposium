@@ -68,7 +68,8 @@ function SheetContent({
           {showCloseButton ? (
             <SheetPrimitive.Close
               data-glass=""
-              className="glass glass-interactive absolute top-4 right-4 flex size-11 items-center justify-center rounded-full text-muted-foreground outline-none focus-ring"
+              data-pointer=""
+              className="button-secondary pointer-lit absolute top-4 right-4 flex size-10 items-center justify-center rounded-[9px] text-muted-foreground outline-none focus-ring"
               aria-label="Close panel"
             >
               <X className="size-5" strokeWidth={1.75} />

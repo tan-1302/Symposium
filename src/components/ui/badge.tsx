@@ -4,12 +4,12 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex w-fit items-center gap-1 rounded-full border px-2.5 py-1 label-mono",
+  "inline-flex w-fit items-center gap-1 rounded-[6px] border px-2 py-0.5 label-mono",
   {
     variants: {
       tone: {
         neutral: "glass-inset text-muted-foreground",
-        outline: "border border-hairline bg-transparent text-subtle-foreground",
+        outline: "border border-hairline bg-transparent text-muted-foreground",
         solid: "glass-primary text-primary-foreground",
         success:
           "border border-success-border bg-success-surface text-success",

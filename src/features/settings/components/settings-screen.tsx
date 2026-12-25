@@ -993,10 +993,14 @@ function SettingsBody() {
 
   return (
     <PageScroll data-testid="settings-scroll">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-7 pb-24 sm:px-6 lg:py-10">
-        <header className="flex flex-col gap-2">
-          <p className="label-mono text-subtle-foreground">Settings</p>
-          <h1 className="font-serif text-heading-xl font-medium tracking-[-0.02em] text-foreground">
+      <div className="relative isolate mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-7 pb-24 sm:px-6 lg:py-10">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-72 bg-[radial-gradient(65%_100%_at_25%_0%,var(--atmosphere-glow),transparent_75%)]"
+        />
+        <header className="flex flex-col gap-2 border-b border-hairline pb-6">
+          <p className="chapter-overline">Settings · Precision control panel</p>
+          <h1 className="font-serif text-[clamp(2.2rem,4vw,2.9rem)] leading-[1.06] font-medium tracking-[-0.03em] text-foreground">
             Workspace configuration
           </h1>
           <p className="max-w-3xl text-ui leading-relaxed text-muted-foreground">
@@ -1008,24 +1012,37 @@ function SettingsBody() {
 
         <section
           aria-labelledby="appearance-heading"
-          className="surface-card rounded-2xl p-5 sm:p-6"
+          className="surface-card rounded-[14px] p-5 sm:p-6"
         >
           <p className="label-mono text-subtle-foreground">Device appearance</p>
           <h2
             id="appearance-heading"
-            className="mt-1 flex items-center gap-2 font-serif text-title-lg font-semibold text-foreground"
+            className="mt-1.5 flex items-center gap-2.5 font-serif text-[1.45rem] font-semibold tracking-[-0.02em] text-foreground"
           >
-            <Palette aria-hidden className="size-4" />
+            <span className="flex size-8 items-center justify-center rounded-[8px] border border-hairline bg-surface text-[var(--accent-ink)]">
+              <Palette aria-hidden className="size-4" />
+            </span>
             Appearance
           </h2>
-          <p className="mt-1 max-w-3xl text-caption leading-relaxed text-muted-foreground">
-            Obsidian, Pearl and Sand apply through the existing
+          <p className="mt-2 max-w-3xl text-caption leading-relaxed text-muted-foreground">
+            Nine designed themes — Obsidian, Pearl, Sand, Ember, Glacier,
+            Oxford, Rosé, Abyss and Saffron — apply through the
             application-wide theme system and persist on this device across
-            reloads.
+            reloads. Each preview card is rendered with the theme&apos;s own
+            tokens. Theme preference is device-local; synchronising it to a
+            server account preference requires a future backend contract
+            update.
           </p>
-          <div className="mt-4">
+          <div className="mt-5">
             <ThemeSwitcher variant="cards" />
           </div>
+          <p className="mt-4 flex flex-wrap items-center gap-2 text-caption text-subtle-foreground">
+            <span className="label-mono rounded-[5px] border border-hairline px-1.5 py-0.5">
+              Local preference
+            </span>
+            Saved as <code className="font-mono text-[11px]">symposium.theme.v1</code> on
+            this device.
+          </p>
         </section>
 
         <AccountSection />

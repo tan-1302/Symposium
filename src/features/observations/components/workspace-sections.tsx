@@ -148,16 +148,16 @@ export function WorkspaceSection({
       <ScrollReveal>
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
-            <p className="label-mono text-subtle-foreground">{eyebrow}</p>
+            <p className="chapter-overline">{eyebrow}</p>
             <h2
               id={`${id}-heading`}
               tabIndex={-1}
-              className="mt-2 rounded-sm font-serif text-[1.65rem] leading-tight font-semibold tracking-[-0.015em] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-hairline-strong sm:text-[1.85rem]"
+              className="mt-3 rounded-sm font-serif text-[clamp(1.75rem,2.6vw,2.15rem)] leading-[1.08] font-semibold tracking-[-0.025em] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-hairline-strong"
             >
               {title}
             </h2>
             {description ? (
-              <p className="mt-2 max-w-[66ch] text-ui leading-relaxed text-muted-foreground">
+              <p className="reading-measure mt-3 font-serif text-[1.02rem] leading-[1.7] text-muted-foreground">
                 {description}
               </p>
             ) : null}
@@ -182,15 +182,21 @@ export function EmptyPanel({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-hairline px-5 py-8 text-center">
+    <div className="relative isolate overflow-hidden rounded-[14px] border border-dashed border-hairline bg-surface/50 px-5 py-9 text-center">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_80%_at_50%_0%,var(--atmosphere-glow),transparent_75%)]"
+      />
       <Icon
-        className="mx-auto size-5 text-subtle-foreground"
+        className="mx-auto size-5 text-[var(--accent-ink)]"
         strokeWidth={1.5}
         aria-hidden="true"
       />
-      <p className="mt-3 text-ui font-medium text-foreground">{title}</p>
+      <p className="mt-3 font-serif text-[1.12rem] font-medium tracking-[-0.015em] text-foreground">
+        {title}
+      </p>
       {children ? (
-        <div className="mx-auto mt-2 max-w-[56ch] text-ui-sm leading-relaxed text-muted-foreground">
+        <div className="reading-measure mx-auto mt-2 text-ui-sm leading-relaxed text-muted-foreground">
           {children}
         </div>
       ) : null}
@@ -256,11 +262,15 @@ function ResearchSubsection({
   children: React.ReactNode;
 }) {
   return (
-    <div className="mt-7 first:mt-0">
-      <h3 className="text-title-lg font-medium tracking-[-0.01em] text-foreground">
+    <div className="mt-8 first:mt-0">
+      <h3 className="flex items-baseline gap-3 font-serif text-[1.32rem] leading-tight font-semibold tracking-[-0.02em] text-foreground">
+        <span
+          aria-hidden="true"
+          className="inline-block h-px w-5 shrink-0 translate-y-[-0.28em] bg-[var(--accent)] opacity-80"
+        />
         {title}
       </h3>
-      <div className="mt-2">{children}</div>
+      <div className="mt-2.5">{children}</div>
     </div>
   );
 }
@@ -367,7 +377,7 @@ function InvestigationQuestionItem({
   return (
     <li
       data-testid="investigation-question"
-      className="flex flex-col gap-2 pl-1"
+      className="my-4 flex flex-col gap-2 rounded-r-[10px] border-l-2 border-[var(--accent-border)] bg-tint py-3 pr-4 pl-4"
     >
       <ContentRenderer content={question} sources={sources} />
       <div className="flex flex-wrap items-center gap-2">
@@ -419,13 +429,17 @@ export function Stage1ResearchView({
   );
 
   return (
-    <div className="pl-1">
+    <div className="relative isolate overflow-hidden rounded-[14px] border border-hairline bg-surface p-5 sm:p-7">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-40 bg-[radial-gradient(70%_100%_at_20%_0%,var(--atmosphere-glow),transparent_75%)]"
+      />
       {stage1.historicalPeriod ? (
-        <p className="mb-5 text-ui-sm text-muted-foreground">
-          <span className="label-mono mr-2 text-subtle-foreground">
+        <p className="glass-inset mb-6 inline-flex flex-wrap items-center gap-2 rounded-[8px] px-3 py-1.5 text-ui-sm text-foreground">
+          <span className="label-mono text-subtle-foreground">
             Historical period
           </span>
-          {stage1.historicalPeriod}
+          <span className="font-serif">{stage1.historicalPeriod}</span>
         </p>
       ) : null}
 
@@ -803,18 +817,20 @@ export function Stage2ResearchView({
     return (
       <div
         data-testid="stage2-locked"
-        className="overflow-hidden rounded-2xl border border-hairline bg-surface"
+        className="relative isolate overflow-hidden rounded-[14px] border border-hairline bg-surface"
       >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(65%_70%_at_12%_0%,var(--atmosphere-glow),transparent_72%)]"
+        />
         <div className="flex flex-col gap-6 p-5 sm:p-7">
           <div className="flex flex-wrap items-start gap-4">
-            <span className="flex size-12 shrink-0 items-center justify-center rounded-full border border-hairline-strong bg-surface-recessed text-foreground">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-[11px] border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-ink)]">
               <Lock className="size-5" strokeWidth={1.6} aria-hidden="true" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="label-mono text-subtle-foreground">
-                Sealed until you choose
-              </p>
-              <p className="mt-1.5 font-serif text-title-lg font-semibold tracking-[-0.01em] text-foreground">
+              <p className="chapter-overline">Sealed until you choose</p>
+              <p className="mt-2 font-serif text-[1.5rem] leading-tight font-semibold tracking-[-0.02em] text-foreground">
                 Stage 2 is locked
                 {revisionNo !== null ? ` · Revision ${revisionNo}` : ""}
               </p>
@@ -827,7 +843,7 @@ export function Stage2ResearchView({
             </div>
           </div>
 
-          <div className="rounded-xl border border-hairline bg-surface-recessed/60">
+          <div className="glass-inset rounded-[11px]">
             <p className="border-b border-hairline px-4 py-3 text-caption font-medium text-foreground sm:px-5">
               How Symposium separates investigation from explanation
             </p>
@@ -873,9 +889,9 @@ export function Stage2ResearchView({
           <div className="flex flex-wrap items-center gap-3">
             <Button
               type="button"
-              variant="secondary"
-              size="sm"
-              className="h-12 px-5 text-ui"
+              variant="default"
+              size="lg"
+              className="gap-2 px-6"
               onClick={onReveal}
             >
               <Lock className="size-4" strokeWidth={1.75} aria-hidden="true" />
@@ -893,9 +909,13 @@ export function Stage2ResearchView({
   return (
     <div
       data-testid="stage2-revealed"
-      className="motion-fade-enter"
+      className="motion-fade-enter relative isolate overflow-hidden rounded-[14px] border border-hairline bg-surface p-5 sm:p-7"
     >
-      <div className="glass-inset mb-6 flex flex-wrap items-center gap-2.5 rounded-2xl px-4 py-3">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-32 bg-[radial-gradient(65%_100%_at_15%_0%,var(--accent-soft),transparent_75%)]"
+      />
+      <div className="glass-inset mb-6 flex flex-wrap items-center gap-2.5 rounded-[10px] px-4 py-3">
         <Badge tone="success">Revealed</Badge>
         <p className="text-ui-sm text-muted-foreground">
           {revisionNo !== null
@@ -935,7 +955,7 @@ export function ResearchEntryCard({
   return (
     <article
       data-research-entry={entry.id}
-      className="surface-card rounded-2xl px-5 py-5 sm:px-6"
+      className="surface-card rounded-[14px] px-5 py-5 sm:px-6"
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -946,7 +966,7 @@ export function ResearchEntryCard({
             </span>
           </div>
           {title ? (
-            <h3 className="mt-2.5 font-serif text-title-lg leading-snug font-semibold tracking-[-0.01em] text-foreground">
+            <h3 className="mt-2.5 font-serif text-[1.28rem] leading-snug font-semibold tracking-[-0.02em] text-foreground">
               {title}
             </h3>
           ) : null}
@@ -1403,21 +1423,25 @@ export function SelfOriginalThought({
   resolveAttachmentUrl?: (attachmentId: string) => string | null;
 }) {
   return (
-    <div className="surface-card overflow-hidden rounded-3xl">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-5 py-3.5">
+    <div className="relative isolate overflow-hidden rounded-[14px] border border-hairline bg-surface shadow-[0_24px_54px_-44px_rgb(0_0_0/60%)]">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-0 w-[2px] bg-[var(--accent)] opacity-70"
+      />
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-5 py-3.5 sm:px-7">
         <div className="flex items-center gap-2">
           <Feather
-            className="size-4 text-subtle-foreground"
+            className="size-4 text-[var(--accent-ink)]"
             strokeWidth={1.75}
             aria-hidden="true"
           />
-          <p className="label-mono text-subtle-foreground">
+          <p className="chapter-overline">
             Original thought · preserved exactly
           </p>
         </div>
         <Badge tone="outline">Private</Badge>
       </div>
-      <div className="px-5 py-5 sm:px-7">
+      <div className="px-5 py-6 sm:px-8">
         {doc && richDocHasContent(doc) ? (
           <RichDocRenderer
             doc={doc}

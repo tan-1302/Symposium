@@ -105,7 +105,7 @@ export function EntityNodeFrame({
         "transition-[border-color,background-color,box-shadow] duration-150 ease-[var(--ease-out-soft)]",
         isSelf
           ? "rounded-[26px] border-dashed [border-color:var(--node-border)]"
-          : "rounded-xl border-solid [border-color:var(--node-border)]",
+          : "rounded-[10px] border-solid [border-color:var(--node-border)]",
         !selected && "hover:[border-color:var(--node-border-hover)]",
         selected &&
           "[border-color:var(--node-border-selected)] [background-color:var(--node-surface-selected)] [box-shadow:var(--node-shadow-selected)] outline-2 outline-offset-4 [outline-color:var(--node-ring)]",

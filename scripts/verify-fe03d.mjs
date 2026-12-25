@@ -571,7 +571,7 @@ try {
   const homeThemeGroup = page.locator(
     'section[aria-labelledby="home-theme-heading"] [role="group"][aria-label="Appearance theme"]',
   );
-  assert.equal(await homeThemeGroup.getByRole("button").count(), 3);
+  assert.equal(await homeThemeGroup.getByRole("button").count(), 9);
   for (const theme of THEME_CASES) {
     if (theme.value === "obsidian") {
       await setSegmentedTheme(page, "Obsidian");

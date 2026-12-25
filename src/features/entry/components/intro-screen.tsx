@@ -21,18 +21,27 @@ const PILLARS = [
   {
     icon: Compass,
     title: "Observe",
+    kicker: "Chapter 01",
     copy: "Capture formal observations and private self-observations without forcing a taxonomy or an algorithm on your thinking.",
   },
   {
     icon: Network,
     title: "Connect",
+    kicker: "Chapter 02",
     copy: "Trace connections and personal strings across dimensions. Explore the graph, follow trails and keep the original context intact.",
   },
   {
     icon: BookOpen,
     title: "Research",
+    kicker: "Chapter 03",
     copy: "Build a long-form private research practice around every observation and relationship — at your own pace, with your own words.",
   },
+] as const;
+
+const FIELD_MARKS = [
+  { label: "Observe", value: "Capture the phenomenon" },
+  { label: "Connect", value: "Trace the relationship" },
+  { label: "Research", value: "Follow the inquiry" },
 ] as const;
 
 interface IntroScreenProps {
@@ -74,85 +83,92 @@ export function IntroScreen({ replay = false }: IntroScreenProps) {
 
   return (
     <div className="relative min-h-dvh overflow-x-hidden bg-canvas text-foreground">
+      <div aria-hidden="true" className="atmosphere-field" />
+      <div aria-hidden="true" className="atmosphere-orbits opacity-60" />
+
       <header className="relative z-20 mx-auto flex w-full max-w-[1440px] items-center justify-between gap-3 px-5 py-5 sm:px-8">
         <Link
           href={HOME_PATH}
-          className="flex items-center gap-3 rounded-full outline-none focus-ring"
+          className="group flex items-center gap-3 rounded-[11px] outline-none focus-ring"
           aria-label="Symposium Home"
         >
-          <BrandMark className="size-10 rounded-2xl" />
+          <BrandMark className="size-10 rounded-[10px]" />
           <span className="flex flex-col">
-            <span className="font-serif text-title font-semibold tracking-[-0.02em] text-foreground">
+            <span className="font-serif text-[1.25rem] leading-none font-semibold tracking-[-0.028em] text-foreground">
               Symposium
             </span>
-            <span className="label-mono text-subtle-foreground">
+            <span className="mt-1.5 font-mono text-[8.5px] leading-none tracking-[0.15em] text-subtle-foreground uppercase">
               Learning Across Dimensions
             </span>
           </span>
         </Link>
 
-        <nav aria-label="Account access" className="flex items-center gap-2">
+        <nav aria-label="Account access" className="flex items-center gap-1.5 sm:gap-2">
           <ThemeSwitcher
             variant="segmented"
-            className="hidden w-[280px] xl:flex"
+            className="hidden w-[282px] xl:grid"
           />
           <Link
             href="/login"
-            className="hidden h-11 items-center rounded-full border border-hairline px-4 text-ui-sm font-medium text-foreground transition-colors duration-150 hover:border-hairline-strong hover:bg-tint focus-ring sm:inline-flex"
+            className="button-secondary hidden h-10 items-center rounded-[9px] px-4 text-ui-sm font-medium text-foreground focus-ring sm:inline-flex"
           >
             Sign in
           </Link>
           <Link
             href="/register"
-            className="hidden h-11 items-center rounded-full px-3 text-ui-sm text-muted-foreground transition-colors duration-150 hover:text-foreground focus-ring lg:inline-flex"
+            className="button-ghost hidden h-10 items-center rounded-[9px] px-3.5 text-ui-sm font-medium focus-ring lg:inline-flex"
           >
             Create account
           </Link>
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             onClick={enterSymposium}
-            className="hidden h-11 px-4 text-ui sm:inline-flex"
+            className="hidden h-10 px-4 text-ui-sm sm:inline-flex"
           >
             Skip intro
           </Button>
         </nav>
       </header>
 
-      <section className="relative mx-auto grid min-h-[calc(100dvh-96px)] w-full max-w-[1440px] items-center gap-8 px-5 pt-4 pb-14 sm:px-8 lg:grid-cols-[1.06fr_0.94fr] lg:gap-6 lg:pb-20">
+      <section className="relative mx-auto grid min-h-[calc(100dvh-112px)] w-full max-w-[1440px] items-center gap-10 px-5 pt-4 pb-16 sm:px-8 lg:grid-cols-[1.08fr_0.92fr] lg:gap-8 lg:pb-24">
         <div className="relative z-10 flex flex-col items-center text-center lg:items-start lg:text-left">
           <p
-            className="intro-rise label-mono text-subtle-foreground"
+            className="intro-rise chapter-overline"
             style={{ "--intro-delay": "40ms" } as React.CSSProperties}
           >
-            A private intellectual library
+            Vol. I · A private intellectual library
           </p>
           <h1
-            className="intro-mark mt-4 font-serif text-[clamp(2.8rem,7.8vw,6.2rem)] leading-[0.94] font-medium tracking-[-0.03em] text-foreground"
+            className="intro-mark mt-5 font-serif text-[clamp(3rem,8.6vw,7rem)] leading-[0.9] font-semibold tracking-[-0.045em] text-foreground"
             style={{ "--intro-delay": "120ms" } as React.CSSProperties}
           >
             SYMPOSIUM
           </h1>
-          <p
-            className="intro-rise mt-5 font-serif text-[clamp(1.3rem,2.5vw,1.75rem)] leading-tight font-medium tracking-[-0.01em] text-foreground"
-            style={{ "--intro-delay": "260ms" } as React.CSSProperties}
+          <div
+            className="intro-rise mt-6 flex items-center gap-3"
+            style={{ "--intro-delay": "210ms" } as React.CSSProperties}
           >
-            Learning Across Dimensions
-          </p>
+            <span aria-hidden="true" className="hidden h-px w-12 bg-[var(--accent)] sm:block" />
+            <p className="font-serif text-[clamp(1.35rem,2.6vw,1.95rem)] leading-tight font-medium tracking-[-0.02em] text-foreground">
+              Learning <span className="editorial-italic text-[var(--accent-ink)]">Across</span> Dimensions
+            </p>
+          </div>
           <p
-            className="intro-rise mt-4 max-w-[36rem] font-serif text-[clamp(1.05rem,1.8vw,1.28rem)] leading-[1.7] text-muted-foreground"
-            style={{ "--intro-delay": "360ms" } as React.CSSProperties}
+            className="intro-rise mt-5 max-w-[38rem] font-serif text-[clamp(1.08rem,1.8vw,1.32rem)] leading-[1.68] text-muted-foreground"
+            style={{ "--intro-delay": "300ms" } as React.CSSProperties}
           >
             A space to explore ideas, discover connections and build your own
-            universe of knowledge.
+            universe of knowledge. Observe deeply. Question freely. Connect
+            endlessly.
           </p>
           <div
             className="intro-rise mt-9 flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center"
-            style={{ "--intro-delay": "480ms" } as React.CSSProperties}
+            style={{ "--intro-delay": "420ms" } as React.CSSProperties}
           >
             <Button
               size="lg"
-              className="h-14 gap-2.5 px-8 text-ui-lg"
+              className="h-[50px] gap-2.5 px-7 text-ui"
               onClick={enterSymposium}
               disabled={leaving}
             >
@@ -165,41 +181,89 @@ export function IntroScreen({ replay = false }: IntroScreenProps) {
             </Button>
             <Link
               href="/login"
-              className="inline-flex h-14 items-center justify-center rounded-full border border-hairline px-6 text-ui font-medium text-foreground transition-colors duration-150 hover:border-hairline-strong hover:bg-tint focus-ring"
+              className="button-secondary inline-flex h-[50px] items-center justify-center rounded-[10px] px-6 text-ui font-medium text-foreground focus-ring"
             >
               Sign in
             </Link>
             <Link
               href="/register"
-              className="inline-flex h-14 items-center justify-center rounded-full px-5 text-ui text-muted-foreground transition-colors duration-150 hover:text-foreground focus-ring sm:hidden"
+              className="button-ghost inline-flex h-[50px] items-center justify-center rounded-[10px] px-5 text-ui font-medium focus-ring sm:hidden"
             >
               Create account
             </Link>
             <Button
               variant="ghost"
               size="lg"
-              className="h-14 px-6 text-ui sm:hidden"
+              className="h-[50px] px-5 text-ui sm:hidden"
               onClick={enterSymposium}
             >
               Skip intro
             </Button>
           </div>
           <p
-            className="intro-rise mt-6 text-ui-sm text-subtle-foreground"
-            style={{ "--intro-delay": "580ms" } as React.CSSProperties}
+            className="intro-rise mt-7 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-mono text-[10px] tracking-[0.12em] text-subtle-foreground uppercase lg:justify-start"
+            style={{ "--intro-delay": "520ms" } as React.CSSProperties}
           >
-            Private workspace · Local demo data · Your thinking stays yours
+            <span>Private workspace</span>
+            <span aria-hidden="true" className="text-hairline-strong">·</span>
+            <span>Local demo data</span>
+            <span aria-hidden="true" className="text-hairline-strong">·</span>
+            <span>Your thinking stays yours</span>
           </p>
         </div>
 
         <div
           ref={parallaxRef}
-          className="pointer-events-none relative z-0 flex items-center justify-center lg:justify-end"
+          className="pointer-events-none relative z-0 mx-auto flex w-full max-w-[560px] items-center justify-center lg:justify-end"
         >
-          <KnowledgeSphere
-            decorative
-            className="h-[min(74vw,340px)] w-[min(74vw,340px)] opacity-80 sm:h-[440px] sm:w-[440px] lg:h-[min(47vw,640px)] lg:w-[min(47vw,640px)]"
-          />
+          <div className="relative flex aspect-square w-full items-center justify-center">
+            <div
+              aria-hidden="true"
+              className="absolute inset-[8%] rounded-full border border-[var(--atmosphere-orbit)]"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-[20%] rounded-full border border-dashed border-[var(--atmosphere-orbit)]"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute top-1/2 left-0 h-px w-10 bg-[var(--atmosphere-orbit)]"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute top-1/2 right-0 h-px w-10 bg-[var(--atmosphere-orbit)]"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute top-0 left-1/2 h-10 w-px bg-[var(--atmosphere-orbit)]"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute bottom-0 left-1/2 h-10 w-px bg-[var(--atmosphere-orbit)]"
+            />
+            <KnowledgeSphere
+              decorative
+              className="relative h-[min(70vw,320px)] w-[min(70vw,320px)] opacity-90 sm:h-[420px] sm:w-[420px] lg:h-[min(42vw,560px)] lg:w-[min(42vw,560px)]"
+            />
+            <div className="glass-panel absolute -right-1 bottom-4 hidden w-[220px] flex-col gap-2.5 rounded-[12px] p-3.5 sm:flex lg:right-2">
+              <p className="label-mono text-subtle-foreground">
+                Field instrument
+              </p>
+              {FIELD_MARKS.map((mark) => (
+                <div
+                  key={mark.label}
+                  className="flex items-baseline justify-between gap-3 border-b border-hairline pb-1.5 last:border-b-0 last:pb-0"
+                >
+                  <span className="font-serif text-ui-sm font-medium text-foreground">
+                    {mark.label}
+                  </span>
+                  <span className="text-right text-[11px] leading-tight text-muted-foreground">
+                    {mark.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 
@@ -208,41 +272,44 @@ export function IntroScreen({ replay = false }: IntroScreenProps) {
           <div className="border-t border-hairline pt-10 sm:pt-14">
             <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
               <div className="max-w-2xl">
-                <p className="label-mono text-subtle-foreground">
+                <p className="chapter-overline">
                   A research studio for connected thought
                 </p>
-                <h2 className="mt-3 font-serif text-[clamp(1.85rem,3.4vw,2.6rem)] leading-[1.12] font-medium tracking-[-0.02em] text-foreground">
-                  Think in observations, relationships and long-form research.
+                <h2 className="mt-4 font-serif text-[clamp(1.95rem,3.6vw,2.8rem)] leading-[1.08] font-medium tracking-[-0.028em] text-foreground">
+                  Think in observations, relationships and{" "}
+                  <span className="editorial-italic text-[var(--accent-ink)]">
+                    long-form research.
+                  </span>
                 </h2>
               </div>
               <Link
                 href="/login"
-                className="inline-flex h-11 w-fit items-center gap-2 rounded-full border border-hairline px-4 text-ui-sm font-medium text-foreground transition-colors duration-150 hover:border-hairline-strong hover:bg-tint focus-ring"
+                className="button-secondary inline-flex h-11 w-fit items-center gap-2 rounded-[10px] px-4 text-ui-sm font-medium text-foreground focus-ring"
               >
                 Sign in to your library
                 <ArrowRight className="size-4" strokeWidth={1.8} aria-hidden="true" />
               </Link>
             </div>
-            <div className="mt-10 grid gap-8 border-t border-hairline pt-8 md:grid-cols-3 md:gap-10">
+            <div className="mt-10 grid gap-10 border-t border-hairline pt-8 md:grid-cols-3 md:gap-12">
               {PILLARS.map((pillar, index) => (
                 <ScrollReveal key={pillar.title} delay={index * 110}>
-                  <div className="flex h-full flex-col">
+                  <div className="relative flex h-full flex-col">
                     <div className="flex items-center justify-between gap-3">
-                      <span className="flex size-10 items-center justify-center rounded-full border border-hairline-strong text-foreground">
+                      <span className="flex size-10 items-center justify-center rounded-[10px] border border-hairline-strong bg-surface text-foreground">
                         <pillar.icon
-                          className="size-[18px]"
+                          className="size-[18px] text-[var(--accent-ink)]"
                           strokeWidth={1.6}
                           aria-hidden="true"
                         />
                       </span>
                       <span className="numeric text-caption text-subtle-foreground">
-                        0{index + 1}
+                        {pillar.kicker}
                       </span>
                     </div>
-                    <h3 className="mt-5 font-serif text-title-lg font-semibold tracking-[-0.01em] text-foreground">
+                    <h3 className="mt-5 font-serif text-[1.5rem] leading-tight font-semibold tracking-[-0.02em] text-foreground">
                       {pillar.title}
                     </h3>
-                    <p className="mt-2 font-serif text-[17px] leading-[1.75] text-muted-foreground">
+                    <p className="mt-2.5 max-w-[38ch] font-serif text-[17px] leading-[1.75] text-muted-foreground">
                       {pillar.copy}
                     </p>
                   </div>
@@ -255,8 +322,10 @@ export function IntroScreen({ replay = false }: IntroScreenProps) {
 
       <footer className="relative z-10 border-t border-hairline px-5 py-6 sm:px-8">
         <div className="mx-auto flex w-full max-w-[1440px] flex-col items-center justify-between gap-3 text-center text-ui-sm text-subtle-foreground sm:flex-row sm:text-left">
-          <span className="font-serif">Symposium — Learning Across Dimensions</span>
-          <span className="flex items-center gap-3">
+          <span className="font-serif text-foreground/80">
+            Symposium — Learning Across Dimensions
+          </span>
+          <span className="flex flex-wrap items-center justify-center gap-3">
             <Link
               href="/login"
               className="rounded-sm underline decoration-hairline underline-offset-4 transition-colors hover:text-foreground focus-ring lg:hidden"
@@ -267,7 +336,7 @@ export function IntroScreen({ replay = false }: IntroScreenProps) {
               variant="segmented"
               className="w-[260px] xl:hidden"
             />
-            <span className="hidden sm:inline">
+            <span className="hidden text-caption sm:inline">
               {replay ? "Replaying the introduction" : "Choose a theme, then begin"}
             </span>
           </span>

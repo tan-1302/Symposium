@@ -31,12 +31,17 @@ import { toUserMessage } from "@/domain/contracts";
 import type { Cluster } from "@/domain/clusters";
 import {
   activeGraphFilterCount,
+  type GraphEdge,
   type GraphNode,
   type GraphSelection,
   type GraphSnapshot,
-  type GraphViewKey,
 } from "@/domain/graph";
 import type { ProjectedGraphView } from "@/domain/graph-views";
+import {
+  toPersistedViewKey,
+  type GraphView,
+  type PersistedGraphViewKey,
+} from "@/config/views";
 import { cn } from "@/lib/utils";
 
 import { Badge } from "@/components/ui/badge";
@@ -55,6 +60,10 @@ import { GraphEntityListSheet } from "@/features/playground/components/graph-ent
 import { GraphFilterSheet } from "@/features/playground/components/graph-filter-sheet";
 import { SelfStringDrawLayer } from "@/features/playground/components/self-string-draw-layer";
 import { SuggestionsSheet } from "@/features/playground/components/suggestions-sheet";
+import {
+  WebGraphSurface,
+  type WebGraphSurfaceHandle,
+} from "@/features/playground/components/web-graph-surface";
 import {
   toFlowElements,
   type KnowledgeFlowNode,
@@ -81,6 +90,8 @@ import { useTheme } from "@/features/theme/theme-provider";
 
 const FIT_OPTIONS = { padding: 0.16, duration: 300, maxZoom: 1 } as const;
 const VIEWPORT_SAVE_DELAY = 400;
+const EMPTY_FLOW_NODES: KnowledgeFlowNode[] = [];
+const EMPTY_FLOW_EDGES: RelationshipFlowEdge[] = [];
 
 function isTypingTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
@@ -145,7 +156,11 @@ function CanvasStatus({
 }) {
   return (
     <div className="canvas-grid relative flex h-full w-full items-center justify-center p-6">
-      <div className="glass-inset w-full max-w-md rounded-2xl px-6 py-8 text-center">
+      <div className="glass-inset relative isolate w-full max-w-md overflow-hidden rounded-[14px] px-6 py-8 text-center">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(70%_80%_at_50%_0%,var(--atmosphere-glow),transparent_72%)]"
+        />
         {loading ? (
           <LoaderCircle
             aria-hidden="true"
@@ -159,7 +174,7 @@ function CanvasStatus({
         )}
         <p
           role={loading ? "status" : "alert"}
-          className="mt-3.5 text-ui text-foreground"
+          className="mt-3.5 font-serif text-ui-lg text-foreground"
         >
           {message}
         </p>
@@ -173,41 +188,38 @@ function CanvasStatus({
   );
 }
 
-function PlaygroundSurface({
-  view,
-  nodes: initialNodes,
-  edges: initialEdges,
-  nodeCount,
-  relationshipCount,
-  pageInfo,
-  loadedCounts,
-  totalCounts,
-  hasNextPage,
-  isFetchingNextPage,
-  isFetchNextPageError,
-  onLoadMore,
-  viewport,
-  onOpenClusters,
-  onOpenSuggestions,
-  onOpenList,
-}: {
-  view: GraphViewKey;
-  nodes: KnowledgeFlowNode[];
-  edges: RelationshipFlowEdge[];
-  nodeCount: number;
-  relationshipCount: number;
-  pageInfo?: GraphSnapshot["page"];
-  loadedCounts: { readonly nodes: number; readonly relationships: number };
-  totalCounts: { readonly nodes: number; readonly relationships: number };
-  hasNextPage: boolean;
-  isFetchingNextPage: boolean;
-  isFetchNextPageError: boolean;
-  onLoadMore: () => void;
-  viewport: GraphSnapshot["layout"]["viewport"];
-  onOpenClusters: () => void;
-  onOpenSuggestions: () => void;
-  onOpenList: () => void;
-}) {
+/* ============================================================================
+   Canvas surface (React Flow) — rectangular nodes, unchanged interaction
+   ========================================================================== */
+
+interface CanvasFlowHandle {
+  fit: () => void;
+  arrange: () => void;
+}
+
+const CanvasFlowSurface = React.forwardRef<
+  CanvasFlowHandle,
+  {
+    view: PersistedGraphViewKey;
+    nodes: KnowledgeFlowNode[];
+    edges: RelationshipFlowEdge[];
+    viewport: GraphSnapshot["layout"]["viewport"];
+    drawingActive: boolean;
+    chooseEndpoint: (id: string) => void;
+    clearSelection: () => void;
+  }
+>(function CanvasFlowSurface(
+  {
+    view,
+    nodes: initialNodes,
+    edges: initialEdges,
+    viewport,
+    drawingActive,
+    chooseEndpoint,
+    clearSelection,
+  },
+  forwardedRef,
+) {
   const [initialSelection] = React.useState(
     () => useGraphSelectionStore.getState().selection,
   );
@@ -227,19 +239,18 @@ function PlaygroundSurface({
     useEdgesState<RelationshipFlowEdge>(
       React.useMemo(
         () =>
-        initialEdges.map((edge) =>
-          initialSelection?.type === "edge" &&
-          initialSelection.relationshipId === edge.data?.edge.relationshipId
-            ? { ...edge, selected: true }
-            : edge,
-        ),
+          initialEdges.map((edge) =>
+            initialSelection?.type === "edge" &&
+            initialSelection.relationshipId === edge.data?.edge.relationshipId
+              ? { ...edge, selected: true }
+              : edge,
+          ),
         [initialEdges, initialSelection],
       ),
     );
   const { fitView } = useReactFlow();
   const { scheme } = useTheme();
   const setSelection = useGraphSelectionStore((state) => state.setSelection);
-  const clearSelection = useGraphSelectionStore((state) => state.clearSelection);
   const selection = useGraphSelectionStore((state) => state.selection);
   const focusRequest = useKnowledgeEditorStore((state) => state.focusRequest);
   const clearFocusRequest = useKnowledgeEditorStore(
@@ -247,27 +258,9 @@ function PlaygroundSurface({
   );
   const { savePositions, saveViewport, failure, retry } =
     useLayoutPersistence(view);
-  const openCreate = useKnowledgeEditorStore((state) => state.openCreate);
-  const startDrawing = useGraphDrawStore((state) => state.startDrawing);
-  const chooseEndpoint = useGraphDrawStore((state) => state.chooseEndpoint);
-  const drawingActive = useGraphDrawStore((state) => state.active);
-  const activeFilters = useGraphViewStore((state) => state.filters);
-  const filterCount = activeGraphFilterCount(activeFilters);
-  const setFilterSheetOpen = useGraphViewStore(
-    (state) => state.setFilterSheetOpen,
-  );
-  const arrangeRequest = useGraphViewStore((state) => state.arrangeRequest);
-  const lastArrangeRequest = React.useRef(arrangeRequest);
-  const [arrangeOpen, setArrangeOpen] = React.useState(false);
   const lastSignature = React.useRef("");
   const userMoved = React.useRef(false);
   const viewportTimer = React.useRef<number | null>(null);
-
-  React.useEffect(() => {
-    if (arrangeRequest === lastArrangeRequest.current) return;
-    lastArrangeRequest.current = arrangeRequest;
-    setArrangeOpen(true);
-  }, [arrangeRequest]);
 
   const signature = React.useMemo(
     () => flowElementsSignature(initialNodes, initialEdges),
@@ -292,9 +285,7 @@ function PlaygroundSurface({
   }, [signature, initialNodes, initialEdges, setEdges, setNodes]);
 
   // Keep React Flow's visual selection aligned with the canonical selection
-  // store (workspace return, accessible list selection, preserved route
-  // instances). Only produce new arrays when a flag actually changes, and the
-  // store equality guard prevents callback feedback loops.
+  // store (workspace return, accessible list selection, preserved routes).
   React.useEffect(() => {
     setNodes((current) => {
       let changed = false;
@@ -330,7 +321,6 @@ function PlaygroundSurface({
         return next ? { ...node, position: next } : node;
       }),
     );
-    setArrangeOpen(false);
     void savePositions(
       Object.entries(positions).map(([observationId, position]) => ({
         observationId,
@@ -341,22 +331,19 @@ function PlaygroundSurface({
     window.requestAnimationFrame(() => fitView(FIT_OPTIONS));
   }, [fitView, nodes, savePositions, setNodes]);
 
-  const clearGraphSelection = React.useCallback(() => {
-    setNodes((current) =>
-      current.map((node) =>
-        node.selected ? { ...node, selected: false } : node,
-      ),
-    );
-    setEdges((current) =>
-      current.map((edge) =>
-        edge.selected ? { ...edge, selected: false } : edge,
-      ),
-    );
-    clearSelection();
-  }, [clearSelection, setEdges, setNodes]);
+  React.useImperativeHandle(
+    forwardedRef,
+    () => ({
+      fit: () => fitView(FIT_OPTIONS),
+      arrange: arrangeLayout,
+    }),
+    [arrangeLayout, fitView],
+  );
 
   const handleSelectionChange =
-    React.useCallback<OnSelectionChangeFunc<KnowledgeFlowNode, RelationshipFlowEdge>>(
+    React.useCallback<
+      OnSelectionChangeFunc<KnowledgeFlowNode, RelationshipFlowEdge>
+    >(
       ({ nodes: selectedNodes, edges: selectedEdges }) => {
         // React Flow may emit an empty selection during initial hydration or
         // transiently while updating node props. Explicit pane clicks and
@@ -389,37 +376,6 @@ function PlaygroundSurface({
       },
       [setSelection],
     );
-
-  React.useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey)
-        return;
-      if (isTypingTarget(event.target)) return;
-      if (
-        document.querySelector(
-          '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
-        )
-      ) {
-        return;
-      }
-      if (event.key === "Escape") {
-        if (useGraphDrawStore.getState().active) return;
-        clearGraphSelection();
-        return;
-      }
-      if (event.key === "f" || event.key === "F") {
-        event.preventDefault();
-        fitView(FIT_OPTIONS);
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [clearGraphSelection, fitView]);
-
-  // Selection is canonical interaction state shared with the shell inspector
-  // and workspace return navigation. It is invalidated only when the entity is
-  // archived, absent from the active projection, or the session changes. Do not
-  // clear it on view switching or route unmount.
 
   // Search and post-create focus: pan/zoom to the requested entity once its
   // node exists in the projection.
@@ -464,8 +420,8 @@ function PlaygroundSurface({
         "relative h-full w-full",
         view === "sphere" && "bg-canvas",
       )}
-      data-testid="playground-surface"
       data-view={view}
+      data-drawing={String(drawingActive)}
       onPointerDownCapture={markUserViewportChange}
       onWheelCapture={() => {
         userMoved.current = true;
@@ -550,18 +506,209 @@ function PlaygroundSurface({
           style={{ width: 230, height: 156, marginBottom: 26, marginRight: 20 }}
         />
       </ReactFlow>
+      {failure ? (
+        <div
+          role="alert"
+          className="glass-floating absolute right-4 bottom-52 z-20 flex w-fit max-w-[380px] items-center gap-3 rounded-[12px] px-4 py-3 text-ui-sm text-foreground"
+        >
+          <span className="min-w-0 truncate" title={failure.message}>
+            Layout not saved: {failure.message}
+          </span>
+          {failure.retryable ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="h-10 shrink-0 px-3.5 text-ui-sm"
+              onClick={() => void retry()}
+            >
+              Retry save
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+});
 
-      <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-10 flex flex-col items-start gap-2 sm:bottom-4 sm:left-4 sm:right-auto sm:max-w-[calc(100%-280px)]">
+/* ============================================================================
+   Playground surface controller — shared HUD for Canvas and Web
+   ========================================================================== */
+
+function PlaygroundSurface({
+  view,
+  nodes: initialNodes,
+  edges: initialEdges,
+  webNodes,
+  webEdges,
+  nodeCount,
+  relationshipCount,
+  pageInfo,
+  loadedCounts,
+  totalCounts,
+  hasNextPage,
+  isFetchingNextPage,
+  isFetchNextPageError,
+  onLoadMore,
+  viewport,
+  onOpenClusters,
+  onOpenSuggestions,
+  onOpenList,
+}: {
+  view: GraphView;
+  nodes: KnowledgeFlowNode[];
+  edges: RelationshipFlowEdge[];
+  webNodes: readonly GraphNode[];
+  webEdges: readonly GraphEdge[];
+  nodeCount: number;
+  relationshipCount: number;
+  pageInfo?: GraphSnapshot["page"];
+  loadedCounts: { readonly nodes: number; readonly relationships: number };
+  totalCounts: { readonly nodes: number; readonly relationships: number };
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
+  onLoadMore: () => void;
+  viewport: GraphSnapshot["layout"]["viewport"];
+  onOpenClusters: () => void;
+  onOpenSuggestions: () => void;
+  onOpenList: () => void;
+}) {
+  const setSelection = useGraphSelectionStore((state) => state.setSelection);
+  const clearSelection = useGraphSelectionStore((state) => state.clearSelection);
+  const selection = useGraphSelectionStore((state) => state.selection);
+  const focusRequest = useKnowledgeEditorStore((state) => state.focusRequest);
+  const clearFocusRequest = useKnowledgeEditorStore(
+    (state) => state.clearFocusRequest,
+  );
+  const openCreate = useKnowledgeEditorStore((state) => state.openCreate);
+  const startDrawing = useGraphDrawStore((state) => state.startDrawing);
+  const chooseEndpoint = useGraphDrawStore((state) => state.chooseEndpoint);
+  const drawingActive = useGraphDrawStore((state) => state.active);
+  const activeFilters = useGraphViewStore((state) => state.filters);
+  const filterCount = activeGraphFilterCount(activeFilters);
+  const setFilterSheetOpen = useGraphViewStore(
+    (state) => state.setFilterSheetOpen,
+  );
+  const [arrangeOpen, setArrangeOpen] = React.useState(false);
+  const canvasRef = React.useRef<CanvasFlowHandle>(null);
+  const webRef = React.useRef<WebGraphSurfaceHandle>(null);
+
+  const isWeb = view === "web";
+  const persistedView = toPersistedViewKey(view);
+
+  React.useEffect(() => {
+    return useGraphViewStore.subscribe((state, previous) => {
+      if (state.arrangeRequest === previous.arrangeRequest) return;
+      if (isWeb) webRef.current?.fit();
+      else setArrangeOpen(true);
+    });
+  }, [isWeb]);
+
+  // Web focus request: centre and zoom the requested node once it exists.
+  React.useEffect(() => {
+    if (!isWeb || !focusRequest) return;
+    if (!webNodes.some((node) => node.id === focusRequest.entityId)) return;
+    webRef.current?.focusNode(focusRequest.entityId);
+    clearFocusRequest(focusRequest.token);
+  }, [clearFocusRequest, focusRequest, isWeb, webNodes]);
+
+  // Escape clears canonical selection; F fits the active visualisation.
+  React.useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey)
+        return;
+      if (isTypingTarget(event.target)) return;
+      if (
+        document.querySelector(
+          '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+        )
+      ) {
+        return;
+      }
+      if (event.key === "Escape") {
+        if (useGraphDrawStore.getState().active) return;
+        clearSelection();
+        return;
+      }
+      if (event.key === "f" || event.key === "F") {
+        event.preventDefault();
+        if (isWeb) webRef.current?.fit();
+        else canvasRef.current?.fit();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [clearSelection, isWeb]);
+
+  const selectWebNode = React.useCallback(
+    (node: GraphNode) => {
+      if (useGraphDrawStore.getState().active) {
+        chooseEndpoint(node.id);
+        return;
+      }
+      setSelection({
+        type: "node",
+        entityId: node.id,
+        entityKind: node.entityKind,
+      });
+    },
+    [chooseEndpoint, setSelection],
+  );
+
+  const selectWebEdge = React.useCallback(
+    (edge: GraphEdge) => {
+      setSelection({
+        type: "edge",
+        relationshipId: edge.relationshipId,
+        relationshipKind: edge.relationshipKind,
+      });
+    },
+    [setSelection],
+  );
+
+  return (
+    <div
+      className="relative h-full w-full"
+      data-testid="playground-surface"
+      data-view={view}
+      data-drawing={String(drawingActive)}
+    >
+      {isWeb ? (
+        <WebGraphSurface
+          ref={webRef}
+          nodes={webNodes}
+          edges={webEdges}
+          selection={selection}
+          drawingActive={drawingActive}
+          onSelectNode={selectWebNode}
+          onSelectEdge={selectWebEdge}
+          onClearSelection={clearSelection}
+        />
+      ) : (
+        <CanvasFlowSurface
+          ref={canvasRef}
+          view={persistedView}
+          nodes={initialNodes}
+          edges={initialEdges}
+          viewport={viewport}
+          drawingActive={drawingActive}
+          chooseEndpoint={chooseEndpoint}
+          clearSelection={clearSelection}
+        />
+      )}
+
+      <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-30 flex flex-col items-start gap-2 sm:bottom-4 sm:left-4 sm:right-auto sm:max-w-[calc(100%-280px)]">
         <div className="flex max-w-full flex-wrap items-center gap-2">
           <p
             aria-live="polite"
             aria-label="Graph counts"
-            className="glass-float numeric w-fit shrink-0 rounded-full px-3.5 py-1.5 text-caption text-muted-foreground"
+            className="glass-float numeric w-fit shrink-0 rounded-[9px] px-3.5 py-1.5 text-caption text-muted-foreground"
           >
             {nodeCount} nodes · {relationshipCount} relationships
           </p>
           <div
-            className="glass-float pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-2xl px-3.5 py-1.5 text-caption text-muted-foreground"
+            className="glass-float pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-[11px] px-3.5 py-1.5 text-caption text-muted-foreground"
             data-testid="graph-page-status"
             data-loaded-nodes={loadedCounts.nodes}
             data-total-nodes={totalCounts.nodes}
@@ -624,7 +771,7 @@ function PlaygroundSurface({
         {isFetchNextPageError ? (
           <div
             role="alert"
-            className="glass-floating pointer-events-auto flex w-fit max-w-[380px] items-center gap-3 rounded-2xl px-4 py-3 text-ui-sm text-foreground"
+            className="glass-floating pointer-events-auto flex w-fit max-w-[380px] items-center gap-3 rounded-[12px] px-4 py-3 text-ui-sm text-foreground"
             data-testid="graph-load-more-error"
           >
             <span className="min-w-0 flex-1">
@@ -643,50 +790,29 @@ function PlaygroundSurface({
             </Button>
           </div>
         ) : null}
-        {failure ? (
-          <div
-            role="alert"
-            className="glass-floating pointer-events-auto flex w-fit max-w-[380px] items-center gap-3 rounded-2xl px-4 py-3 text-ui-sm text-foreground"
-          >
-            <span className="min-w-0 truncate" title={failure.message}>
-              Layout not saved: {failure.message}
-            </span>
-            {failure.retryable ? (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="h-10 shrink-0 px-3.5 text-ui-sm"
-                onClick={() => void retry()}
-              >
-                Retry save
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
         <div
           className="graph-hud-actions pointer-events-auto flex w-full flex-wrap items-center gap-1.5 sm:w-auto"
           data-testid="graph-hud-actions"
         >
-          <GraphControls className="w-fit" />
+          {isWeb ? null : <GraphControls className="w-fit" />}
           <Button
             type="button"
             variant="secondary"
             size="sm"
-            className="h-11 shrink-0 gap-1.5 px-3.5"
+            className="h-10 shrink-0 gap-1.5 px-3.5"
             data-testid="quick-capture-button"
             onClick={() => openCreate("self-observation")}
             aria-label="Quick capture a personal thought"
             title="Quick capture a personal thought"
           >
-            <Feather className="size-5" strokeWidth={1.7} aria-hidden="true" />
+            <Feather className="size-4" strokeWidth={1.7} aria-hidden="true" />
             Capture
           </Button>
           <Button
             type="button"
-            variant="secondary"
+            variant={drawingActive ? "default" : "secondary"}
             size="sm"
-            className="h-11 shrink-0 gap-1.5 px-3.5"
+            className="h-10 shrink-0 gap-1.5 px-3.5"
             data-testid="draw-self-string-button"
             aria-pressed={drawingActive}
             onClick={() => {
@@ -696,20 +822,20 @@ function PlaygroundSurface({
             aria-label="Draw a Self-String between two nodes"
             title="Draw a Self-String between two nodes"
           >
-            <Link2 className="size-5" strokeWidth={1.7} aria-hidden="true" />
+            <Link2 className="size-4" strokeWidth={1.7} aria-hidden="true" />
             Self-String
           </Button>
           <Button
             type="button"
             variant="secondary"
             size="sm"
-            className="h-11 shrink-0 gap-1.5 px-3.5"
+            className="h-10 shrink-0 gap-1.5 px-3.5"
             data-testid="filters-button"
             onClick={() => setFilterSheetOpen(true)}
             aria-label={`Filter graph${filterCount > 0 ? ` (${filterCount} active)` : ""}`}
             title="Filter graph"
           >
-            <Filter className="size-5" strokeWidth={1.7} aria-hidden="true" />
+            <Filter className="size-4" strokeWidth={1.7} aria-hidden="true" />
             Filters
             {filterCount > 0 ? (
               <Badge tone="solid" className="ml-0.5 px-1.5 py-0">
@@ -721,53 +847,55 @@ function PlaygroundSurface({
             type="button"
             variant="secondary"
             size="sm"
-            className="h-11 shrink-0 gap-1.5 px-3.5"
+            className="h-10 shrink-0 gap-1.5 px-3.5"
             data-testid="clusters-button"
             onClick={onOpenClusters}
             aria-label="Manage clusters"
             title="Manage clusters"
           >
-            <Layers className="size-5" strokeWidth={1.7} aria-hidden="true" />
+            <Layers className="size-4" strokeWidth={1.7} aria-hidden="true" />
             Clusters
           </Button>
           <Button
             type="button"
             variant="secondary"
             size="sm"
-            className="h-11 shrink-0 gap-1.5 px-3.5"
+            className="h-10 shrink-0 gap-1.5 px-3.5"
             data-testid="suggestions-button"
             onClick={onOpenSuggestions}
             aria-label="Open simulated suggestions"
             title="Open simulated suggestions"
           >
-            <Sparkles className="size-5" strokeWidth={1.7} aria-hidden="true" />
+            <Sparkles className="size-4" strokeWidth={1.7} aria-hidden="true" />
             Suggestions
           </Button>
           <Button
             type="button"
             variant="secondary"
             size="sm"
-            className="h-11 shrink-0 gap-1.5 px-3.5"
+            className="h-10 shrink-0 gap-1.5 px-3.5"
             data-testid="list-button"
             onClick={onOpenList}
             aria-label="Open accessible graph list"
             title="Open accessible graph list"
           >
-            <List className="size-5" strokeWidth={1.7} aria-hidden="true" />
+            <List className="size-4" strokeWidth={1.7} aria-hidden="true" />
             List
           </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="h-11 shrink-0 gap-1.5 px-3.5"
-            onClick={() => setArrangeOpen(true)}
-            aria-label="Arrange graph layout"
-            title="Arrange graph layout"
-          >
-            <LayoutGrid className="size-5" strokeWidth={1.7} aria-hidden="true" />
-            Arrange
-          </Button>
+          {isWeb ? null : (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="h-10 shrink-0 gap-1.5 px-3.5"
+              onClick={() => setArrangeOpen(true)}
+              aria-label="Arrange graph layout"
+              title="Arrange graph layout"
+            >
+              <LayoutGrid className="size-4" strokeWidth={1.7} aria-hidden="true" />
+              Arrange
+            </Button>
+          )}
         </div>
       </div>
 
@@ -790,9 +918,12 @@ function PlaygroundSurface({
             </Button>
             <Button
               type="button"
-              variant="secondary"
+              variant="default"
               size="sm"
-              onClick={arrangeLayout}
+              onClick={() => {
+                setArrangeOpen(false);
+                canvasRef.current?.arrange();
+              }}
             >
               Arrange layout
             </Button>
@@ -803,6 +934,10 @@ function PlaygroundSurface({
   );
 }
 
+/* ============================================================================
+   View-specific contextual bars (Focus, Cluster, Sphere)
+   ========================================================================== */
+
 function PlaygroundViewBar({
   view,
   projected,
@@ -810,7 +945,7 @@ function PlaygroundViewBar({
   onOpenClusters,
   onOpenFilters,
 }: {
-  view: GraphViewKey;
+  view: GraphView;
   projected: ProjectedGraphView;
   clusters: readonly Cluster[];
   onOpenClusters: () => void;
@@ -831,7 +966,7 @@ function PlaygroundViewBar({
   const filters = useGraphViewStore((state) => state.filters);
   const clearFilters = useGraphViewStore((state) => state.clearFilters);
 
-  if (view === "canvas") return null;
+  if (view === "canvas" || view === "web") return null;
 
   if (view === "sphere") {
     const selfCount = projected.snapshot.nodes.filter(
@@ -840,15 +975,13 @@ function PlaygroundViewBar({
     const formalCount = projected.snapshot.nodes.length - selfCount;
     return (
       <div
-        className="glass-float pointer-events-none flex w-fit max-w-full flex-wrap items-center justify-center gap-2 justify-self-center self-center rounded-2xl px-3.5 py-2.5 [&_button]:pointer-events-auto"
+        className="glass-float pointer-events-none flex w-fit max-w-full flex-wrap items-center justify-center gap-2 justify-self-center self-center rounded-[12px] px-3.5 py-2.5 [&_button]:pointer-events-auto"
         role="region"
         aria-label="Personal Thinking Sphere view controls"
         data-testid="sphere-view-bar"
       >
         <div className="min-w-0">
-          <p className="label-mono text-subtle-foreground">
-            Personal Thinking Sphere
-          </p>
+          <p className="chapter-overline">Personal Thinking Sphere</p>
           <p className="text-ui-sm text-foreground">
             {selfCount} {selfCount === 1 ? "thought" : "thoughts"} · {formalCount}{" "}
             directly bridged {formalCount === 1 ? "observation" : "observations"}
@@ -876,13 +1009,13 @@ function PlaygroundViewBar({
       : undefined;
     return (
       <div
-        className="glass-float pointer-events-none absolute top-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 [&_button]:pointer-events-auto min-[1400px]:top-4"
+        className="glass-float pointer-events-none absolute top-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-[12px] px-3.5 py-2.5 [&_button]:pointer-events-auto min-[1400px]:top-4"
         role="region"
         aria-label="Focus view controls"
         data-testid="focus-view-bar"
       >
         <div className="min-w-0">
-          <p className="label-mono text-subtle-foreground">
+          <p className="chapter-overline">
             Focus · {focusDepth}-hop neighbourhood
           </p>
           <p className="max-w-[320px] truncate text-ui-sm text-foreground">
@@ -920,13 +1053,13 @@ function PlaygroundViewBar({
   ).length;
   return (
     <div
-      className="glass-float pointer-events-none absolute top-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 [&_button]:pointer-events-auto min-[1400px]:top-4"
+      className="glass-float pointer-events-none absolute top-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-[12px] px-3.5 py-2.5 [&_button]:pointer-events-auto min-[1400px]:top-4"
       role="region"
       aria-label="Cluster view controls"
       data-testid="cluster-view-bar"
     >
       <div className="min-w-0">
-        <p className="label-mono text-subtle-foreground">Cluster view</p>
+        <p className="chapter-overline">Cluster view</p>
         <p className="text-ui-sm text-foreground">
           {clusters.length} {clusters.length === 1 ? "cluster" : "clusters"}
           {activeCollapsed > 0
@@ -958,7 +1091,7 @@ function PlaygroundViewBar({
 function PlaygroundQueryView() {
   const session = useApplicationSession();
   const shell = useShell();
-  const view = shell.view as GraphViewKey;
+  const view: GraphView = shell.view;
   const setView = shell.setView;
   const { query, data, raw, clusters, view: projectedView } =
     usePlaygroundProjection(view);
@@ -1025,9 +1158,9 @@ function PlaygroundQueryView() {
   ]);
 
   // Selection invalidation uses the actual projected destination view: hidden
-  // or filtered entities never remain as invisible interaction state. A
-  // workspace-wide search selection outside the loaded page is kept while
-  // bounded pages load until the target appears in Canvas.
+  // or filtered entities never remain as invisible interaction state. Canvas
+  // and Web both read the canonical Canvas snapshot, so bounded pages load
+  // until the target appears in either view.
   React.useEffect(() => {
     if (!data || !selection) return;
     const selectedId =
@@ -1043,7 +1176,7 @@ function PlaygroundQueryView() {
     if (!loadedInRaw) {
       if (focusRequest?.entityId === selectedId) {
         if (
-          view === "canvas" &&
+          (view === "canvas" || view === "web") &&
           hasNextPage &&
           !isFetchingNextPage &&
           !isFetchNextPageError
@@ -1090,7 +1223,8 @@ function PlaygroundQueryView() {
   // Command palette selection/focus: if the requested entity belongs to the
   // graph but is excluded by the current lens, switch to Canvas. For authorized
   // search results outside the loaded bounded page, incrementally load pages
-  // until the canonical entity is located (or pagination ends).
+  // until the canonical entity is located (or pagination ends). Web reads the
+  // same snapshot, so it also loads bounded pages instead of leaving the view.
   React.useEffect(() => {
     if (!focusRequest || !raw) return;
     const requestedId = focusRequest.entityId;
@@ -1101,8 +1235,9 @@ function PlaygroundQueryView() {
       (link) => link.id === requestedId,
     );
     const inRaw = inRawNode || inRawRelationship;
+    const canPage = view === "canvas" || view === "web";
     if (!inRaw) {
-      if (view !== "canvas") {
+      if (!canPage) {
         setView("canvas");
         return;
       }
@@ -1115,7 +1250,7 @@ function PlaygroundQueryView() {
       clearFocusRequest(focusRequest.token);
       return;
     }
-    if (view !== "canvas") {
+    if (!canPage) {
       const visible = inRawRelationship
         ? data?.snapshot.relationships.some((link) => link.id === requestedId)
         : data?.snapshot.nodes.some((node) => node.id === requestedId);
@@ -1148,8 +1283,8 @@ function PlaygroundQueryView() {
 
   const elements = React.useMemo(
     () =>
-      data ? toFlowElements(data.snapshot, data.projection) : null,
-    [data],
+      data && view !== "web" ? toFlowElements(data.snapshot, data.projection) : null,
+    [data, view],
   );
 
   let content: React.ReactNode;
@@ -1163,7 +1298,7 @@ function PlaygroundQueryView() {
         onRetry={() => void query.refetch()}
       />
     );
-  } else if (data && elements) {
+  } else if (data && (view === "web" || elements)) {
     const { snapshot, projection } = data;
     const loadedNodes = raw?.snapshot.nodes.length ?? 0;
     const loadedRelationships = raw?.snapshot.relationships.length ?? 0;
@@ -1176,8 +1311,10 @@ function PlaygroundQueryView() {
         <PlaygroundSurface
           key={`${session.workspaceId}:${snapshot.layout.id}`}
           view={view}
-          nodes={elements.nodes}
-          edges={elements.edges}
+          nodes={elements?.nodes ?? EMPTY_FLOW_NODES}
+          edges={elements?.edges ?? EMPTY_FLOW_EDGES}
+          webNodes={projection.nodes}
+          webEdges={projection.edges}
           nodeCount={projection.nodes.length}
           relationshipCount={snapshot.counts.relationships}
           pageInfo={raw?.snapshot.page}
@@ -1200,14 +1337,16 @@ function PlaygroundQueryView() {
         />
         {projection.nodes.length === 0 ? (
           <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-4">
-            <p className="glass-float rounded-full px-4 py-2 text-ui-sm text-muted-foreground">
+            <p className="glass-float max-w-[calc(100%-2rem)] rounded-[10px] px-4 py-2 text-center text-ui-sm text-muted-foreground">
               {totalNodes === 0
                 ? "This workspace is empty. Nothing is re-seeded automatically."
                 : view === "sphere"
                   ? "Capture a thought to begin your Personal Thinking Sphere."
                   : filtersActive
                     ? "No observations match these filters."
-                    : "Nothing is visible in this view."}
+                    : view === "web"
+                      ? "Nothing is visible in this web."
+                      : "Nothing is visible in this view."}
             </p>
             <div className="pointer-events-auto flex flex-wrap justify-center gap-2">
               {totalNodes === 0 ? (
@@ -1260,7 +1399,10 @@ function PlaygroundQueryView() {
       data-view={view}
     >
       {content}
-      {view !== "sphere" && projectedView && !query.isPending && !query.isError ? (
+      {!["sphere", "web"].includes(view) &&
+      projectedView &&
+      !query.isPending &&
+      !query.isError ? (
         <PlaygroundViewBar
           view={view}
           projected={projectedView}
@@ -1284,7 +1426,7 @@ function PlaygroundQueryView() {
         ) : null}
       </div>
 
-      {data ? (
+      {data && view !== "web" ? (
         <SelfStringDrawLayer nodes={data.projection.nodes} />
       ) : null}
 
@@ -1329,5 +1471,3 @@ export function PlaygroundCanvas() {
     </ReactFlowProvider>
   );
 }
-
-

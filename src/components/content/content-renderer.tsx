@@ -173,7 +173,7 @@ function BlockContent({
             return (
               <p
                 key={index}
-                className="my-4 max-w-[68ch] break-words text-reading text-muted-foreground"
+                className="my-4 max-w-[70ch] break-words font-serif text-reading leading-[1.82] text-muted-foreground"
               >
                 <Inlines inlines={block.inlines} sources={sources} />
               </p>
@@ -186,7 +186,7 @@ function BlockContent({
             return block.ordered ? (
               <ol
                 key={index}
-                className="my-4 max-w-[68ch] list-decimal space-y-2 pl-6 text-reading text-muted-foreground marker:text-subtle-foreground"
+                className="my-4 max-w-[70ch] list-decimal space-y-2 pl-6 font-serif text-reading leading-[1.8] text-muted-foreground marker:font-mono marker:text-caption marker:text-[var(--accent-ink)]"
               >
                 {block.items.map((item, itemIndex) => (
                   <li key={itemIndex} className="pl-1">
@@ -197,7 +197,7 @@ function BlockContent({
             ) : (
               <ul
                 key={index}
-                className="my-4 max-w-[68ch] list-disc space-y-2 pl-6 text-reading text-muted-foreground marker:text-subtle-foreground"
+                className="my-4 max-w-[70ch] list-disc space-y-2 pl-6 font-serif text-reading leading-[1.8] text-muted-foreground marker:text-subtle-foreground"
               >
                 {block.items.map((item, itemIndex) => (
                   <li key={itemIndex} className="pl-1">
@@ -210,7 +210,7 @@ function BlockContent({
             return (
               <blockquote
                 key={index}
-                className="my-6 max-w-[64ch] rounded-r-xl border-l-2 border-hairline-strong bg-tint py-2 pr-4 pl-5 font-serif text-reading text-foreground italic"
+                className="my-6 max-w-[66ch] rounded-r-[12px] border-l-2 border-[var(--accent-border)] bg-tint py-3 pr-5 pl-5 font-serif text-reading leading-[1.8] text-foreground italic"
               >
                 <p>
                   <Inlines inlines={block.inlines} sources={sources} />
@@ -248,7 +248,7 @@ function BlockContent({
                     {block.language}
                   </p>
                 ) : null}
-                <pre className="scrollbar-subtle overflow-x-auto rounded-xl border border-hairline bg-surface p-4 text-ui-sm leading-relaxed text-foreground">
+                <pre className="scrollbar-subtle overflow-x-auto rounded-[10px] border border-hairline bg-surface-recessed p-4 text-ui-sm leading-relaxed text-foreground">
                   <code className="font-mono">{block.code}</code>
                 </pre>
               </div>
@@ -257,9 +257,9 @@ function BlockContent({
             return (
               <aside
                 key={index}
-                className="glass-inset my-5 rounded-2xl px-4 py-4"
+                className="glass-inset my-5 max-w-[70ch] rounded-[11px] border-l-2 border-l-[var(--accent-border)] px-4 py-4"
               >
-                <p className="label-mono text-subtle-foreground">{block.label}</p>
+                <p className="chapter-overline">{block.label}</p>
                 <BlockContent
                   content={{ schemaVersion: 1, blocks: block.blocks }}
                   sources={sources}

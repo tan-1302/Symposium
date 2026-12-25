@@ -94,21 +94,35 @@ interface CreateDraftMap {
 export function CreateEntityPanel({
   initialKind,
   seedMemberIds,
+  seedTitle,
   onClose,
   registerDirtyGuard,
 }: {
   initialKind: KnowledgeEntityKind;
   seedMemberIds: readonly string[];
+  seedTitle?: string;
   onClose: () => void;
   registerDirtyGuard: (guard: (() => boolean) | null) => void;
 }) {
   const [kind, setKind] = React.useState<KnowledgeEntityKind>(initialKind);
-  const [forms, setForms] = React.useState<CreateDraftMap>(() => ({
-    observation: defaultFormValues("observation"),
-    "self-observation": defaultFormValues("self-observation"),
-    connection: defaultFormValues("connection", seedMemberIds),
-    "self-string": defaultFormValues("self-string", seedMemberIds),
-  }));
+  const [forms, setForms] = React.useState<CreateDraftMap>(() => {
+    const seeded = (target: KnowledgeEntityKind) => {
+      const values = defaultFormValues(target);
+      if (
+        seedTitle &&
+        (target === "observation" || target === "self-observation")
+      ) {
+        return { ...values, title: seedTitle };
+      }
+      return values;
+    };
+    return {
+      observation: seeded("observation"),
+      "self-observation": seeded("self-observation"),
+      connection: defaultFormValues("connection", seedMemberIds),
+      "self-string": defaultFormValues("self-string", seedMemberIds),
+    };
+  });
   const [initialSignatures] = React.useState(() =>
     (Object.keys(forms) as KnowledgeEntityKind[]).map((item) =>
       formSignature(forms[item]),

@@ -1,31 +1,42 @@
 import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
+import { LoaderCircle } from "lucide-react";
 import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
 
+/**
+ * Filled, tactile button system.
+ *
+ * - `default`: filled primary (theme-aware silver, black, espresso, ocean, ...)
+ * - `secondary`: filled elevated surface with a hairline border
+ * - `outline`: calm outlined control for dense toolbars / tertiary actions
+ * - `destructive`: filled danger action with accessible contrast
+ * - `ghost`: quiet tertiary control
+ * - `link`: inline text action
+ *
+ * Radii stay in the 9–10 px instrument range (never pill-shaped by default).
+ * Every button carries `data-pointer` so the global delegated pointer engine
+ * can render a localized reflection without any React state updates.
+ */
 const buttonVariants = cva(
-  "group/button relative inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap font-medium select-none outline-none disabled:pointer-events-none disabled:opacity-55 focus-ring [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "group/button pointer-lit relative inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap font-medium select-none outline-none disabled:pointer-events-none disabled:opacity-50 focus-ring [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default:
-          "glass-primary glass-primary-interactive text-primary-foreground",
-        secondary: "glass glass-interactive text-foreground",
-        outline:
-          "border border-hairline bg-transparent text-foreground transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out-soft)] hover:border-hairline-strong hover:bg-tint active:scale-[0.98] focus-ring",
-        destructive:
-          "border border-danger-border bg-danger-surface text-danger transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out-soft)] hover:bg-danger-hover active:scale-[0.98] focus-ring",
-        ghost:
-          "rounded-full text-muted-foreground transition-[background-color,color,transform] duration-150 ease-[var(--ease-out-soft)] hover:bg-surface-hover/70 hover:text-foreground active:scale-[0.97] active:bg-surface-hover active:duration-100",
-        link: "text-foreground underline-offset-4 hover:underline",
+        default: "button-primary font-semibold",
+        secondary: "button-secondary",
+        outline: "button-outline",
+        destructive: "button-destructive font-semibold",
+        ghost: "button-ghost",
+        link: "rounded-md px-1 text-foreground underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-12 rounded-full px-5 text-ui",
-        sm: "h-11 rounded-full px-4 text-ui-sm",
-        lg: "h-14 rounded-full px-6 text-ui-lg",
-        icon: "size-12 rounded-full",
-        "icon-sm": "size-11 rounded-full",
+        default: "h-11 rounded-[10px] px-5 text-ui-sm",
+        sm: "h-9 rounded-[9px] px-3.5 text-caption",
+        lg: "h-12 rounded-[10px] px-6 text-ui",
+        icon: "size-11 rounded-[10px]",
+        "icon-sm": "size-9 rounded-[9px]",
       },
     },
     defaultVariants: {
@@ -35,28 +46,60 @@ const buttonVariants = cva(
   },
 );
 
-
 function Button({
   className,
   variant,
   size,
   asChild = false,
+  loading = false,
+  children,
+  disabled,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean;
+    /** Preserves button dimensions and announces a genuine pending state. */
+    loading?: boolean;
   }) {
   const Comp = asChild ? Slot : "button";
+
+  if (asChild) {
+    return (
+      <Comp
+        data-slot="button"
+        data-glass=""
+        data-pointer=""
+        data-variant={variant ?? "default"}
+        data-size={size ?? "default"}
+        className={cn(buttonVariants({ variant, size, className }))}
+        {...props}
+      >
+        {children}
+      </Comp>
+    );
+  }
 
   return (
     <Comp
       data-slot="button"
       data-glass=""
+      data-pointer=""
       data-variant={variant ?? "default"}
       data-size={size ?? "default"}
+      aria-busy={loading || undefined}
+      disabled={disabled || loading}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
-    />
+    >
+      {loading ? (
+        <LoaderCircle
+          className="size-4 animate-spin motion-reduce:animate-none"
+          strokeWidth={1.8}
+          aria-hidden="true"
+        />
+      ) : null}
+      {children}
+    </Comp>
   );
 }
 

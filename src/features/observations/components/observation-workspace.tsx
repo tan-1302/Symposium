@@ -595,8 +595,8 @@ export function ObservationWorkspace({ id }: { id: string }) {
                 onClick={(event) => handleSectionNav(event, item.id)}
                 className={
                   active
-                    ? "glass-inset inline-flex h-10 shrink-0 items-center rounded-full px-3.5 text-ui-sm font-medium text-foreground outline-none focus-ring"
-                    : "inline-flex h-10 shrink-0 items-center rounded-full px-3.5 text-ui-sm text-muted-foreground transition-colors hover:bg-surface-hover/70 hover:text-foreground focus-ring"
+                    ? "glass relative inline-flex h-10 shrink-0 items-center rounded-[9px] px-3.5 text-ui-sm font-medium text-foreground outline-none focus-ring"
+                    : "relative inline-flex h-10 shrink-0 items-center rounded-[9px] px-3.5 text-ui-sm text-muted-foreground transition-colors hover:bg-tint hover:text-foreground focus-ring"
                 }
               >
                 {item.label}
@@ -607,7 +607,11 @@ export function ObservationWorkspace({ id }: { id: string }) {
       </nav>
 
       <div className="mx-auto w-full max-w-[1360px] px-5 pb-28 sm:px-8">
-        <div className="motion-rise-enter pt-8 sm:pt-10">
+        <div className="motion-rise-enter relative isolate pt-8 sm:pt-10">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-64 bg-[radial-gradient(60%_100%_at_28%_0%,var(--atmosphere-glow),transparent_75%)]"
+          />
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="outline">{kindLabel}</Badge>
             {!isSelf ? (
@@ -620,12 +624,17 @@ export function ObservationWorkspace({ id }: { id: string }) {
             {archived ? <Badge tone="solid">Archived · read-only</Badge> : null}
           </div>
 
-          <h1 className="mt-4 max-w-[30ch] break-words font-serif text-[2.2rem] leading-[1.12] font-medium tracking-[-0.02em] text-foreground sm:text-[2.6rem]">
+          <p className="chapter-overline mt-6">
+            {isSelf
+              ? "Self-observation manuscript"
+              : "Research manuscript"}
+          </p>
+          <h1 className="mt-4 max-w-[24ch] break-words font-serif text-[clamp(2.35rem,4.8vw,3.65rem)] leading-[1.02] font-medium tracking-[-0.035em] text-foreground">
             {entity.title}
           </h1>
 
           {!isSelf ? (
-            <p className="mt-4 max-w-[66ch] text-reading text-muted-foreground">
+            <p className="mt-4 max-w-[68ch] font-serif text-[1.08rem] leading-[1.75] text-muted-foreground">
               {entity.safeSummary || "No safe summary has been authored yet."}
             </p>
           ) : null}
@@ -643,7 +652,7 @@ export function ObservationWorkspace({ id }: { id: string }) {
             ))}
           </div>
 
-          <dl className="mt-6 flex flex-wrap gap-x-7 gap-y-2 text-ui-sm text-subtle-foreground">
+          <dl className="glass-inset mt-6 flex flex-wrap gap-x-7 gap-y-2 rounded-[10px] px-4 py-3 text-ui-sm text-subtle-foreground">
             <div>
               <dt className="label-mono mr-2 inline">Updated</dt>
               <dd className="inline">{formatIsoDate(entity.updatedAt)}</dd>
@@ -656,14 +665,14 @@ export function ObservationWorkspace({ id }: { id: string }) {
                   : "None"}
               </dd>
             </div>
-            <div>
+            <div className="min-w-0">
               <dt className="label-mono mr-2 inline">Identifier</dt>
-              <dd className="numeric inline">{entity.id}</dd>
+              <dd className="numeric inline break-all">{entity.id}</dd>
             </div>
           </dl>
         </div>
 
-        <div className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,860px)_minmax(260px,300px)] lg:justify-between">
+        <div className="mt-8 grid grid-cols-1 gap-10 border-t border-hairline pt-8 lg:grid-cols-[minmax(0,860px)_minmax(260px,300px)] lg:justify-between">
           <div className="min-w-0">
             {archived ? (
               <p

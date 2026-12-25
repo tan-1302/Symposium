@@ -56,7 +56,8 @@ function NoteCard({
   return (
     <li
       data-testid="note-card"
-      className="surface-card rounded-2xl p-4 transition-colors sm:p-5"
+      data-pointer=""
+      className="surface-card p-4 transition-colors sm:p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
@@ -242,12 +243,16 @@ export function NotesScreen() {
   const items = notes.items;
 
   return (
-    <div data-scroll-region="" className="scrollbar-subtle h-full overflow-x-hidden overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-7 px-5 py-8 sm:px-8 sm:py-12">
-        <header className="flex flex-wrap items-end justify-between gap-4">
+    <div data-scroll-region="" className="scrollbar-subtle relative h-full overflow-x-hidden overflow-y-auto">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(60%_100%_at_20%_0%,var(--atmosphere-glow),transparent_75%)]"
+      />
+      <div className="relative mx-auto flex w-full max-w-5xl flex-col gap-7 px-5 py-8 sm:px-8 sm:py-12">
+        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-hairline pb-7">
           <div>
-            <p className="label-mono text-subtle-foreground">Notebook</p>
-            <h1 className="mt-3 font-serif text-[clamp(2.2rem,4.4vw,2.75rem)] leading-[1.1] font-medium tracking-[-0.02em] text-foreground">
+            <p className="chapter-overline">Notebook · Vol. II</p>
+            <h1 className="mt-3 font-serif text-[clamp(2.2rem,4.4vw,2.9rem)] leading-[1.04] font-medium tracking-[-0.03em] text-foreground">
               Research notebook
             </h1>
             <p className="mt-3 max-w-2xl font-serif text-[18px] leading-[1.7] text-muted-foreground">
@@ -259,6 +264,8 @@ export function NotesScreen() {
           {tab === "notes" ? (
             <Button
               type="button"
+              size="default"
+              className="h-11 gap-2 px-5"
               onClick={() => {
                 setCreateError(null);
                 setCreateOpen(true);
@@ -289,7 +296,7 @@ export function NotesScreen() {
               onClick={() => setTab(value)}
               className={`-mb-px h-11 border-b-2 px-4 text-ui-sm transition-colors focus-ring ${
                 tab === value
-                  ? "border-foreground text-foreground"
+                  ? "border-[var(--accent)] font-medium text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground"
               }`}
             >

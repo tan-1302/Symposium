@@ -26,7 +26,7 @@ function DialogContent({
         <DialogPrimitive.Content
           data-slot="dialog-content"
           className={cn(
-            "dialog-motion glass-dialog pointer-events-auto relative max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-3xl p-6 outline-none scrollbar-subtle sm:max-h-[calc(100dvh-3rem)] sm:p-7",
+            "dialog-motion glass-dialog pointer-events-auto relative max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-[16px] p-6 outline-none scrollbar-subtle sm:max-h-[calc(100dvh-3rem)] sm:p-7",
             className,
           )}
           {...props}
@@ -36,7 +36,8 @@ function DialogContent({
             {showCloseButton ? (
               <DialogPrimitive.Close
                 data-glass=""
-                className="glass glass-interactive absolute top-4 right-4 flex size-11 items-center justify-center rounded-full text-muted-foreground outline-none focus-ring"
+                data-pointer=""
+                className="button-secondary pointer-lit absolute top-4 right-4 flex size-10 items-center justify-center rounded-[9px] text-muted-foreground outline-none focus-ring"
                 aria-label="Close dialog"
               >
                 <X className="size-5" strokeWidth={1.75} />
@@ -57,7 +58,7 @@ function DialogTitle({
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "text-title-lg leading-snug font-semibold tracking-[-0.015em] text-foreground",
+        "font-serif text-[1.42rem] leading-snug font-semibold tracking-[-0.02em] text-foreground",
         className,
       )}
       {...props}

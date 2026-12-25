@@ -726,10 +726,14 @@ function ProfileContent() {
 
   return (
     <PageScroll data-testid="profile-scroll">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-7 pb-24 sm:px-6 lg:py-10">
-        <header className="flex flex-col gap-2">
-          <p className="label-mono text-subtle-foreground">Profile</p>
-          <h1 className="font-serif text-heading-xl font-medium tracking-[-0.02em] text-foreground">
+      <div className="relative isolate mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-7 pb-24 sm:px-6 lg:py-10">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-72 bg-[radial-gradient(65%_100%_at_25%_0%,var(--atmosphere-glow),transparent_75%)]"
+        />
+        <header className="flex flex-col gap-2 border-b border-hairline pb-6">
+          <p className="chapter-overline">Profile · Intellectual identity</p>
+          <h1 className="font-serif text-[clamp(2.2rem,4vw,2.9rem)] leading-[1.06] font-medium tracking-[-0.03em] text-foreground">
             Researcher identity
           </h1>
           <p className="max-w-3xl text-ui leading-relaxed text-muted-foreground">

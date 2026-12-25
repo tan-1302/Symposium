@@ -21,6 +21,8 @@ interface KnowledgeEditorState {
         readonly mode: "create";
         readonly kind: KnowledgeEntityKind;
         readonly seedMemberIds: readonly string[];
+        /** Optional pre-filled title from a curiosity / question entry point. */
+        readonly seedTitle?: string;
       }
     | { readonly mode: "edit"; readonly entityRef: EntityRef }
     | null;
@@ -29,6 +31,7 @@ interface KnowledgeEditorState {
   openCreate: (
     kind?: KnowledgeEntityKind,
     seedMemberIds?: readonly string[],
+    seedTitle?: string,
   ) => void;
   setCreateKind: (kind: KnowledgeEntityKind) => void;
   openEdit: (entityRef: EntityRef) => void;
@@ -45,8 +48,17 @@ export const useKnowledgeEditorStore = create<KnowledgeEditorState>()((set) => (
   intent: null,
   archiveRef: null,
   focusRequest: null,
-  openCreate: (kind = "observation", seedMemberIds = []) =>
-    set({ intent: { mode: "create", kind, seedMemberIds } }),
+  openCreate: (kind = "observation", seedMemberIds = [], seedTitle) =>
+    set({
+      intent: {
+        mode: "create",
+        kind,
+        seedMemberIds,
+        ...(seedTitle && seedTitle.trim().length > 0
+          ? { seedTitle: seedTitle.trim().slice(0, 180) }
+          : {}),
+      },
+    }),
   setCreateKind: (kind) =>
     set((state) => {
       if (state.intent?.mode !== "create") return state;

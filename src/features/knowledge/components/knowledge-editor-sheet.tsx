@@ -30,7 +30,7 @@ export function KnowledgeEditorSheet() {
     ? `archive:${archiveRef.type}:${archiveRef.id}`
     : intent
       ? intent.mode === "create"
-        ? `create:${intent.kind}`
+        ? `create:${intent.kind}:${intent.seedTitle ?? ""}`
         : `edit:${intent.entityRef.type}:${intent.entityRef.id}`
       : "closed";
   const [promptFor, setPromptFor] = React.useState<string | null>(null);
@@ -142,9 +142,10 @@ export function KnowledgeEditorSheet() {
           />
         ) : intent?.mode === "create" ? (
           <CreateEntityPanel
-            key={`create:${intent.kind}:${intent.seedMemberIds.join(",")}`}
+            key={`create:${intent.kind}:${intent.seedMemberIds.join(",")}:${intent.seedTitle ?? ""}`}
             initialKind={intent.kind}
             seedMemberIds={intent.seedMemberIds}
+            seedTitle={intent.seedTitle}
             onClose={dismiss}
             registerDirtyGuard={registerDirtyGuard}
           />

@@ -42,10 +42,10 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
   return (
     <nav
       aria-label="Primary navigation"
-      className={cn("flex flex-col gap-2", collapsed ? "px-3.5" : "px-3.5")}
+      className={cn("flex flex-col gap-1.5", collapsed ? "px-3.5" : "px-3.5")}
     >
       {collapsed ? null : (
-        <p className="label-mono px-4 pt-1 pb-1 text-subtle-foreground">
+        <p className="label-mono px-4 pt-1 pb-2 text-subtle-foreground">
           Workspace
         </p>
       )}
@@ -60,32 +60,43 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
             href={item.href}
             onClick={onNavigate}
             data-glass=""
+            data-pointer=""
             aria-current={active ? "page" : undefined}
             className={cn(
-              "group relative flex h-12 items-center gap-3.5 rounded-2xl text-ui outline-none",
+              "group pointer-lit relative flex h-12 items-center gap-3.5 rounded-[11px] text-ui outline-none",
               "transition-[background-color,color,transform,box-shadow] duration-150",
               "focus-ring",
               collapsed ? "w-12 justify-center px-0" : "px-4",
               active
-                ? "glass font-medium text-foreground"
+                ? "glass font-medium text-foreground shadow-none"
                 : "text-muted-foreground glass-nav",
             )}
           >
-            {active && !collapsed ? (
+            {active ? (
               <span
                 aria-hidden="true"
-                className="absolute inset-y-3 left-1.5 w-[3px] rounded-full bg-foreground"
+                className={cn(
+                  "pointer-events-none absolute rounded-full bg-[var(--accent)]",
+                  collapsed
+                    ? "inset-x-3 bottom-1 h-[2px]"
+                    : "inset-y-3 left-1.5 w-[3px]",
+                )}
               />
             ) : null}
             <item.icon
-              className="size-[22px] shrink-0"
+              className={cn(
+                "size-[21px] shrink-0 transition-colors duration-150",
+                active
+                  ? "text-[var(--accent-ink)]"
+                  : "text-subtle-foreground group-hover:text-foreground",
+              )}
               strokeWidth={1.65}
               aria-hidden="true"
             />
             {collapsed ? (
               <span className="sr-only">{item.label}</span>
             ) : (
-              <span className="truncate">{item.label}</span>
+              <span className="truncate tracking-[-0.008em]">{item.label}</span>
             )}
           </Link>
         );
