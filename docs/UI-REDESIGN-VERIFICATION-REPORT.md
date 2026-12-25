@@ -123,3 +123,12 @@ Graph rendering design: Web viewport transform via CSS `translate/scale` on a co
 4. **Screen recordings** not captured; optional in the assignment.
 5. **Backend theme synchronization** requires a future contract update (see handoff); currently device-local only.
 6. Web selected label near a viewport edge can clip at the SVG boundary when the node sits at the far left/right; hover/selection still show the full title in the inspector and hover label. No functional issue observed.
+
+## 8. Post-merge closeout (2026-12-25)
+
+- **Merge:** local `frontend-dev` fast-forwarded `7df417c → 588993b` (no merge commit, not pushed); `frontend-ui-redesign` preserved at `588993b`; `main`/`backend-dev` untouched; temporary baseline worktree and comparison runners removed.
+- **Owner decision documented:** further Web graph aesthetic improvements deferred; Canvas remains default; Web optional.
+- **Performance comparison:** `docs/UI-REDESIGN-PERF-COMPARISON.md` — no measurable redesign regression established; thresholds unchanged; no code change.
+- **Post-merge essential checks on `frontend-dev` (identical code tree to verified `5430592`):** lint 0 errors / 25 pre-existing warnings; typecheck pass; unit tests 82 files / 555 passed, 1 gated PostgreSQL skip; production build pass. Browser/perf suites not re-run after the docs-only merge.
+- **Remaining limitation / provisional gate:** a clean `verify:fe07-r1` Scenario P run (especially 1000-node focusReady/incremental under quiet conditions) was not obtained; the integrated local checkpoint is therefore **provisional for that performance gate**. No thresholds were lowered and no pass is claimed.
+- **Next:** backend integration and FE-12B may proceed from the integrated `frontend-dev` checkpoint, subject to the owner's review of this provisional performance note.
