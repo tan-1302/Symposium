@@ -117,6 +117,21 @@ function sameNodeData(left: GraphNode, right: GraphNode): boolean {
   );
 }
 
+function sameEdgeData(left: GraphEdge | undefined, right: GraphEdge | undefined): boolean {
+  if (left === right) return true;
+  if (!left || !right) return false;
+  return (
+    left.relationshipId === right.relationshipId &&
+    left.relationshipKind === right.relationshipKind &&
+    left.source === right.source &&
+    left.target === right.target &&
+    left.label === right.label &&
+    left.displayAlias === right.displayAlias &&
+    left.curved === right.curved &&
+    JSON.stringify(left.style ?? null) === JSON.stringify(right.style ?? null)
+  );
+}
+
 /** Keeps React Flow local state in sync without clobbering drag selection. */
 function mergeNodes(
   current: KnowledgeFlowNode[],
@@ -274,13 +289,22 @@ const CanvasFlowSurface = React.forwardRef<
     if (first) return;
     setNodes((current) => mergeNodes(current, initialNodes));
     setEdges((current) => {
-      const selected = new Map(
-        current.map((edge) => [edge.id, Boolean(edge.selected)]),
-      );
-      return initialEdges.map((edge) => ({
-        ...edge,
-        selected: selected.get(edge.id) ?? false,
-      }));
+      const byId = new Map(current.map((edge) => [edge.id, edge]));
+      let changed = current.length !== initialEdges.length;
+      const next = initialEdges.map((edge) => {
+        const previous = byId.get(edge.id);
+        if (
+          previous &&
+          previous.source === edge.source &&
+          previous.target === edge.target &&
+          sameEdgeData(previous.data?.edge, edge.data?.edge)
+        ) {
+          return previous;
+        }
+        changed = true;
+        return { ...edge, selected: previous?.selected ?? false };
+      });
+      return changed ? next : current;
     });
   }, [signature, initialNodes, initialEdges, setEdges, setNodes]);
 

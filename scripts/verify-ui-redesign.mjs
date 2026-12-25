@@ -144,7 +144,6 @@ async function waitForStatus(
         partial: element.getAttribute("data-partial") === "true",
         scope: element.getAttribute("data-scope"),
       };
-      // eslint-disable-next-line no-new-func
       return new Function("data", "expected", `return (${source})(data, expected);`)(
         data,
         value,
@@ -1625,7 +1624,12 @@ async function measureWebPerformance(browser, harness) {
     assert.equal(selection.selected, 1);
     assert.equal(selection.inspector, true);
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(60);
+    await page.waitForFunction(
+      () => document.querySelectorAll(".web-graph-node-group.is-selected").length === 0,
+    );
+    // Let the selection-clear commit and paint settle so the isolated hover
+    // measurement is not charged for the previous interaction.
+    await page.waitForTimeout(320);
 
     // Hover latency: class toggle + connected-path emphasis in the next frame.
     const hover = await page.evaluate(async () => {
