@@ -30,7 +30,7 @@ Implementation of the consolidated UI redesign assignment is **complete** for th
 ### Outstanding / follow-ups (in priority order)
 
 1. **Owner visual inspection** of the running site and `after/` screenshots; adjust only if requested (no further aesthetic work is required by the assignment checklist).
-2. **`verify:fe07-r1` clean pass:** full-suite Scenario P failed on Canvas 100-node `incrementalPageMs` (1145–1341 ms vs unchanged 1000 ms) after Scenarios M/N/O passed. Rerun on a quiet machine (and/or extract unchanged Scenario P into an isolated runner as done for the accepted FE-07 closure). Do not lower thresholds. Web view performance is already independently verified. Record the clean run once obtained.
+2. **`verify:fe07-r1` clean pass:** full-suite Scenario P failed on Canvas 100-node `incrementalPageMs` (1336 / 1145 / 1341 / 1412 ms vs unchanged 1000 ms) after Scenarios M/N/O passed; an isolated unchanged Scenario P attempt also failed (`1325.4 ms`, pan p95 `26.4 ms`). Rerun on a quiet machine (and/or isolated runner as done for the accepted FE-07 closure). Do not lower thresholds. Web view performance is already independently verified. Record the clean run once obtained.
 3. **Optional:** rerun legacy FE-04…FE-11 browser suites if full parity evidence is required; not repeated this session.
 4. **Optional:** capture short recordings of pointer illumination, Web exploration and theme switching (assignment says “where practical”); screenshots are complete.
 5. **Future backend contract:** server-side theme preference sync (see §3).
