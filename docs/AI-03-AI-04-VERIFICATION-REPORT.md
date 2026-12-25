@@ -25,16 +25,43 @@ Part of the AI-03/AI-04 consolidated implementation on `backend-dev`.
 
 ## Live Verification Status
 
-| Requirement | Status | Condition |
-|-------------|--------|-----------|
-| Genuine Groq connectivity | Opt-in | `SYMPOSIUM_LIVE_GROQ=1` + `GROQ_API_KEY` |
-| Genuine model-output evaluation | Opt-in | `SYMPOSIUM_LIVE_GROQ=1` + `GROQ_API_KEY` |
-| Genuine AI-generated Observation | Opt-in | `SYMPOSIUM_LIVE_GROQ=1` + `GROQ_API_KEY` |
-| Genuine AI-generated Connection | Opt-in | `SYMPOSIUM_LIVE_GROQ=1` + `GROQ_API_KEY` |
+| Requirement | Status | Evidence |
+|-------------|--------|----------|
+| Genuine Groq connectivity | PASS | `openai/gpt-oss-120b` responded (HTTP 200) |
+| Genuine model-output evaluation | PASS | Observation and Connection generated with valid structured output |
+| Genuine AI-generated Observation | PASS | Thin-film interference observation: Stage 1 spoiler-free, Stage 2 complete, empty sources |
+| Genuine AI-generated Connection | PASS | Light+music connection: verification=supported, multi-member, empty sourceIds |
 | Genuine PostgreSQL publication | Blocked | Docker unavailable on Windows host |
 | Gated PostgreSQL contract execution | Blocked | Docker unavailable |
-| AI-03 worker end-to-end | Opt-in | `SYMPOSIUM_LIVE_GROQ=1` + credentials + database |
-| AI-04 quota enforcement live test | Opt-in | `SYMPOSIUM_LIVE_GROQ=1` + credentials + database |
+| AI-03 worker end-to-end | Blocked | Docker unavailable (no local Supabase) |
+| AI-04 quota enforcement live test | Blocked | Docker unavailable (no local Supabase) |
+
+## Live Groq Generation Results
+
+### Observation — Thin-film interference
+
+| Field | Result |
+|-------|--------|
+| Model | `openai/gpt-oss-120b` |
+| HTTP status | 200 |
+| Latency | ~2.9s |
+| Total tokens | 3,293 |
+| Stage 1 spoiler-free | Yes (no constructive/destructive interference, phase shifts) |
+| Sources | `[]` (honest model knowledge, no fabricated citations) |
+| Structure | Valid `stage1Schema`/`stage2Schema` |
+
+### Connection — Light and music
+
+| Field | Result |
+|-------|--------|
+| Model | `openai/gpt-oss-120b` |
+| HTTP status | 200 |
+| Latency | ~2.0s |
+| Total tokens | 1,905 |
+| Verification | `supported` |
+| Sources | `[]` (honest model knowledge, no fabricated citations) |
+| Structure | Multi-member (2+ members), not reduced to arbitrary pair |
+
 
 ## Implementation Verification
 
@@ -145,14 +172,15 @@ required.
 
 ## Remaining Limitations
 
-1. **Live Groq verification:** Requires owner-authorized `GROQ_API_KEY` and `SYMPOSIUM_LIVE_GROQ=1`
-2. **Live PostgreSQL testing:** Requires Docker Desktop on Windows host
-3. **Genuine AI-generated content:** Cannot be produced without credentials
-4. **Production build:** Blocked by frontend data-mode configuration (System 1)
-5. **Monthly quota limit:** Implemented in RPC, needs live validation with sustained usage
+1. **Live Groq end-to-end verification:** Completed for Observation and Connection generation. Rate-limited by free tier (8000 TPM) — subsequent calls may be rate-limited.
+2. **Live PostgreSQL testing:** Requires Docker Desktop on Windows host — Docker CLI installed but Docker Desktop daemon not available.
+3. **Production build:** Blocked by frontend data-mode configuration (System 1 responsibility).
+4. **Monthly quota limit:** Implemented in RPC, needs live validation with sustained usage.
+5. **AI-03 worker end-to-end:** Cannot run without local Supabase/PostgreSQL (Docker unavailable).
 
 ## Conclusion
 
 AI-03 and AI-04 implementation is complete at the code level. All deterministic
-verification passes. Live verification is blocked by missing infrastructure
-credentials and Docker availability, not by implementation gaps.
+verification passes (TypeScript, ESLint, 477 tests). Live Groq generation verified
+for Observation and Connection. Live PostgreSQL verification blocked by Docker
+unavailability, not by implementation gaps.
