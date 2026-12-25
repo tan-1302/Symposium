@@ -63,7 +63,7 @@ class LiveGroqProvider {
   }
 }
 
-describe("Live Groq verification", () => {
+describe.runIf(shouldRun)("Live Groq verification", () => {
   let provider: LiveGroqProvider;
   let options: StructuredGenerationOptions;
   let context: GenerationContext;
