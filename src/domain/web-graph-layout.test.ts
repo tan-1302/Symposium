@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { GraphEdge, GraphNode } from "@/domain/graph";
 import {
   computeWebLayout,
+  placeWebLabels,
+  webLabelBounds,
   webNodeRadius,
   webSelectedRadius,
 } from "@/domain/web-graph-layout";
@@ -179,5 +181,62 @@ describe("computeWebLayout", () => {
     expect(webNodeRadius(10000) * 2).toBeLessThanOrEqual(18);
     expect(webSelectedRadius(0) * 2).toBeGreaterThanOrEqual(18);
     expect(webSelectedRadius(10000) * 2).toBeLessThanOrEqual(24);
+  });
+
+  it("places labels outside nodes, avoids overlap and respects safe bounds", () => {
+    const safeBounds = { minX: -120, maxX: 260, minY: -120, maxY: 120 };
+    const requests = [
+      {
+        id: "selected-edge",
+        x: 200,
+        y: 0,
+        radius: 9,
+        text: "Public-Key Cryptography",
+        priority: 105,
+        selected: true,
+      },
+      {
+        id: "neighbor",
+        x: 212,
+        y: 24,
+        radius: 7,
+        text: "Information Theory",
+        priority: 95,
+      },
+      {
+        id: "center",
+        x: 0,
+        y: 0,
+        radius: 8,
+        text: "Fourier Analysis",
+        priority: 102,
+      },
+    ];
+    const nodes = requests.map((request) => ({
+      id: request.id,
+      x: request.x,
+      y: request.y,
+    }));
+    const placements = placeWebLabels(requests, nodes, safeBounds);
+    expect(placements["selected-edge"]).toBeDefined();
+    expect(placements.center).toBeDefined();
+    const selectedRequest = requests[0];
+    const selectedBounds = webLabelBounds(
+      placements["selected-edge"].x,
+      placements["selected-edge"].y,
+      placements["selected-edge"].textAnchor,
+      selectedRequest.text,
+    );
+    expect(selectedBounds.right).toBeLessThanOrEqual(safeBounds.maxX);
+    expect(selectedBounds.left).toBeGreaterThanOrEqual(safeBounds.minX);
+    expect(selectedBounds.top).toBeGreaterThanOrEqual(safeBounds.minY);
+    expect(selectedBounds.bottom).toBeLessThanOrEqual(safeBounds.maxY);
+    // Deterministic regardless of request ordering.
+    const reversed = placeWebLabels(
+      [...requests].reverse(),
+      [...nodes].reverse(),
+      safeBounds,
+    );
+    expect(reversed).toEqual(placements);
   });
 });

@@ -12,15 +12,19 @@ import {
 } from "@/domain/graph";
 import {
   computeWebLayout,
+  placeWebLabels,
+  webLabelBounds,
   webNodeRadius,
   webSelectedRadius,
+  type WebLabelAnchor,
+  type WebLabelPlacement,
   type WebLayout,
   type WebPoint,
 } from "@/domain/web-graph-layout";
 
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 3;
-const INITIAL_FIT_PADDING = 76;
+const INITIAL_FIT_PADDING = 88;
 const HOVER_LABEL_SIZE = 12.5;
 const SELECTED_LABEL_SIZE = 13.5;
 const MAX_EDGE_HIT_LINES = 900;
@@ -325,6 +329,51 @@ export const WebGraphSurface = React.forwardRef<
   }, [nodes, nodeMaps.adjacency, selectionNodeId]);
   labelIdsRef.current = labelIds;
 
+  const labelRequests = React.useMemo(() => {
+    const requests = [];
+    for (const node of nodes) {
+      if (!labelIds.has(node.id)) continue;
+      const point = layout.positions[node.id];
+      if (!point) continue;
+      const degree = nodeMaps.adjacency.get(node.id)?.length ?? 0;
+      const selected = node.id === selectionNodeId;
+      requests.push({
+        id: node.id,
+        x: point.x,
+        y: point.y,
+        radius: selected ? webSelectedRadius(degree) : webNodeRadius(degree),
+        text: titleForNode(node, selected ? 34 : 22),
+        priority: 100 + node.relationshipCount,
+        selected,
+      });
+    }
+    return requests;
+  }, [labelIds, layout.positions, nodeMaps.adjacency, nodes, selectionNodeId]);
+  const labelNodes = React.useMemo(
+    () =>
+      nodes.map((node) => {
+        const point = layout.positions[node.id] ?? { x: 0, y: 0 };
+        return { id: node.id, x: point.x, y: point.y };
+      }),
+    [layout.positions, nodes],
+  );
+  const labelPlacements = React.useMemo(
+    () =>
+      placeWebLabels(labelRequests, labelNodes, {
+        minX: layout.bounds.minX - 28,
+        minY: layout.bounds.minY - 28,
+        maxX: layout.bounds.maxX + 28,
+        maxY: layout.bounds.maxY + 28,
+      }),
+    [labelNodes, labelRequests, layout.bounds],
+  );
+  const labelPlacementsRef = React.useRef<
+    Readonly<Record<string, WebLabelPlacement>>
+  >(labelPlacements);
+  labelPlacementsRef.current = labelPlacements;
+  const labelRequestsRef = React.useRef(labelRequests);
+  labelRequestsRef.current = labelRequests;
+
   const aggregateEdges = edges.length > AGGREGATE_EDGE_THRESHOLD;
   const aggregateRef = React.useRef(aggregateEdges);
   aggregateRef.current = aggregateEdges;
@@ -429,7 +478,7 @@ export const WebGraphSurface = React.forwardRef<
     const zoom = clamp(
       Math.min(width / Math.max(1, paddedWidth), height / Math.max(1, paddedHeight)),
       MIN_ZOOM,
-      1.25,
+      1.6,
     );
     const centerX = (bounds.minX + bounds.maxX) / 2;
     const centerY = (bounds.minY + bounds.maxY) / 2;
@@ -679,14 +728,88 @@ export const WebGraphSurface = React.forwardRef<
       const radius = webSelectedRadius(
         adjacencyRef.current.get(node.id)?.length ?? 0,
       );
-      label.textContent = titleForNode(node, 44);
-      const toRight = point.x >= 0;
-      label.setAttribute(
-        "x",
-        String(point.x + (toRight ? radius + 9 : -(radius + 9))),
+      const text = titleForNode(node, 44);
+      const gap = radius + 9;
+      const preferredRight = point.x * viewportRef.current.zoom + viewportRef.current.tx <=
+        sizeRef.current.width - 180;
+      const outward: WebLabelAnchor = preferredRight ? "start" : "end";
+      const inward: WebLabelAnchor = outward === "start" ? "end" : "start";
+      const candidates: {
+        dx: number;
+        dy: number;
+        anchor: WebLabelAnchor;
+      }[] = [
+        { dx: outward === "start" ? gap : -gap, dy: 4.5, anchor: outward },
+        { dx: inward === "start" ? gap : -gap, dy: 4.5, anchor: inward },
+        { dx: 0, dy: -radius - 15, anchor: "middle" },
+        { dx: 0, dy: radius + 25, anchor: "middle" },
+        {
+          dx: outward === "start" ? gap * 0.86 : -gap * 0.86,
+          dy: -radius * 0.72 - 8,
+          anchor: outward,
+        },
+        {
+          dx: inward === "start" ? gap * 0.86 : -gap * 0.86,
+          dy: radius * 0.8 + 14,
+          anchor: inward,
+        },
+      ];
+      const viewport = viewportRef.current;
+      const { width, height } = sizeRef.current;
+      const staticPlacements = Object.values(labelPlacementsRef.current).filter(
+        (placement) => placement.id !== node.id,
       );
-      label.setAttribute("text-anchor", toRight ? "start" : "end");
-      label.setAttribute("y", String(point.y + 4.5));
+      const fitsViewport = (
+        bounds: { left: number; right: number; top: number; bottom: number },
+      ) => {
+        const left = bounds.left * viewport.zoom + viewport.tx;
+        const right = bounds.right * viewport.zoom + viewport.tx;
+        const top = bounds.top * viewport.zoom + viewport.ty;
+        const bottom = bounds.bottom * viewport.zoom + viewport.ty;
+        return left >= 10 && right <= width - 10 && top >= 10 && bottom <= height - 10;
+      };
+      const overlapsStatic = (bounds: {
+        left: number;
+        right: number;
+        top: number;
+        bottom: number;
+      }) => {
+        for (const placement of staticPlacements) {
+          const request = labelRequestsRef.current.find(
+            (item) => item.id === placement.id,
+          );
+          if (!request) continue;
+          const other = webLabelBounds(
+            placement.x,
+            placement.y,
+            placement.textAnchor,
+            request.text,
+          );
+          if (
+            bounds.left < other.right + 6 &&
+            bounds.right > other.left - 6 &&
+            bounds.top < other.bottom + 5 &&
+            bounds.bottom > other.top - 5
+          ) {
+            return true;
+          }
+        }
+        return false;
+      };
+      let chosen = candidates[0];
+      for (const candidate of candidates) {
+        const x = point.x + candidate.dx;
+        const y = point.y + candidate.dy;
+        const bounds = webLabelBounds(x, y, candidate.anchor, text);
+        if (fitsViewport(bounds) && !overlapsStatic(bounds)) {
+          chosen = candidate;
+          break;
+        }
+      }
+      label.textContent = text;
+      label.setAttribute("x", String(point.x + chosen.dx));
+      label.setAttribute("y", String(point.y + chosen.dy));
+      label.setAttribute("text-anchor", chosen.anchor);
       label.setAttribute("opacity", "1");
       applyLabelScale();
     },
@@ -882,12 +1005,13 @@ export const WebGraphSurface = React.forwardRef<
     >
       <div
         aria-hidden="true"
-        className="canvas-grid pointer-events-none absolute inset-0 opacity-70"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(75%_70%_at_55%_38%,var(--atmosphere-glow),transparent_72%)]"
-      />
+        className="web-atmosphere pointer-events-none absolute inset-0"
+      >
+        <div className="web-atmosphere-nebula" />
+        <div className="web-atmosphere-orbits" />
+        <div className="web-atmosphere-grid" />
+        <div className="web-atmosphere-vignette" />
+      </div>
 
       <svg
         ref={svgRef}
@@ -905,6 +1029,21 @@ export const WebGraphSurface = React.forwardRef<
           pointersRef.current.delete(event.pointerId);
         }}
       >
+        <defs>
+          <radialGradient id="web-node-fill" cx="35%" cy="30%" r="78%">
+            <stop offset="0%" className="web-node-stop-light" />
+            <stop offset="100%" className="web-node-stop-deep" />
+          </radialGradient>
+          <radialGradient
+            id="web-node-fill-selected"
+            cx="35%"
+            cy="30%"
+            r="80%"
+          >
+            <stop offset="0%" className="web-node-selected-stop-light" />
+            <stop offset="100%" className="web-node-selected-stop-deep" />
+          </radialGradient>
+        </defs>
         <rect
           x="-100000"
           y="-100000"
@@ -942,6 +1081,7 @@ export const WebGraphSurface = React.forwardRef<
               const selectedRadius = webSelectedRadius(degree);
               const radius = selected ? selectedRadius : ordinaryRadius;
               const showLabel = labelIds.has(node.id);
+              const placement = showLabel ? labelPlacements[node.id] : undefined;
               const isSelf = node.entityKind === "self-observation";
               return (
                 <g
@@ -951,6 +1091,7 @@ export const WebGraphSurface = React.forwardRef<
                   data-web-node-id={node.id}
                   data-node-id={node.id}
                   data-entity-kind={node.entityKind}
+                  data-origin={node.origin}
                   transform={`translate(${point.x} ${point.y})`}
                   tabIndex={0}
                   role="button"
@@ -985,15 +1126,13 @@ export const WebGraphSurface = React.forwardRef<
                     r={radius}
                     strokeWidth={selected ? 2.4 : 1.7}
                   />
-                  {showLabel ? (
+                  {showLabel && placement ? (
                     <text
                       ref={selected ? selectedLabelRef : undefined}
                       className={`web-graph-label${selected ? " is-selected-label" : ""}${degree > 1 ? " is-priority-label" : ""}`}
-                      x={
-                        point.x >= 0 ? radius + 8 : -(radius + 8)
-                      }
-                      y={4.5}
-                      textAnchor={point.x >= 0 ? "start" : "end"}
+                      x={placement.x - point.x}
+                      y={placement.y - point.y}
+                      textAnchor={placement.textAnchor}
                       fontSize={selected ? SELECTED_LABEL_SIZE : 12.5}
                     >
                       {titleForNode(node, selected ? 34 : 22)}

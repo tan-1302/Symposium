@@ -3089,6 +3089,132 @@ select,
   cursor: grab;
 }
 
+/* Web constellation atmosphere: scientific grid, fine orbital geometry,
+   neutral tonal nebula derived from the active theme's web tokens, and a
+   restrained depth vignette. Static layers only — no continuous animation. */
+.web-atmosphere {
+  background-color: var(--canvas);
+  overflow: hidden;
+}
+
+.web-atmosphere > div {
+  position: absolute;
+  inset: 0;
+}
+
+.web-atmosphere-nebula {
+  background-image:
+    radial-gradient(
+      48% 42% at 48% 44%,
+      color-mix(in srgb, var(--web-node) 8%, transparent) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      36% 30% at 67% 63%,
+      color-mix(in srgb, var(--web-edge) 9%, transparent) 0%,
+      transparent 74%
+    ),
+    radial-gradient(
+      30% 34% at 32% 68%,
+      color-mix(in srgb, var(--web-edge) 6%, transparent) 0%,
+      transparent 76%
+    ),
+    radial-gradient(
+      64% 58% at 53% 43%,
+      var(--atmosphere-glow) 0%,
+      transparent 74%
+    );
+  opacity: 0.72;
+}
+
+.web-atmosphere-orbits {
+  background-image:
+    radial-gradient(
+      closest-side,
+      transparent 98.4%,
+      color-mix(in srgb, var(--web-edge) 9%, transparent) 99.1%,
+      transparent 100%
+    ),
+    radial-gradient(
+      closest-side,
+      transparent 98.7%,
+      color-mix(in srgb, var(--web-node) 7%, transparent) 99.2%,
+      transparent 100%
+    ),
+    radial-gradient(
+      closest-side,
+      transparent 98.8%,
+      color-mix(in srgb, var(--web-edge) 6%, transparent) 99.25%,
+      transparent 100%
+    ),
+    radial-gradient(
+      closest-side,
+      transparent 98.6%,
+      color-mix(in srgb, var(--web-node) 5%, transparent) 99.2%,
+      transparent 100%
+    );
+  background-position:
+    52% 46%,
+    52% 46%,
+    52% 46%,
+    58% 40%;
+  background-repeat: no-repeat;
+  background-size:
+    28% 28%,
+    48% 48%,
+    70% 70%,
+    40% 24%;
+  mask-image: radial-gradient(
+    ellipse 82% 78% at 50% 48%,
+    black 0% 52%,
+    transparent 94%
+  );
+  opacity: 0.46;
+}
+
+.web-atmosphere-grid {
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--web-edge) 5%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--web-edge) 5%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--web-node) 8%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--web-node) 8%, transparent) 1px,
+      transparent 1px
+    );
+  background-size:
+    26px 26px,
+    26px 26px,
+    130px 130px,
+    130px 130px;
+  mask-image: radial-gradient(
+    ellipse 82% 78% at 50% 48%,
+    black 0% 30%,
+    transparent 94%
+  );
+  opacity: 0.6;
+}
+
+.web-atmosphere-vignette {
+  background-image: radial-gradient(
+    ellipse 78% 74% at 50% 48%,
+    transparent 50%,
+    color-mix(in srgb, var(--canvas) 50%, transparent) 100%
+  );
+}
+
 .web-graph-viewport {
   transform-origin: 0 0;
   will-change: transform;
@@ -3106,14 +3232,14 @@ select,
 .web-graph-edge {
   fill: none;
   stroke: var(--web-edge);
-  opacity: 0.55;
+  opacity: 0.46;
   stroke-linecap: round;
   transition: opacity 140ms var(--ease-out-soft), stroke 140ms var(--ease-out-soft);
 }
 
 .web-graph-edge[data-relationship-kind="self-string"] {
   stroke-dasharray: 5 4;
-  opacity: 0.62;
+  opacity: 0.58;
 }
 
 .web-graph-edge-hit {
@@ -3134,15 +3260,46 @@ select,
   stroke-dasharray: 2.8 2.2;
 }
 
+.web-graph-node-group[data-origin="ai_generated"]:not(.is-selected) .web-graph-node-visible {
+  stroke-width: 1.95;
+}
+
 .web-graph-node-group.is-selected .web-graph-node-visible {
-  fill: var(--node-surface-selected);
+  fill: url(#web-node-fill-selected);
   stroke: var(--web-node-selected);
   stroke-width: 2.4;
+}
+
+.web-graph-node-group.is-selected .web-graph-node-visible,
+.web-graph-node-group.is-selected .web-graph-node-ring {
+  filter: drop-shadow(
+    0 0 5px color-mix(in srgb, var(--web-node-selected) 30%, transparent)
+  );
 }
 
 .web-graph-node-group:focus-visible .web-graph-node-visible {
   stroke: var(--focus-ring);
   stroke-width: 3;
+}
+
+.web-node-stop-light {
+  stop-color: color-mix(in srgb, var(--node-surface) 74%, var(--web-node) 26%);
+}
+
+.web-node-stop-deep {
+  stop-color: var(--node-surface);
+}
+
+.web-node-selected-stop-light {
+  stop-color: color-mix(
+    in srgb,
+    var(--node-surface-selected) 68%,
+    var(--web-node-selected) 32%
+  );
+}
+
+.web-node-selected-stop-deep {
+  stop-color: var(--node-surface-selected);
 }
 
 /* Aggregated base edge layers for large constellations: every canonical
@@ -3152,17 +3309,17 @@ select,
   fill: none;
   stroke: var(--web-edge);
   stroke-linecap: round;
-  opacity: 0.55;
+  opacity: 0.46;
   pointer-events: none;
 }
 
 .web-graph-edge-layer[data-kind="self-string"] {
   stroke-dasharray: 5 4;
-  opacity: 0.62;
+  opacity: 0.58;
 }
 
 .web-graph--focusing .web-graph-edge-layer {
-  opacity: 0.12;
+  opacity: 0.1;
 }
 
 .web-graph-highlight-layer {
@@ -3175,7 +3332,7 @@ select,
 }
 
 .web-graph-node-visible {
-  fill: var(--node-surface);
+  fill: url(#web-node-fill);
   stroke: var(--web-node);
   transition: fill 140ms var(--ease-out-soft), stroke 140ms var(--ease-out-soft);
 }
@@ -3183,22 +3340,27 @@ select,
 .web-graph-node-ring {
   fill: none;
   stroke: var(--web-node-selected);
-  opacity: 0.36;
+  opacity: 0.52;
   pointer-events: none;
 }
 
 /* Connected-path emphasis is driven by class toggles on only the related
    elements (O(degree)); everything else is dimmed through the parent flag. */
 .web-graph--focusing .web-graph-node-group {
-  opacity: 0.26;
+  opacity: 0.24;
 }
 
 .web-graph--focusing .web-graph-node-group.is-related {
   opacity: 1;
 }
 
+.web-graph--focusing .web-graph-node-group.is-related:not(.is-selected) .web-graph-node-visible {
+  stroke: var(--web-node-neighbor);
+  stroke-width: 1.95;
+}
+
 .web-graph--focusing .web-graph-edge {
-  opacity: 0.12;
+  opacity: 0.1;
 }
 
 .web-graph--focusing .web-graph-edge.is-related {
@@ -3212,15 +3374,16 @@ select,
 
 .web-graph-label {
   pointer-events: none;
-  paint-order: stroke;
+  paint-order: stroke fill;
   stroke: var(--web-label-bg);
   stroke-linejoin: round;
   stroke-width: 3.5px;
   font-family: var(--font-sans);
   font-size: 12.5px;
-  font-weight: 450;
+  font-weight: 500;
   fill: var(--web-label);
-  letter-spacing: -0.005em;
+  letter-spacing: -0.002em;
+  text-rendering: geometricPrecision;
 }
 
 .web-graph-label.is-priority-label {
@@ -3241,6 +3404,22 @@ select,
   font-family: var(--font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+
+/* Theme-specific atmosphere restraint: Ember stays predominantly black with
+   neutral orbital/grid detail; light themes soften the vignette slightly. */
+[data-theme="ember"] .web-atmosphere-nebula {
+  opacity: 0.36;
+}
+
+[data-theme="ember"] .web-atmosphere-orbits {
+  opacity: 0.32;
+}
+
+[data-theme="obsidian"] .web-atmosphere-nebula,
+[data-theme="abyss"] .web-atmosphere-nebula,
+[data-theme="oxford"] .web-atmosphere-nebula {
+  opacity: 0.72;
 }
 
 /* Pointer highlight only where a real fine pointer exists. */
