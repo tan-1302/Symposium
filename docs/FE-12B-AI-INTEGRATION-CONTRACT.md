@@ -40,10 +40,12 @@ which providers are configured.
     }
   ],
   "defaultProvider": "groq",
-  "defaultModel": "llama-3.1-70b-versatile",
+  "defaultModel": "openai/gpt-oss-120b",
   "supportedModels": [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "llama-3.3-70b-versatile",
     "llama-3.1-8b-instant",
-    "llama-3.1-70b-versatile",
     "llama-3.2-3b-preview",
     "llama-3.2-11b-preview",
     "mixtral-8x7b-32768",
@@ -82,7 +84,7 @@ No Exa API key is required.
 {
   "operation": "observation" | "connection" | "enrich_self" |
                "analyze_string" | "suggest_links" | "refresh",
-  "model": "llama-3.1-70b-versatile",
+  "model": "openai/gpt-oss-120b",
   "prompt": "user-supplied topic or phenomenon",
   "systemPrompt": "optional system instructions",
   "temperature": 0.3,
@@ -326,7 +328,19 @@ lifecycle:
 
 ---
 
-## 15. Example Frontend Flow
+## 15. Operation Type Classification
+
+| Category | Examples | Status |
+|----------|----------|--------|
+| **Actual implemented API operations** (frontend-callable HTTP endpoints) | `GET /api/v1/ai/availability`, `POST /api/v1/ai/generate`, `GET/POST /api/v1/research`, `GET /api/v1/learning/.../reveal` | Available |
+| **Internal service methods** (not HTTP endpoints; server-only) | `GroqProvider.generate()`, `GenerationService.generate()`, `generateObservation()`, `generateStage1()`, `generateStage2()`, `generateConnection()`, `CredentialService.resolveCredentialKey()` | Available (server-side only) |
+| **Test-only generation harnesses** (deterministic mocks, no live provider) | `MockProvider` in unit tests, `scripts/verify-be07-boundary.mjs` | Available (test only) |
+| **Operations requiring AI-03** | Durable job worker, background generation queue | Not started |
+| **Operations requiring AI-04** | Full caching, production usage accounting, unrestricted sponsored generation | Not started |
+
+---
+
+## 16. Example Frontend Flow
 
 ```typescript
 // 1. Check AI availability
@@ -339,7 +353,7 @@ const response = await fetch('/api/v1/ai/generate', {
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
     operation: 'observation',
-    model: 'llama-3.1-70b-versatile',
+    model: 'openai/gpt-oss-120b',
     prompt: 'Thin-film interference in soap bubbles',
     responseFormat: 'json_object',
     requestId: 'user-123-obs-456'

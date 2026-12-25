@@ -17,6 +17,7 @@ import { stage1Schema, stage2Schema, type Stage1, type Stage2 } from "@/domain/r
 import {
   AIProvider,
 } from "@/server/ai/provider";
+import { DEFAULT_GROQ_MODEL } from "@/server/ai/groq-provider";
 
 export interface StructuredGenerationOptions {
   readonly provider: AIProvider;
@@ -55,7 +56,7 @@ export async function generateObservation(
     try {
       const response = await provider.generate({
         operation: "observation",
-        model: "llama-3.1-70b-versatile",
+        model: DEFAULT_GROQ_MODEL,
         prompt: userPrompt,
         systemPrompt,
         temperature: 0.3,
@@ -115,7 +116,7 @@ export async function generateStage1(
     try {
       const response = await provider.generate({
         operation: "observation",
-        model: "llama-3.1-70b-versatile",
+        model: DEFAULT_GROQ_MODEL,
         prompt,
         systemPrompt: buildStage1SystemPrompt(topic, context),
         temperature: 0.4,
@@ -155,7 +156,7 @@ export async function generateStage2(
     try {
       const response = await provider.generate({
         operation: "observation",
-        model: "llama-3.1-70b-versatile",
+        model: DEFAULT_GROQ_MODEL,
         prompt,
         systemPrompt: buildStage2SystemPrompt(topic, context),
         temperature: 0.3,
@@ -217,7 +218,7 @@ export async function generateConnection(
     try {
       const response = await provider.generate({
         operation: "connection",
-        model: "llama-3.1-70b-versatile",
+        model: DEFAULT_GROQ_MODEL,
         prompt,
         systemPrompt: buildConnectionSystemPrompt(topic, memberIds.length, memberSummaries, context),
         temperature: 0.4,

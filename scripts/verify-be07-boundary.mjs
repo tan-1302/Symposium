@@ -13,13 +13,12 @@
  * Usage: npx supabase@3.6.0 db reset && node scripts/verify-be07-boundary.mjs
  */
 
-import { runSql, queryValue, asUser } from "./db/psql.mjs";
+import { runSql, asUser } from "./db/psql.mjs";
 import { createHash } from "node:crypto";
 
 const W = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OWNER = "11111111-1111-4111-8111-111111111111";
 const ENTITY_OBS = "10000000-0000-4000-8000-000000000001";
-const KEY_BASE = createHash("sha256").update("be07-boundary").digest("hex");
 
 const NOTE_CONTENT =
   "jsonb_build_object('schemaVersion',1,'doc',jsonb_build_object('type','doc','content',jsonb_build_array(jsonb_build_object('type','paragraph','content',jsonb_build_array(jsonb_build_object('type','text','text','boundary'))))))";
@@ -394,9 +393,15 @@ async function main() {
       'be07-conc-item') ->> 'id';
   `);
 
+  // Get the current version of the item for optimistic concurrency
+  const concItemVersion = await ownerValue(
+    `select version::text from public.checklist_items where id = '${concItemId}'`,
+  );
+
+  // Concurrent archive (with correct expected version) + create new item
   const archiveSql = `
 begin; ${asUser(OWNER)}
-select workspace_api.archive_checklist_item('${concItemId}'::uuid, 1);
+select workspace_api.archive_checklist_item('${concItemId}'::uuid, ${concItemVersion});
 select pg_sleep(0.5);
 commit;
 `;
@@ -421,12 +426,37 @@ commit;
     concArchiveOk && concCreateOk,
     `archive=${archiveResult.code} create=${createResult.code}`);
 
+  // After both transactions commit:
+  // 1001 original backlinks + concItemId (1) = 1002 before mutation
+  // Archive concItemId (-1) + create new item (+1) = 1002 after mutation
   const concBacklinkTotal = await ownerValue(`
     select (workspace_api.list_checklist_item_backlinks('${W}','observation','${ENTITY_OBS}',100,0) ->> 'total')::text;
   `);
-  record("Backlink total consistent after concurrent mutation",
-    concBacklinkTotal === "1001",
+  record("Backlink total consistent after concurrent mutation (1002)",
+    concBacklinkTotal === "1002",
     `got ${concBacklinkTotal}`);
+
+  // Verify no duplicates after concurrent mutation
+  const concAllIds = await ownerValue(`
+    select coalesce(string_agg(x->>'itemId', ',' order by x->>'itemId'), '')
+      from jsonb_array_elements(
+        workspace_api.list_checklist_item_backlinks('${W}','observation','${ENTITY_OBS}',100,0) -> 'items') x;
+  `);
+  const concIdArray = concAllIds.split(",").filter(Boolean);
+  const concUniqueIds = new Set(concIdArray);
+  record("No duplicate itemIds after concurrent mutation",
+    concIdArray.length === concUniqueIds.size,
+    `total=${concIdArray.length} unique=${concUniqueIds.size}`);
+
+  // Verify the archived item is excluded and new item is included
+  const concArchivedExcluded = await ownerValue(`
+    select count(*)::text from jsonb_array_elements(
+      workspace_api.list_checklist_item_backlinks('${W}','observation','${ENTITY_OBS}',100,0) -> 'items') x
+    where x->>'itemId' = '${concItemId}';
+  `);
+  record("Archived item excluded from backlinks",
+    concArchivedExcluded === "0",
+    `got ${concArchivedExcluded}`);
 
   // --------------------------------------------------------------------------
   // 6. Cleanup

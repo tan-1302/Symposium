@@ -23,8 +23,10 @@ import {
 const GROQ_API_BASE = "https://api.groq.com/openai/v1";
 
 export const SUPPORTED_GROQ_MODELS = [
+  "openai/gpt-oss-120b",
+  "openai/gpt-oss-20b",
+  "llama-3.3-70b-versatile",
   "llama-3.1-8b-instant",
-  "llama-3.1-70b-versatile",
   "llama-3.2-3b-preview",
   "llama-3.2-11b-preview",
   "mixtral-8x7b-32768",
@@ -37,7 +39,7 @@ export function isSupportedGroqModel(model: string): model is SupportedGroqModel
   return SUPPORTED_GROQ_MODELS.includes(model as SupportedGroqModel);
 }
 
-export const DEFAULT_GROQ_MODEL: SupportedGroqModel = "llama-3.1-70b-versatile";
+export const DEFAULT_GROQ_MODEL: SupportedGroqModel = "openai/gpt-oss-120b";
 
 const DEFAULT_MAX_TOKENS = 4096;
 const DEFAULT_TEMPERATURE = 0.3;

@@ -82,7 +82,7 @@ function malformedResponse(): Response {
 function makeRequest(overrides: Partial<AIGenerationRequest> = {}): AIGenerationRequest {
   return {
     operation: "observation",
-    model: "llama-3.1-70b-versatile",
+    model: "openai/gpt-oss-120b",
     prompt: "Generate an observation about thin-film interference.",
     systemPrompt: "You are a research assistant.",
     temperature: 0.3,
@@ -95,7 +95,7 @@ function makeRequest(overrides: Partial<AIGenerationRequest> = {}): AIGeneration
 
 describe("GroqProvider model validation", () => {
   it("supports known Groq models", () => {
-    expect(isSupportedGroqModel("llama-3.1-70b-versatile")).toBe(true);
+    expect(isSupportedGroqModel("openai/gpt-oss-120b")).toBe(true);
     expect(isSupportedGroqModel("llama-3.1-8b-instant")).toBe(true);
     expect(isSupportedGroqModel("mixtral-8x7b-32768")).toBe(true);
     expect(isSupportedGroqModel("gemma-7b-it")).toBe(true);
@@ -119,18 +119,18 @@ describe("GroqProvider model validation", () => {
   });
 
   it("uses the DEFAULT_GROQ_MODEL constant", () => {
-    expect(DEFAULT_GROQ_MODEL).toBe("llama-3.1-70b-versatile");
+    expect(DEFAULT_GROQ_MODEL).toBe("openai/gpt-oss-120b");
   });
 });
 
 describe("GroqProvider successful generation", () => {
   it("returns content, model, usage and finish reason", async () => {
-    mockResponse = successfulGroqResponse("Generated observation content.", "llama-3.1-70b-versatile");
+    mockResponse = successfulGroqResponse("Generated observation content.", "openai/gpt-oss-120b");
     const provider = new GroqProvider(TEST_API_KEY);
     const result = await provider.generate(makeRequest());
 
     expect(result.content).toBe("Generated observation content.");
-    expect(result.model).toBe("llama-3.1-70b-versatile");
+    expect(result.model).toBe("openai/gpt-oss-120b");
     expect(result.usage).toEqual({
       promptTokens: 100,
       completionTokens: 50,
@@ -160,7 +160,7 @@ describe("GroqProvider successful generation", () => {
     );
 
     const body = JSON.parse(mockFetchCalls[0].init.body as string);
-    expect(body.model).toBe("llama-3.1-70b-versatile");
+    expect(body.model).toBe("openai/gpt-oss-120b");
     expect(body.messages[0].role).toBe("system");
     expect(body.messages[0].content).toBe("Custom system prompt");
     expect(body.messages[1].role).toBe("user");
