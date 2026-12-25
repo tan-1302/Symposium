@@ -315,7 +315,7 @@ describe("Observation generation", () => {
     const result = await generateObservation(makeOptions(provider), makeContext());
 
     expect(result.observation.title).toBe("Thin-Film Interference");
-    expect(result.observation.disciplines).toContain("physics");
+    expect((result.observation as unknown as { disciplines: string[] }).disciplines).toContain("physics");
     expect(result.observation.origin).toBe("ai_generated");
     expect(result.observation.status).toBe("draft");
     expect(result.stage1.schemaVersion).toBe(1);
@@ -386,7 +386,7 @@ describe("Stage 2 schema validation", () => {
       claims: [
         {
           ...validStage2.claims[0],
-          verification: "fabricated" as any,
+          verification: "fabricated" as unknown as "supported" | "partial" | "uncertain",
         },
       ],
     };
@@ -399,7 +399,7 @@ describe("Stage 2 schema validation", () => {
       claims: [
         {
           ...validStage2.claims[0],
-          evidenceType: "rumour" as any,
+          evidenceType: "rumour" as unknown as "fact" | "interpretation" | "hypothesis" | "analogy",
         },
       ],
     };
@@ -443,6 +443,7 @@ describe("Member identity handling", () => {
         makeOptions(provider),
         makeContext("Light and Music").topic,
         ["single-member"],
+        [],
       ),
     ).rejects.toThrow(SymposiumError);
   });
@@ -467,6 +468,7 @@ describe("Member identity handling", () => {
         makeOptions(provider),
         makeContext("Light and Music").topic,
         ["id-1", "id-1"],
+        [],
       ),
     ).rejects.toThrow(SymposiumError);
   });
@@ -644,7 +646,7 @@ describe("Unsupported content blocks", () => {
       coreSolution: {
         schemaVersion: 1,
         blocks: [
-          { type: "unknown_block_type" as any, content: "bad" },
+          { type: "unknown_block_type" as unknown as "heading", content: "bad" },
         ],
       },
     };
