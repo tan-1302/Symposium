@@ -1326,6 +1326,29 @@ create or replace function research_api.unlink_source(
   select api.unlink_source(p_workspace_id, p_entity_type, p_entity_id, p_link_id);
 $$;
 
+create or replace function research_api.publish_research_revision(
+  p_workspace_id uuid,
+  p_entity_type text,
+  p_entity_id uuid,
+  p_stage1 jsonb,
+  p_stage2 jsonb,
+  p_provenance jsonb,
+  p_provider text,
+  p_model text,
+  p_prompt_version text,
+  p_schema_version integer,
+  p_created_by uuid,
+  p_source_links jsonb,
+  p_activate boolean
+) returns jsonb language sql security definer set search_path = '' as $$
+  select private.publish_research_revision(
+    p_workspace_id, p_entity_type, p_entity_id, p_stage1, p_stage2,
+    p_provenance, p_provider, p_model, p_prompt_version, p_schema_version,
+    p_created_by, p_source_links, p_activate
+  );
+$$;
+
+
 -- Explicit grants for the new api.* implementations (future functions are
 -- deny-by-default since migration 008) and for every research_api wrapper.
 do $$
@@ -1335,11 +1358,11 @@ begin
   for r in
     select p.oid::regprocedure as signature
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where n.nspname = 'api'
-       and p.proname in (
-         'list_research_revisions', 'get_learning_revision', 'list_research_entries',
-         'create_source', 'list_sources', 'link_source', 'unlink_source'
-       )
+      where n.nspname = 'api'
+        and p.proname in (
+          'list_research_revisions', 'get_learning_revision', 'list_research_entries',
+          'create_source', 'list_sources', 'link_source', 'unlink_source'
+        )
   loop
     execute format('revoke all on function %s from public, anon', r.signature);
     execute format('grant execute on function %s to authenticated, service_role', r.signature);
