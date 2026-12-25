@@ -3708,3 +3708,45 @@ elease_generation_job
 - GROQ_API_KEY not available for live generation testing
 - Docker unavailable for PostgreSQL testing
 - Frontend data-mode configuration blocks production build (System 1)
+
+## FE-12B Integration, Security Corrections, Web Improvement and Overnight Closure (2026-12-26)
+
+**Branch:** frontend-dev
+**Integrated backend checkpoints:** `46ab6ec`, `603d2f461d5d94eafc7bd1cbb4abb3d076c84870c8a0551f2c9dbe42712130f0`
+**Checkpoints:** `94cff7e` (live test gate), `f1da2ba` (merge 46ab6ec), `6d6c771` (forward runtime bridge migration), `959a9c7` (merge 603d2f4), `524db4a` (FE-12B implementation), `a3dc2db` (Web improvement), plus docs/worker-env commit.
+
+### Scope completed
+- Replaced API-mode `UnsupportedGenerationRepository` with `HttpGenerationRepository` using durable AI-03 job endpoints (`POST/GET /api/v1/generation-jobs`, detail, cancel, retry).
+- Added `/api/v1/ai/availability` thinning BE-06 credential/usage policy; UI shows provider status, personal credential, sponsored-only limitation, limits, unobservable worker/live usage honestly.
+- Mode-aware GenerationPanel: real BYOK generation, idempotency, bounded polling (1.5s, 5-min pause + refresh), refresh recovery via job list, cancellation, retry, cache-hit handling, no fabricated API-mode progress percentages; demo branch preserved.
+- Observation and Connection workspaces provide canonical prompt context; connection generation validates/normalizes complete `relationshipDetails`.
+- Rewrote generation worker: service-role `account_api` RPCs, heartbeat, lease/cancel fencing, canonical target/version validation, personal-only Groq credential resolution, validated Stage 1 + complete Stage 2 publication, atomic publication/job-complete/quota-settle/usage-log, retry_wait backoff, cache update, safe errors/logging; runs via `npm run worker:generation` (pinned `npx tsx`).
+- Forward migration `20261225090300_ai03_generation_runtime_bridge.sql`: RichBlocks validator compatibility, quota reserve fix/serialisation/upsert, lease/retry reclaim, cooperative cancel + quota release, lease-fenced finalize, service-role wrappers (job detail/list/target/active/finalize/publish/settle+usage/cache/usage), browser-role revokes, forward-compatible `research_api.publish_research_revision` creation/restriction.
+- Fixed server services to use service-role clients and `account_api` schema with snake_case array-safe RPC parsing; safe error mapping.
+- Fixed AI-02 `structured-generation` model option, full connection prompt, RichBlocks normalization, observation relationshipDetails cleanup.
+- Added Web graph visual improvement separate checkpoint: warped organic component layout with phyllotaxis/circle packing, collision-aware label placement with safe bounds, viewport-aware hover labels, gradient circular nodes, selection glow, refined edges/focus emphasis, theme-neutral scientific atmosphere (grid/orbits/nebula/vignette), fit zoom 145% demo; 26 before/after screenshots across nine themes in `docs/screenshots/web-improvement/`.
+
+### Verification (actual results)
+- `npm run lint`: PASS, 0 errors, 25 pre-existing warnings.
+- `npm run typecheck`: PASS.
+- `npm test`: PASS, 668 passed, 8 skipped (90 files passed, 3 gated files skipped).
+- `npm run verify:fe12a`: PASS, 82 tests.
+- `npm run verify:fe12b`: PASS, 10 tests.
+- API-mode `npm run build`: PASS (exit 0).
+- Demo-mode `npm run build`: PASS (exit 0).
+- `npm run verify:ui-redesign`: PASS, 9 groups incl Web 14 nodes/13 segments and unchanged thresholds; Web perf at 100/500/1000 nodes: initial 68.6/63.3/64.3ms, selection 35/61.7/119.3ms, hover 25.4/39.1/66.8ms, pan 102/83/103 fps p95 8.1ms.
+- `npm run verify:ui-refinement`: PASS, 9 groups.
+- `npm run verify:fe06` and `verify:fe06-r1`: PASS against demo production build.
+- Web before/after captures: `docs/screenshots/web-improvement/{before,after}/` (13 each); all nine themes inspected.
+
+### Blocked live verification (System 1)
+- Docker/PostgreSQL/Supabase/Groq credentials/worker env unavailable locally; no `.env.local`.
+- Gated tests written/ready: `src/tests/integration/postgres-ai-generation.test.ts` (requires `SYMPOSIUM_DB_CONTRACTS=1`, local Supabase URL/publishable key/service role key, DB container).
+- Automatic worker publication, live migration apply against existing DB, genuine worker Groq generation, and API-mode browser E2E remain to be run by owner/System 2.
+
+### Outstanding / handoff
+- `backend-dev` unchanged; sync frontend-dev corrections (`6d6c771`, `524db4a`, worker env commit) into backend-dev after review.
+- Sponsored generation unimplemented (explicit unsupported; no silent fallback).
+- `/api/v1/ai/generate` not implemented; durable jobs used. Live usage counters and worker health not exposed; UI reports honestly.
+- Docs: `docs/FE-12B-HANDOFF.md`, `docs/FE-12B-VERIFICATION-REPORT.md`, `docs/FRONTEND-BACKEND-INTEGRATION-REPORT.md`.
+- Working tree clean; no push/merge to main; no new branches/dependencies (tsx via pinned npx script).

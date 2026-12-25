@@ -21,8 +21,8 @@
  *   npx tsx src/server/generation/worker/index.mjs
  *
  * Environment:
- *   SUPABASE_URL                 — Supabase REST URL
- *   SUPABASE_SERVICE_ROLE_KEY    — service role key (or SUPABASE_SECRET_KEY)
+ *   SUPABASE_URL / SYMPOSIUM_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_URL
+ *   SUPABASE_SERVICE_ROLE_KEY / SYMPOSIUM_SERVICE_ROLE_KEY / SUPABASE_SECRET_KEY
  *   CREDENTIAL_ENCRYPTION_KEYS   — server credential key ring
  *   CREDENTIAL_ENCRYPTION_ACTIVE_KEY_VERSION
  *   LEASE_MINUTES                — lease duration (default 30)
@@ -64,8 +64,10 @@ function readDotEnvLocal() {
 const dotenv = readDotEnvLocal();
 for (const key of [
   "SUPABASE_URL",
+  "SYMPOSIUM_SUPABASE_URL",
   "NEXT_PUBLIC_SUPABASE_URL",
   "SUPABASE_SERVICE_ROLE_KEY",
+  "SYMPOSIUM_SERVICE_ROLE_KEY",
   "SUPABASE_SECRET_KEY",
   "CREDENTIAL_ENCRYPTION_KEYS",
   "CREDENTIAL_ENCRYPTION_ACTIVE_KEY_VERSION",
@@ -88,9 +90,14 @@ const LEASE_MINUTES = parsePositiveInt(process.env.LEASE_MINUTES, 30);
 const POLL_INTERVAL_MS = parsePositiveInt(process.env.POLL_INTERVAL_MS, 2000);
 const GROQ_TOKEN_BUDGET = parsePositiveInt(process.env.GROQ_TOKEN_BUDGET, 8000);
 
-const SUPABASE_URL = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+const SUPABASE_URL =
+  process.env.SUPABASE_URL ??
+  process.env.SYMPOSIUM_SUPABASE_URL ??
+  process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SERVICE_ROLE_KEY =
-  process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SECRET_KEY;
+  process.env.SUPABASE_SERVICE_ROLE_KEY ??
+  process.env.SYMPOSIUM_SERVICE_ROLE_KEY ??
+  process.env.SUPABASE_SECRET_KEY;
 
 const HEARTBEAT_INTERVAL_MS = Math.max(10_000, Math.floor((LEASE_MINUTES * 60_000) / 3));
 

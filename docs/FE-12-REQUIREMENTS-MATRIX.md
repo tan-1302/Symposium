@@ -56,4 +56,24 @@ This matrix distinguishes requirements completed in FE-12A from backend/AI capab
 | Profile statistics spelling | Supplied handoff lists categories but not exact JSON field spelling; mapper accepts documented key candidates and fails closed if required counts absent. Live BE-06 response must be checked during integration. | Confirm against System 2 BE-06 output. |
 | Real auth email verification/password recovery UI | API client implements all BE-02 auth endpoints; UI adds verification-required/resend and recovery password update. Server-side email delivery/SMTP/Mailpit and real recovery callback must be verified live. | System 2 Supabase env + live smoke. |
 | Local browser regression | Demo-mode browser suites were not rerun against the final build in this recovery session (no server running initially). Build + full unit suite pass; affected UI changes are mode-gated and demo copy/testids preserved. | CI / follow-up `verify:fe10`, `verify:fe11`, `verify:regression` with dev server. |
-| AI/generation/clusters/suggestions/live usage/jobs | No HTTP contracts for generation jobs/workers, LLM generation, clusters, suggestions or live usage accounting. API mode installs `Unsupported*Repository` ports and surfaces explicit errors; no demo fallback. | FE-12B / AI backend milestones. |
+| AI/generation/clusters/suggestions/live usage/jobs | **FE-12B addendum (2026-12-26):** AI generation jobs, availability and Stage 2 publication are now integrated on `frontend-dev` (HTTP generation adapter, `/api/v1/ai/availability`, job list/cancel/retry, worker rewrite, forward migration `20261225090300`). Remaining gaps: live PostgreSQL/worker/browser verification on System 2; sponsored generation unsupported; live usage counters unavailable; worker health unobservable; `/api/v1/ai/generate` absent (durable jobs used); clusters/suggestions remain explicit unsupported ports. | FE-12B done; live runtime verification / backend sync outstanding. |
+
+## 4. FE-12B closure addendum (2026-12-26)
+
+- **FE-12B implementation status:** Implemented and deterministically verified on
+  `frontend-dev` at checkpoints `524db4a` and `a3dc2db` (Web improvement separate).
+- **Generation lifecycle:** `queued → generating → retry_wait → succeeded/failed/cancelled`
+  with atomic publication/settlement, lease fencing, cancellation, retry and cache
+  handling. `getJob/listJobs/cancelJob/retryJob` now use live HTTP endpoints.
+- **Security:** Generation/worker RPCs are service-role-only; browser-role calls
+  revoked; Stage 2 stored complete but locked until authorized reveal; safe DTOs
+  exclude prompts/content/secrets.
+- **Web improvement:** separate commit `a3dc2db`; before/after screenshots and
+  performance results in `docs/screenshots/web-improvement/` and
+  `docs/FE-12B-VERIFICATION-REPORT.md`.
+- **Live runtime:** Blocked on System 1 (no Docker/Postgres/Supabase/Groq/worker
+  runtime). Gated `postgres-ai-generation.test.ts` + commands documented in
+  `docs/FE-12B-HANDOFF.md`; do not treat mocks/demo browser tests as genuine
+  live success.
+- **Backend sync:** `backend-dev` unchanged; corrections live only on
+  `frontend-dev` and must be synced after review.
