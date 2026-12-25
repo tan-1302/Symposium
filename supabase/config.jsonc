@@ -16,8 +16,10 @@
     // BE-03 adds `graph_api` (thin wrappers over the graph/management RPCs).
     // BE-04 adds `research_api` (research, sources and learning projections).
     // BE-05 adds `workspace_api` (notes, checklists, collections, activity, attachments).
+    // BE-06 adds `account_api` (profile settings/statistics/credential metadata/sponsorship/usage)
+    // and `admin_api` (admin-only services; each function verifies admin inside the database).
     // `api` (all platform RPCs; includes internal publication) and `private` remain unexposed.
-    "schemas": ["public", "graphql_public", "auth_api", "graph_api", "research_api", "workspace_api"],
+    "schemas": ["public", "graphql_public", "auth_api", "graph_api", "research_api", "workspace_api", "account_api", "admin_api"],
     // Extra schemas to add to the search_path of every request.
     "extra_search_path": ["public", "extensions"],
     // The maximum number of rows returned from a view, table, or stored procedure. Limits payload size

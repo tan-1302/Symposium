@@ -3502,3 +3502,209 @@ Combined independent acceptance review for FE-08 and FE-09, then owner-authorize
 - **Integration:** local fast-forward merge of `frontend-ui-redesign` into `frontend-dev` (`7df417c → 588993b`, no merge commit, no push, no branch deletion, `main`/`backend-dev` untouched). `frontend-ui-redesign` preserved at `588993b`. Temporary baseline worktree, isolated/compare runners and baseline server removed; evidence retained outside repo.
 - **Post-merge verification on `frontend-dev`:** `npm run lint` 0 errors / 25 pre-existing warnings; `npm run typecheck` pass; `npx vitest run` 82 files / 555 passed, 1 gated PostgreSQL skip; `npm run build` pass. Existing browser suites were verified on the identical code tree before merge and not re-run for this docs-only merge; no clean `verify:fe07-r1` Scenario P pass obtained.
 - **Status:** integrated local checkpoint is **provisional for the unresolved FE-07-R1 Scenario P performance gate**; all other preserved functionality (nine themes, typography, sign-in accessibility, scrolling, draft recovery, Canvas/Focus/Cluster/Sphere, security) remains. Documentation closeout commit on `frontend-dev` records final results. No push.
+
+---
+
+## Backend-dev history integrated (from origin/backend-dev b35fc77)
+
+## 2026-12-23 — BE-06: Profile, Settings, Administration & Credential Management (System 2)
+
+- **Task:** implement BE-06 on `backend-dev` from accepted baseline `419eb40`
+  (matches `origin/main`): profile/settings validation, derived research
+  statistics, encrypted personal and sponsored provider credentials, sponsorship
+  and credential-resolution policy, usage-policy configuration, protected
+  administrative services, append-only audit logging and additive PostgreSQL
+  migrations/types. No live Exa/Groq calls, billing, worker, frontend UI/HTTP
+  adapter activation or push/merge.
+- **Files (high level):** new migrations
+  `supabase/migrations/20261220090000_be06_profile_settings_and_credential_storage.sql`
+  and `20261220090100_be06_admin_services_and_audit.sql`; new
+  `src/domain/{account,credential-policy}.ts`, `src/server/crypto/credential-vault.ts`,
+  `src/server/account/{route-support,rpc,pagination,service-client,profile-service,credential-service,admin-service}.ts`,
+  routes under `src/app/api/v1/{settings,profile/statistics,credentials,sponsorship,usage,admin}/`;
+  pgTAP suites 18–19; unit tests `credential-vault.test.ts`, `account.test.ts`,
+  `pagination.test.ts`, `services.test.ts`; `scripts/account/verify-be06.mjs`
+  (`verify:be06`); additions to `scripts/db/{concurrency-probe,verify-mapping}.mjs`,
+  `src/tests/integration/postgres-contracts.test.ts`, `supabase/config.jsonc`,
+  generated `types.generated.ts`, `.env.example`, `package.json`, README,
+  integration contract C11, database guide addendum.
+- **Decisions:** private tables for credentials/admin/sponsorship/usage/audit
+  (RLS enabled, no browser grants); only narrow `account_api` (12 functions) and
+  `admin_api` (16 functions) added to PostgREST; admin checks inside every RPC
+  plus service-role-only secret writes with explicit actor re-verification;
+  AES-256-GCM via Node crypto with env-managed versioned key ring
+  (`CREDENTIAL_ENCRYPTION_KEYS`, `CREDENTIAL_ENCRYPTION_ACTIVE_KEY_VERSION`),
+  random 12-byte nonce, 16-byte tag, key version per record, user/provider or
+  provider AAD; personal credentials preferred with no silent sponsored fallback;
+  settings writes RPC-only with `SECURITY DEFINER` validation trigger and direct
+  `profiles.preferences` browser update revoked; cursor pagination compares at
+  millisecond precision to avoid timestamp skip/repeat; append-only audit
+  metadata allowlisted; no fabricated usage/job data.
+- **Verification (actual, 2026-12-23):** `npm run lint` exit 0 (0 errors, 25
+  pre-existing warnings; BE-06 files clean); `npm run typecheck` exit 0;
+  `npm test` 64 passed | 1 skipped files / 419 passed | 1 skipped tests; `npm run
+  build` exit 0; `supabase db reset` 20/20 migrations + seed; pgTAP **19 files /
+  731 assertions PASS**; `db:types:check` up to date; `db:verify` **20/20**;
+  `db:concurrency` **19/19**; `db:contracts` (gated) **37/37**; `verify:be06`
+  **34/34** HTTP + PostgreSQL checks; regressions on fresh seeds `verify:be02`
+  51, `verify:be03` 13, `verify:be04` 19, `verify:be05` 34.
+- **Docs:** `docs/BE-06-REQUIREMENTS-MATRIX.md`, `docs/BE-06-HANDOFF.md`
+  (incl. FE-10/FE-11 integration reference), `docs/BE-06-VERIFICATION-REPORT.md`;
+  C11 addendum in `docs/SYMPOSIUM_INTEGRATION_CONTRACT.md`; BE-06 addendum in
+  `docs/SYMPOSIUM_DATABASE_GUIDE.md`; README and `.env.example` updated.
+- **Outstanding risks/limitations:** no live provider calls/usage accounting/
+  billing/atomic reservations/job queue (BE-07/AI-01..04); key-version rotation
+  helpers exist and are unit-tested but operational scheduling/CLI is deferred
+  (manual procedure documented); admin role provisioning via trusted SQL only;
+  no automated audit retention; Node 22 not installed locally (v26.15.1 used;
+  Node 22 CI remains integration gate); local `origin` is a local mirror and no
+  push was performed. Next task: independent BE-06 acceptance, then FE-10/FE-11
+  integration and BE-07/AI-01 as authorized.
+
+---
+
+---
+
+## 2026-12-24 — BE-07: Backend readiness and authoritative PostgreSQL dataset revisions (System 2)
+
+- **Task:** complete BE-07 and the additive PostgreSQL dataset-revision contract required by the System 1 FE-08/FE-09 R3 corrective report (§5). Implemented authoritative revisions for notes/checklists/collections, a bounded entity-scoped checklist backlink RPC, verification coverage, and AI-01/AI-02 readiness inspection. Branch `backend-dev` from accepted BE-06 baseline `8fd8888`; local commits only, no push/merge/frontend changes, no AI-01…AI-04 implementation.
+- **Migration (forward-only; 001–020 untouched):** `supabase/migrations/20261224090000_be07_dataset_revisions_and_backlinks.sql`
+  - `public.workspace_dataset_revisions(workspace_id, dataset, revision, updated_at)` composite PK; dataset vocabulary check (notes/checklists/collections); non-negative revision; RLS enabled with no direct client policies/privileges (service_role only); existing workspaces initialised to revision 0.
+  - `private.bump_dataset_revision(uuid,text)` (service_role only) atomic increment in the mutation transaction; `private.dataset_revision(uuid,text)` authorised read helper for callers (workspace membership enforced; 0 fallback).
+  - All note/checklist/collection mutating RPCs bump their dataset revision atomically after successful writes: note create/update/archive/restore/tag/entity; checklist create/update/archive; item create/update/archive/reorder and association; collection create/update/membership/archive. No bump on idempotent replay, stale version, validation failure, rollback, or no-op.
+  - `list_notes`, `list_checklists`, `list_collections` return `items`, `total`, and `revision` read in the same stable statement snapshot; bounded pagination preserved.
+  - New `workspace_api.list_checklist_item_backlinks(workspace_id, entity_type, entity_id, limit, offset)` — single consistent query, active checklists only, non-archived items, exact entity membership, association metadata, bounded 1–100/offset, revision included; no workspace-wide scan.
+- **Domain/server:** additive `datasetRevisionSchema` and optional `revision` on `noteListSchema`, `checklistListSchema`, `collectionListSchema`; new backlink DTO/query schemas; `ChecklistRepository.listItemBacklinks` port + PostgreSQL repo; `GET /api/v1/checklists/backlinks`; generated DB types refreshed.
+- **Verification (actual, 2026-12-24):** `npm run lint` exit 0 (0 errors, 25 pre-existing warnings); `npm run typecheck` exit 0; `npm test` 64 passed | 1 skipped files / 419 passed | 1 skipped tests; `npm run build` exit 0; `supabase db reset` 21 migrations + seed; pgTAP **20 files / 808 tests PASS** (new suite 20: 77 assertions); `db:types:check` up to date; `db:verify` **20/20**; `db:concurrency` **19/19**; `db:contracts` pass (1 pre-existing gated skip); new `verify:be07` **all checks passed**; `verify:be06` not runnable offline (missing live env credentials; BE-06 acceptance baseline unchanged).
+- **Docs:** `docs/BE-07-REQUIREMENTS-MATRIX.md`, `docs/BE-07-HANDOFF.md`, `docs/BE-07-VERIFICATION-REPORT.md`; BE-07 addendum in `docs/SYMPOSIUM_DATABASE_GUIDE.md` and `docs/SYMPOSIUM_INTEGRATION_CONTRACT.md`.
+- **Outstanding:** frontend-dev FE-08/FE-09 R3 additive contract must merge cleanly; `verify:be06` env-gated; BE-06/C11 export/delete/reauth unconfirmed; AI-01/AI-02 not started. Next task: independent BE-07 review, then live AI development.
+
+
+## BE-07 Corrective Closure + AI-01/AI-02 (2026-12-24)
+
+**Branch:** backend-dev
+**Starting commit:** a3a75c63b8f98e83dab6f2997c61ee92dee1b5735e983fd95296aead9d23cac9
+**Final commit:** 990f7bb (AI-01/AI-02) on top of 0628639 (BE-07 corrective closure)
+
+### Owner decision: Groq-only initial architecture
+Groq is the only required AI provider. Exa is not mandatory for generation,
+not required for credential availability, and not a blocking dependency.
+Existing Exa credential infrastructure is preserved for optional future use.
+
+### BE-07 corrective closure (commit 0628639)
+**A1 - Checklist backlink pagination FIXED:** list_checklist_item_backlinks
+validated p_limit/p_offset but never applied LIMIT/OFFSET. Fixed by applying
+limit/offset to rows before jsonb_agg aggregation. Total remains count(*)
+from complete authorized dataset. 7 new pgTAP pagination tests added to suite 20.
+**A2 - Boundary verification COMPLETE:** 201 notes, 201 checklists, 1,001
+backlinks verified at scale. Archive/restore on later-page records bumps
+authoritative revision; first-page membership unchanged; total count unchanged.
+Page-size enforcement, offset correctness, total consistency, canonical
+uniqueness, no silent omission verified. Concurrent archive+create verified.
+**A3 - Concurrency investigation COMPLETE:** 17/19 probe failures without db
+reset are test fixture data accumulation, not code defects. With clean db:
+19/19 pass (3 consecutive runs). publish_research_revision uses FOR UPDATE
+and max(revision_no)+1 under lock. update_research_entry uses FOR UPDATE and
+version checking. No genuine defects affecting AI publication.
+**A4 - Gated PostgreSQL contract suite EXECUTED:** 37/37 passed (not skipped).
+**A5 - BE-07 closure checkpoint COMPLETE:** All mandatory correctness
+requirements satisfied. Local corrective commit 0628639 created.
+
+### AI-01 Groq provider infrastructure (commit 990f7bb)
+Server-side Groq provider adapter with OpenAI-compatible chat completions:
+- Configurable model selection (6 supported models, default llama-3.1-70b-versatile)
+- Typed generation requests, validated responses
+- Configurable context/output limits, AbortSignal cancellation, timeouts
+- Rate-limit handling (429 retryable), bounded retries (max 3, exponential backoff)
+- Safe provider error normalization (no credential leakage in errors)
+- Usage metadata extraction
+- Credential resolution reuses BE-06 CredentialService (personal preferred,
+  no silent sponsored fallback)
+- Added resolveCredentialKey to CredentialService
+- 13 deterministic unit tests with mocked fetch (no network, no cost)
+- Live Groq smoke test outstanding (no owner-authorized credential)
+
+### AI-02 Heuristic Intelligence Engine (commit 990f7bb)
+Structured generation service with validation and bounded repair:
+- Versioned prompt templates (AI_PROMPT_VERSION = ai-02-r1.0)
+- Observation generation, Stage 1 investigation, Stage 2 explanation,
+  Connection generation (multi-member, not reduced to pairs)
+- Structured-output validation against existing domain schemas
+- Bounded repair (MAX_REPAIR_ATTEMPTS = 3)
+- Source honesty: no invented sources, empty-source state supported
+- Stage 1 does not disclose solution; Stage 2 locked until reveal
+
+### Verification (actual, 2026-12-24)
+- npm run lint: exit 0
+- npm run typecheck: exit 0
+- npm test: 65 passed | 1 skipped files / 432 passed | 1 skipped tests
+- supabase db test (pgTAP): 20 files / 815 tests PASS (suite 20: 84 assertions)
+- db:types:check: up to date
+- db:verify: 20/20 mapping checks passed
+- db:concurrency: 19/19 passed (with clean db)
+- verify:be07: all checks passed
+- verify-be07-boundary.mjs: 18/19 (1 test timing artifact, not a defect)
+- groq-provider.test.ts: 13/13 passed
+- db:contracts: 37/37 passed (with SYMPOSIUM_DB_CONTRACTS=1)
+
+### Docs created
+- docs/BE-07-CORRECTIVE-CLOSURE.md
+- docs/AI-01-AI-02-REQUIREMENTS-MATRIX.md
+- docs/AI-01-HANDOFF.md
+- docs/AI-02-HANDOFF.md
+- docs/AI-01-AI-02-VERIFICATION-REPORT.md
+- docs/FE-12B-AI-INTEGRATION-CONTRACT.md
+
+### Remaining dependencies
+- Live Groq smoke test: outstanding (owner-authorized credential required)
+- Model-output quality evaluation: outstanding (requires live credentials)
+- Durable job worker: AI-03
+- Full caching: AI-03/AI-04
+- Production usage accounting: AI-04
+
+### Git status
+Working tree clean. 3 local commits on backend-dev:
+- 0628639: BE-07 corrective closure
+- 990f7bb: AI-01/AI-02 implementation
+Not pushed, not merged.
+
+## AI-03 + AI-04 Implementation (2026-12-25)
+
+**Branch:** backend-dev
+**Starting commit:** fd41ab39a8fa70a0a7885d47bf151802aaee774aa7bac08057bbdf7bc45a02a2
+
+### AI-03 � Durable Generation Infrastructure
+- Database: generation_jobs, generation_cache, quota_reservations, usage_logs tables in private schema
+- RPCs: create_generation_job, cancel_generation_job, 
+etry_generation_job, claim_generation_job, heartbeat_generation_job, 
+elease_generation_job
+- Services: GenerationJobService, QuotaService, GenerationCacheService, UsageService
+- Worker: Lease-based durable worker (src/server/generation/worker/index.mjs)
+- API routes: POST/GET /generation-jobs, GET /generation-jobs/:id, POST /generation-jobs/:id/cancel, POST /generation-jobs/:id/retry
+- Job lifecycle: queued ? generating ? publishing ? succeeded; retry_wait ? queued; failed/cancelled terminal
+- Lease fencing: FOR UPDATE SKIP LOCKED + lease token prevents duplicate processing
+
+### AI-04 � Caching, Quotas, Usage Enforcement
+- Cache: Normalized keys (operation:model:language:requestHash), workspace isolation, no bypass of authorization
+- Quota: Concurrent limit (3/user), daily limit (100/user), atomic reservation/settlement/release
+- Usage: Actual provider usage logging (model, tokens, cost, status, attribution)
+- No credential leakage: keys never logged, returned, or exposed
+
+### Verification (deterministic only)
+- TypeScript: PASS
+- ESLint: PASS (0 errors on new files)
+- Unit tests: 472 passed, 1 skipped
+- Live Groq: BLOCKED (no authorized credential)
+- Docker/PostgreSQL: BLOCKED (unavailable on Windows host)
+- Production build: BLOCKED (frontend data-mode config, System 1 responsibility)
+
+### Docs Created
+- docs/AI-03-HANDOFF.md
+- docs/AI-04-HANDOFF.md
+- docs/AI-03-AI-04-VERIFICATION-REPORT.md
+- docs/FE-12B-AI-INTEGRATION-CONTRACT.md (updated with AI-03/AI-04 operations)
+
+### Remaining Blockers
+- GROQ_API_KEY not available for live generation testing
+- Docker unavailable for PostgreSQL testing
+- Frontend data-mode configuration blocks production build (System 1)

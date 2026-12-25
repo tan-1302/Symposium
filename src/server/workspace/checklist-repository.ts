@@ -8,10 +8,13 @@ import type {
 import type { MutationOptions, UUID } from "@/domain/contracts";
 import {
   checklistItemSchema,
+  checklistItemBacklinkListSchema,
   checklistListSchema,
   checklistSchema,
   type Checklist,
   type ChecklistItem,
+  type ChecklistItemBacklinkList,
+  type ChecklistItemBacklinkQuery,
   type ChecklistList,
   type CreateChecklistInput,
   type CreateChecklistItemInput,
@@ -148,6 +151,26 @@ export class PostgresChecklistRepository implements ChecklistRepository {
       },
       checklistSchema,
       "checklist",
+    );
+  }
+
+  async listItemBacklinkPage(
+    query: ChecklistItemBacklinkQuery,
+    signal?: AbortSignal,
+  ): Promise<ChecklistItemBacklinkList> {
+    abortIfNeeded(signal);
+    return callWorkspaceRpc(
+      this.options.supabase,
+      "list_checklist_item_backlinks",
+      {
+        p_workspace_id: this.options.workspaceId,
+        p_entity_type: query.entityType,
+        p_entity_id: query.entityId,
+        p_limit: query.limit,
+        p_offset: query.offset,
+      },
+      checklistItemBacklinkListSchema,
+      "checklist_item_backlinks",
     );
   }
 }

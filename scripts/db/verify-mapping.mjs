@@ -320,12 +320,50 @@ function collectGeneratedSchemas(source) {
  * narrow exposed RPC surfaces. `api` and `private` must never appear.
  */
 const EXPECTED_GENERATED_SCHEMAS = [
+  "account_api",
+  "admin_api",
   "auth_api",
   "graph_api",
   "graphql_public",
   "public",
   "research_api",
   "workspace_api",
+];
+
+/** BE-06 narrow exposed account RPCs (settings, statistics, credentials, usage). */
+const EXPECTED_ACCOUNT_API_WRAPPERS = [
+  "delete_credential",
+  "get_credential_availability",
+  "get_profile_statistics",
+  "get_settings",
+  "get_sponsorship",
+  "get_usage",
+  "list_credential_ciphertexts",
+  "list_credentials",
+  "load_credential_ciphertext",
+  "resolve_credential_source",
+  "save_credential",
+  "update_settings",
+];
+
+/** BE-06 narrow exposed administration RPCs (every call verifies admin inside DB). */
+const EXPECTED_ADMIN_API_WRAPPERS = [
+  "delete_provider_credential",
+  "get_admin_context",
+  "get_admin_health",
+  "get_admin_settings",
+  "get_admin_usage",
+  "list_audit_events",
+  "list_provider_credential_ciphertexts",
+  "list_provider_status",
+  "list_sponsor_grants",
+  "list_usage_policies",
+  "list_users",
+  "load_provider_credential_ciphertext",
+  "save_provider_credential",
+  "update_admin_settings",
+  "upsert_sponsor_grant",
+  "upsert_usage_policy",
 ];
 
 /** BE-05 narrow exposed workspace RPCs (notes, checklists, collections, attachments). */
@@ -457,6 +495,14 @@ async function verifyGeneratedTypes() {
   const missingWorkspaceWrappers = EXPECTED_WORKSPACE_API_WRAPPERS.filter(
     (name) => !workspaceBody.includes(`"${name}":`),
   );
+  const accountBody = schemas.get("account_api") ?? "";
+  const adminBody = schemas.get("admin_api") ?? "";
+  const missingAccountWrappers = EXPECTED_ACCOUNT_API_WRAPPERS.filter(
+    (name) => !accountBody.includes(`"${name}":`),
+  );
+  const missingAdminWrappers = EXPECTED_ADMIN_API_WRAPPERS.filter(
+    (name) => !adminBody.includes(`"${name}":`),
+  );
   const forbiddenGraphFunctions = FORBIDDEN_GRAPH_API_FUNCTIONS.filter((name) =>
     graphBody.includes(`"${name}":`),
   );
@@ -464,7 +510,9 @@ async function verifyGeneratedTypes() {
     (name) =>
       authBody.includes(`"${name}":`) ||
       graphBody.includes(`"${name}":`) ||
-      researchBody.includes(`"${name}":`),
+      researchBody.includes(`"${name}":`) ||
+      accountBody.includes(`"${name}":`) ||
+      adminBody.includes(`"${name}":`),
   );
 
   const detail =
@@ -486,9 +534,13 @@ async function verifyGeneratedTypes() {
                     ? `research_api wrappers missing: ${missingResearchWrappers.join(", ")}`
                     : missingWorkspaceWrappers.length > 0
                       ? `workspace_api wrappers missing: ${missingWorkspaceWrappers.join(", ")}`
-                      : leakedInternalFunctions.length > 0
-                        ? `internal functions exposed: ${leakedInternalFunctions.join(", ")}`
-                        : `schemas ${schemaNames.join(", ")}; ${EXPECTED_GRAPH_API_WRAPPERS.length} graph_api + ${EXPECTED_RESEARCH_API_WRAPPERS.length} research_api + ${EXPECTED_WORKSPACE_API_WRAPPERS.length} workspace_api wrappers; api/private absent`;
+                      : missingAccountWrappers.length > 0
+                        ? `account_api wrappers missing: ${missingAccountWrappers.join(", ")}`
+                        : missingAdminWrappers.length > 0
+                          ? `admin_api wrappers missing: ${missingAdminWrappers.join(", ")}`
+                          : leakedInternalFunctions.length > 0
+                            ? `internal functions exposed: ${leakedInternalFunctions.join(", ")}`
+                            : `schemas ${schemaNames.join(", ")}; ${EXPECTED_GRAPH_API_WRAPPERS.length} graph_api + ${EXPECTED_RESEARCH_API_WRAPPERS.length} research_api + ${EXPECTED_WORKSPACE_API_WRAPPERS.length} workspace_api + ${EXPECTED_ACCOUNT_API_WRAPPERS.length} account_api + ${EXPECTED_ADMIN_API_WRAPPERS.length} admin_api wrappers; api/private absent`;
 
   record(
     "generated database types describe the migration schema only",
@@ -501,6 +553,8 @@ async function verifyGeneratedTypes() {
       forbiddenGraphFunctions.length === 0 &&
       missingResearchWrappers.length === 0 &&
       missingWorkspaceWrappers.length === 0 &&
+      missingAccountWrappers.length === 0 &&
+      missingAdminWrappers.length === 0 &&
       leakedInternalFunctions.length === 0,
     detail,
   );
@@ -743,6 +797,130 @@ async function verifyWorkspaceSecurityBoundary() {
   );
 }
 
+/**
+ * BE-06 security boundary: private credential/admin/audit tables are not
+ * accessible to browser roles, credential ciphertext RPCs are service-role only,
+ * admin RPCs verify admin inside the database, profiles.preferences direct
+ * writes are revoked, and audit logs are append-only with RLS.
+ */
+async function verifyAccountSecurityBoundary() {
+  const privileges = await queryJson(`
+    select jsonb_build_object(
+      'auth_save_cred', has_function_privilege('authenticated', 'account_api.save_credential(uuid,text,bytea,bytea,bytea,integer,text,text,integer)', 'EXECUTE'),
+      'anon_save_cred', has_function_privilege('anon', 'account_api.save_credential(uuid,text,bytea,bytea,bytea,integer,text,text,integer)', 'EXECUTE'),
+      'svc_save_cred', has_function_privilege('service_role', 'account_api.save_credential(uuid,text,bytea,bytea,bytea,integer,text,text,integer)', 'EXECUTE'),
+      'auth_load_cipher', has_function_privilege('authenticated', 'account_api.load_credential_ciphertext(uuid,text)', 'EXECUTE'),
+      'auth_save_provider', has_function_privilege('authenticated', 'admin_api.save_provider_credential(uuid,text,bytea,bytea,bytea,integer,text,text,integer)', 'EXECUTE'),
+      'svc_save_provider', has_function_privilege('service_role', 'admin_api.save_provider_credential(uuid,text,bytea,bytea,bytea,integer,text,text,integer)', 'EXECUTE'),
+      'auth_provider_cipher', has_function_privilege('authenticated', 'admin_api.load_provider_credential_ciphertext(uuid,text)', 'EXECUTE'),
+      'anon_account_schema', has_schema_privilege('anon', 'account_api', 'USAGE'),
+      'anon_admin_schema', has_schema_privilege('anon', 'admin_api', 'USAGE'),
+      'prefs_update_priv', has_column_privilege('authenticated', 'public.profiles', 'preferences', 'UPDATE'),
+      'browser_private_grants', (
+        select count(*)
+          from unnest(array[
+            to_regclass('private.user_credentials'), to_regclass('private.provider_credentials'),
+            to_regclass('private.admin_roles'), to_regclass('private.sponsor_grants'),
+            to_regclass('private.admin_settings'), to_regclass('private.usage_policies'),
+            to_regclass('private.audit_logs')
+          ]) t(rel)
+          cross join (values ('anon'), ('authenticated')) r(role_name)
+         where has_table_privilege(r.role_name, t.rel, 'SELECT')
+            or has_table_privilege(r.role_name, t.rel, 'INSERT')
+            or has_table_privilege(r.role_name, t.rel, 'UPDATE')
+            or has_table_privilege(r.role_name, t.rel, 'DELETE')
+      )
+    );`);
+
+  const definitions = await queryJson(`
+    select jsonb_build_object(
+      'admin_guards', (
+        select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'admin_api'
+           and p.prokind = 'f'
+           and p.proname not in ('save_provider_credential', 'delete_provider_credential',
+                                 'load_provider_credential_ciphertext', 'list_provider_credential_ciphertexts')
+           and case when p.prokind = 'f' then pg_get_functiondef(p.oid) else '' end like '%require_admin_actor()%'
+      ),
+      'admin_function_count', (
+        select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'admin_api' and p.prokind = 'f'
+      ),
+      'service_actor_rechecked', (
+        select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'admin_api'
+           and p.prokind = 'f'
+           and p.proname in ('save_provider_credential', 'delete_provider_credential',
+                             'load_provider_credential_ciphertext', 'list_provider_credential_ciphertexts')
+           and case when p.prokind = 'f' then pg_get_functiondef(p.oid) else '' end like '%require_admin_id(%'
+      ),
+      'audit_append_trigger', exists (
+        select 1 from pg_trigger t join pg_class c on c.oid = t.tgrelid
+         join pg_namespace n on n.oid = c.relnamespace
+         where n.nspname = 'private' and c.relname = 'audit_logs'
+           and t.tgname = 'audit_logs_append_only_trg' and not t.tgisinternal
+      ),
+      'preferences_trigger', exists (
+        select 1 from pg_trigger t join pg_class c on c.oid = t.tgrelid
+         join pg_namespace n on n.oid = c.relnamespace
+         where n.nspname = 'public' and c.relname = 'profiles'
+           and t.tgname = 'profiles_validate_preferences_trg' and not t.tgisinternal
+      ),
+      'preferences_trigger_definer', (
+        select coalesce(bool_or(p.prosecdef), false)
+          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'private' and p.proname = 'profiles_validate_preferences'
+      ),
+      'preferences_validator_browser_exec', (
+        select coalesce(bool_or(has_function_privilege('authenticated', p.oid, 'EXECUTE')), false)
+          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'private' and p.proname = 'profile_preferences_valid'
+      ),
+      'private_rls_count', (
+        select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+         where n.nspname = 'private'
+           and c.relname in ('user_credentials', 'provider_credentials', 'admin_roles',
+                             'sponsor_grants', 'admin_settings', 'usage_policies', 'audit_logs')
+           and c.relrowsecurity
+      )
+    );`);
+
+  const checks = {
+    serviceOnlyCredentialWrites:
+      privileges.auth_save_cred === false &&
+      privileges.anon_save_cred === false &&
+      privileges.svc_save_cred === true &&
+      privileges.auth_load_cipher === false &&
+      privileges.auth_save_provider === false &&
+      privileges.svc_save_provider === true &&
+      privileges.auth_provider_cipher === false,
+    schemasHiddenFromAnon:
+      privileges.anon_account_schema === false && privileges.anon_admin_schema === false,
+    preferencesDirectWriteRevoked: privileges.prefs_update_priv === false,
+    noBrowserPrivateGrants: privileges.browser_private_grants === 0,
+    adminGuards:
+      definitions.admin_guards === definitions.admin_function_count - 4 &&
+      definitions.service_actor_rechecked === 4,
+    auditAndTriggerPresent:
+      definitions.audit_append_trigger === true &&
+      definitions.preferences_trigger === true &&
+      definitions.preferences_trigger_definer === true &&
+      definitions.preferences_validator_browser_exec === false &&
+      definitions.private_rls_count === 7,
+  };
+  const failed = Object.entries(checks)
+    .filter(([, ok]) => !ok)
+    .map(([name]) => name);
+
+  record(
+    "BE-06: credential, admin and audit security boundary is enforced",
+    failed.length === 0,
+    failed.length === 0
+      ? "service-role-only secrets; admin guards on every admin RPC; preferences grant revoked; private tables RLS; append-only audit"
+      : `failed: ${failed.join(", ")}`,
+  );
+}
+
 async function main() {
   const mapping = await readFile(
     path.join(repoRoot, "src", "domain", "database-mapping.ts"),
@@ -775,6 +953,7 @@ async function main() {
   await verifyManagementState();
   await verifyManagementPreservation();
   await verifyWorkspaceSecurityBoundary();
+  await verifyAccountSecurityBoundary();
 
   const failed = results.filter((result) => !result.ok);
   for (const result of results) {

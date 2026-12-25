@@ -935,6 +935,248 @@ commit;
   await runSql(`delete from private.attachment_cleanup where id = '${cleanupId}';`);
 }
 
+const BE06_ACTOR = "77777777-7777-4777-8777-777777777771";
+const BE06_NONCE = "030405060708090a0b0c0d0e";
+const BE06_TAG = "1002030405060708090a0b0c0d0e0f10";
+
+async function prepareBe06CredentialActor() {
+  await runSql(`
+    insert into auth.users (id, aud, role, email)
+    values ('${BE06_ACTOR}', 'authenticated', 'authenticated', 'be06.concurrency@symposium.local')
+    on conflict (id) do nothing;
+    delete from private.user_credentials where user_id = '${BE06_ACTOR}';
+  `);
+}
+
+async function cleanupBe06CredentialActor() {
+  await runSql(`
+    delete from private.user_credentials where user_id = '${BE06_ACTOR}';
+    delete from auth.users where id = '${BE06_ACTOR}';
+  `);
+}
+
+async function scenarioCredentialReplacementRace() {
+  await prepareBe06CredentialActor();
+  await runSql(`
+begin;
+set local role service_role;
+select account_api.save_credential('${BE06_ACTOR}', 'exa',
+  '\\xaa0102030405060708'::bytea, '\\x${BE06_NONCE}'::bytea, '\\x${BE06_TAG}'::bytea,
+  1, 'aes-256-gcm', 'tail', null);
+commit;
+`);
+  const auditBefore = Number(
+    await queryValue(`
+      select count(*) from private.audit_logs
+       where actor_id = '${BE06_ACTOR}' and target_type = 'user_credential';`),
+  );
+  const replacement = (keyHex) => `
+begin;
+set local role service_role;
+select account_api.save_credential('${BE06_ACTOR}', 'exa',
+  '\\x${keyHex}'::bytea, '\\x${BE06_NONCE}'::bytea, '\\x${BE06_TAG}'::bytea,
+  1, 'aes-256-gcm', 'tail', 1);
+select pg_sleep(0.5);
+commit;
+`;
+  const [first, second] = await runConcurrently(
+    [replacement("bb0102030405060708"), replacement("cc0102030405060708")],
+    60,
+  );
+  const successes = [first, second].filter((session) => session.code === 0);
+  const failures = [first, second].filter((session) => session.code !== 0);
+  const rowCount = await queryValue(`
+    select count(*) from private.user_credentials
+     where user_id = '${BE06_ACTOR}' and provider = 'exa';`);
+  const version = await queryValue(`
+    select version from private.user_credentials
+     where user_id = '${BE06_ACTOR}' and provider = 'exa';`);
+  const auditAfter = Number(
+    await queryValue(`
+      select count(*) from private.audit_logs
+       where actor_id = '${BE06_ACTOR}' and target_type = 'user_credential';`),
+  );
+  const conflict = failures.length === 1 && failures[0].stderr.includes("stale_version");
+
+  record(
+    "concurrent credential replacements at one expectedVersion serialize to one update",
+    successes.length === 1 && conflict && rowCount === "1" && version === "2" &&
+      auditAfter - auditBefore === 1,
+    `successes=${successes.length} row=${rowCount} version=${version} audit_delta=${auditAfter - auditBefore}`,
+  );
+
+  await cleanupBe06CredentialActor();
+}
+
+async function scenarioCredentialUpdateVersusRemoval() {
+  await prepareBe06CredentialActor();
+  await runSql(`
+begin;
+set local role service_role;
+select account_api.save_credential('${BE06_ACTOR}', 'groq',
+  '\\xdd0102030405060708'::bytea, '\\x${BE06_NONCE}'::bytea, '\\x${BE06_TAG}'::bytea,
+  1, 'aes-256-gcm', 'tail', null);
+commit;
+`);
+  const updateSql = `
+begin;
+set local role service_role;
+select account_api.save_credential('${BE06_ACTOR}', 'groq',
+  '\\xee0102030405060708'::bytea, '\\x${BE06_NONCE}'::bytea, '\\x${BE06_TAG}'::bytea,
+  1, 'aes-256-gcm', 'tail', null);
+select pg_sleep(0.3);
+commit;
+`;
+  const removeSql = `
+begin;
+set local role service_role;
+select account_api.delete_credential('${BE06_ACTOR}', 'groq', null);
+select pg_sleep(0.3);
+commit;
+`;
+  const [update, remove] = await runConcurrently([updateSql, removeSql], 60);
+  const state = await queryJson(`
+    select jsonb_build_object(
+      'rows', (select count(*) from private.user_credentials
+                where user_id = '${BE06_ACTOR}' and provider = 'groq'),
+      'version', (select coalesce(max(version), 0) from private.user_credentials
+                   where user_id = '${BE06_ACTOR}' and provider = 'groq')
+    );`);
+  const consistent =
+    (state.rows === 0) || (state.rows === 1 && state.version === 1);
+
+  record(
+    "credential replacement and removal serialize without corrupting the row",
+    update.code === 0 && remove.code === 0 && consistent,
+    `rows=${state.rows} version=${state.version}`,
+  );
+
+  await cleanupBe06CredentialActor();
+}
+
+async function scenarioSponsorGrantRevokeRace() {
+  const target = "22222222-2222-4222-8222-222222222222";
+  await runSql(`
+    delete from private.sponsor_grants
+     where user_id = '${target}' and provider = 'exa';
+  `);
+  await runSql(`
+    insert into private.admin_roles (user_id, role)
+    values ('${OWNER}', 'admin')
+    on conflict (user_id) do nothing;
+  `);
+  const auditBefore = Number(
+    await queryValue(`
+      select count(*) from private.audit_logs
+       where target_type = 'sponsor_grant' and target_id = '${target}';`),
+  );
+  const grantSql = `
+begin;
+set local role authenticated;
+${asUser(OWNER)}
+select admin_api.upsert_sponsor_grant('${target}',
+  '{"provider":"exa","active":true,"dailyUnits":3,"monthlyUnits":50,"concurrencyLimit":1}'::jsonb);
+select pg_sleep(0.5);
+commit;
+`;
+  const revokeSql = `
+begin;
+set local role authenticated;
+${asUser(OWNER)}
+select admin_api.upsert_sponsor_grant('${target}',
+  '{"provider":"exa","active":false}'::jsonb);
+select pg_sleep(0.5);
+commit;
+`;
+  const [grant, revoke] = await runConcurrently([grantSql, revokeSql], 60);
+  const state = await queryJson(`
+    select jsonb_build_object(
+      'rows', (select count(*) from private.sponsor_grants
+                where user_id = '${target}' and provider = 'exa'),
+      'version', (select coalesce(max(version), 0) from private.sponsor_grants
+                   where user_id = '${target}' and provider = 'exa')
+    );`);
+  const auditAfter = Number(
+    await queryValue(`
+      select count(*) from private.audit_logs
+       where target_type = 'sponsor_grant' and target_id = '${target}';`),
+  );
+
+  record(
+    "concurrent sponsorship grant and revocation keep one effective serialized row",
+    grant.code === 0 && revoke.code === 0 && state.rows === 1 && state.version === 2 &&
+      auditAfter - auditBefore === 2,
+    `rows=${state.rows} version=${state.version} audit_delta=${auditAfter - auditBefore}`,
+  );
+
+  await runSql(`
+    delete from private.sponsor_grants
+     where user_id = '${target}' and provider = 'exa';
+  `);
+}
+
+async function scenarioAdminSettingsRace() {
+  await runSql(`
+    insert into private.admin_roles (user_id, role)
+    values ('${OWNER}', 'admin')
+    on conflict (user_id) do nothing;
+  `);
+  const before = await queryJson(`
+    select jsonb_build_object(
+      'version', version,
+      'config', config
+    ) from private.admin_settings where key = 'providers';`);
+  const auditBefore = Number(
+    await queryValue(`
+      select count(*) from private.audit_logs
+       where action = 'admin.settings.updated';`),
+  );
+  const configA = {
+    ...before.config,
+    exa: { ...before.config.exa, enabled: !before.config.exa.enabled },
+  };
+  const configB = {
+    ...before.config,
+    groq: { ...before.config.groq, enabled: !before.config.groq.enabled },
+  };
+  const updateSql = (config) => `
+begin;
+set local role authenticated;
+${asUser(OWNER)}
+select admin_api.update_admin_settings('providers', ${before.version},
+  '${JSON.stringify(config)}'::jsonb);
+select pg_sleep(0.5);
+commit;
+`;
+  const [first, second] = await runConcurrently(
+    [updateSql(configA), updateSql(configB)],
+    60,
+  );
+  const successes = [first, second].filter((session) => session.code === 0);
+  const failures = [first, second].filter((session) => session.code !== 0);
+  const after = await queryJson(`
+    select jsonb_build_object('version', version) from private.admin_settings
+     where key = 'providers';`);
+  const auditAfter = Number(
+    await queryValue(`
+      select count(*) from private.audit_logs
+       where action = 'admin.settings.updated';`),
+  );
+
+  record(
+    "concurrent administrative settings updates at one version reject the loser",
+    successes.length === 1 && failures.length === 1 &&
+      failures[0].stderr.includes("stale_version") &&
+      after.version === before.version + 1 &&
+      auditAfter - auditBefore === 1,
+    `successes=${successes.length} version=${before.version}->${after.version} audit_delta=${auditAfter - auditBefore}`,
+  );
+
+  await runSql(`
+    delete from private.admin_roles where user_id = '${OWNER}';
+  `);
+}
+
 async function main() {
   const reachable = await runSql("select 1;");
   if (reachable.code !== 0) {
@@ -958,6 +1200,10 @@ async function main() {
   await scenarioConcurrentChecklistReorder();
   await scenarioFinalizeVersusRemove();
   await scenarioCleanupVersusFinalize();
+  await scenarioCredentialReplacementRace();
+  await scenarioCredentialUpdateVersusRemoval();
+  await scenarioSponsorGrantRevokeRace();
+  await scenarioAdminSettingsRace();
 
   const failed = results.filter((result) => !result.ok);
   for (const result of results) {
