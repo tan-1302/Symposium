@@ -3455,3 +3455,43 @@ Working tree clean. 3 local commits on backend-dev:
 - 0628639: BE-07 corrective closure
 - 990f7bb: AI-01/AI-02 implementation
 Not pushed, not merged.
+
+## AI-03 + AI-04 Implementation (2026-12-25)
+
+**Branch:** backend-dev
+**Starting commit:** fd41ab39a8fa70a0a7885d47bf151802aaee774aa7bac08057bbdf7bc45a02a2
+
+### AI-03 — Durable Generation Infrastructure
+- Database: generation_jobs, generation_cache, quota_reservations, usage_logs tables in private schema
+- RPCs: create_generation_job, cancel_generation_job, etry_generation_job, claim_generation_job, heartbeat_generation_job, elease_generation_job
+- Services: GenerationJobService, QuotaService, GenerationCacheService, UsageService
+- Worker: Lease-based durable worker (src/server/generation/worker/index.mjs)
+- API routes: POST/GET /generation-jobs, GET /generation-jobs/:id, POST /generation-jobs/:id/cancel, POST /generation-jobs/:id/retry
+- Job lifecycle: queued ? generating ? publishing ? succeeded; retry_wait ? queued; failed/cancelled terminal
+- Lease fencing: FOR UPDATE SKIP LOCKED + lease token prevents duplicate processing
+
+### AI-04 — Caching, Quotas, Usage Enforcement
+- Cache: Normalized keys (operation:model:language:requestHash), workspace isolation, no bypass of authorization
+- Quota: Concurrent limit (3/user), daily limit (100/user), atomic reservation/settlement/release
+- Usage: Actual provider usage logging (model, tokens, cost, status, attribution)
+- No credential leakage: keys never logged, returned, or exposed
+
+### Verification (deterministic only)
+- TypeScript: PASS
+- ESLint: PASS (0 errors on new files)
+- Unit tests: 472 passed, 1 skipped
+- Live Groq: BLOCKED (no authorized credential)
+- Docker/PostgreSQL: BLOCKED (unavailable on Windows host)
+- Production build: BLOCKED (frontend data-mode config, System 1 responsibility)
+
+### Docs Created
+- docs/AI-03-HANDOFF.md
+- docs/AI-04-HANDOFF.md
+- docs/AI-03-AI-04-VERIFICATION-REPORT.md
+- docs/FE-12B-AI-INTEGRATION-CONTRACT.md (updated with AI-03/AI-04 operations)
+
+### Remaining Blockers
+- GROQ_API_KEY not available for live generation testing
+- Docker unavailable for PostgreSQL testing
+- Frontend data-mode configuration blocks production build (System 1)
+

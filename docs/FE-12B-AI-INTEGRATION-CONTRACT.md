@@ -308,27 +308,98 @@ lifecycle:
 |-----------|----------|--------|
 | AI availability | `GET /api/v1/ai/availability` | Available |
 | Credential configuration | BE-06 credential API | Available |
-| Generation request | `POST /api/v1/ai/generate` | Available (needs Groq credential) |
+| Generation request (simulated) | `POST /api/v1/ai/generate` | Available (needs Groq credential) |
+| **Generation job creation** | `POST /api/v1/generation-jobs` | Available (AI-03) |
+| **Generation job detail** | `GET /api/v1/generation-jobs/:id` | Available (AI-03) |
+| **Generation job cancel** | `POST /api/v1/generation-jobs/:id/cancel` | Available (AI-03) |
+| **Generation job retry** | `POST /api/v1/generation-jobs/:id/retry` | Available (AI-03) |
 | Research publication | `POST /api/v1/research` | Available |
 | Research listing | `GET /api/v1/research` | Available |
 | Stage 2 reveal | `GET /api/v1/learning/.../reveal` | Available |
 | Generation job management | `GET/POST /api/v1/ai/generation/jobs` | Available (FE-06 simulated) |
+| **Durable job worker** | Background process | AI-03 (implemented, needs credential) |
+| **Full caching** | Generation cache layer | AI-04 (implemented, needs credential) |
+| **Production usage accounting** | Usage logs | AI-04 (implemented, needs credential) |
+| **Unrestricted sponsored generation** | Awaits usage controls | AI-04 |
+| **Live Groq smoke test** | Owner authorization required | Blocked |
 
 ---
 
-## 14. Operations Awaiting AI-03/AI-04
+## 14. Operations Requiring Live Credentials
 
-| Operation | Status |
-|-----------|--------|
-| Durable job worker (background generation) | AI-03 |
-| Full caching (generation result cache) | AI-03/AI-04 |
-| Production usage accounting | AI-04 |
-| Unrestricted sponsored generation | Awaits usage controls (AI-04) |
-| Live Groq smoke test | Owner authorization required |
+| Operation | Status | Blocker |
+|-----------|--------|---------|
+| Durable job worker (background generation) | Implemented | Needs GROQ_API_KEY + DATABASE_URL |
+| Full caching (generation result cache) | Implemented | Needs live usage to validate |
+| Production usage accounting | Implemented | Needs live provider usage data |
+| Unrestricted sponsored generation | Awaits usage controls | AI-04 policy |
+| Live Groq smoke test | Blocked | Owner-authorized credential |
 
 ---
 
-## 15. Operation Type Classification
+## 15. Generation Job API Contracts
+
+### POST `/api/v1/generation-jobs`
+
+**Request:**
+```json
+{
+  "operation": "observation" | "connection" | "enrich_self" | "analyze_string" | "suggest_links" | "refresh",
+  "model": "openai/gpt-oss-120b",
+  "prompt": "user-supplied topic",
+  "targetEntityType": "observation" | "connection",
+  "targetEntityId": "uuid",
+  "expectedEntityVersion": 1,
+  "language": "en",
+  "providerMode": "byok" | "sponsored",
+  "maxAttempts": 3
+}
+```
+**Headers:** `Idempotency-Key: <required, 8-128 chars>`
+
+**Response (202):**
+```json
+{
+  "id": "uuid",
+  "state": "queued",
+  "operation": "observation",
+  "target": { "type": "observation", "id": "uuid" },
+  "result": null,
+  "safeErrorCode": null,
+  "retryable": true,
+  "updatedAt": "ISO-8601",
+  "cacheHit": false
+}
+```
+
+### GET `/api/v1/generation-jobs/:id`
+
+**Response (200):**
+```json
+{
+  "id": "uuid",
+  "state": "queued" | "generating" | "retry_wait" | "succeeded" | "failed" | "cancelled",
+  "operation": "observation",
+  "target": { "type": "observation", "id": "uuid" } | null,
+  "result": { "type": "observation", "id": "uuid" } | null,
+  "safeErrorCode": "string" | null,
+  "retryable": true | false,
+  "updatedAt": "ISO-8601",
+  "cacheHit": false
+}
+```
+
+### POST `/api/v1/generation-jobs/:id/cancel`
+
+**Response (200):** `{ "id": "uuid", "state": "cancelled" }`
+
+### POST `/api/v1/generation-jobs/:id/retry`
+
+**Response (200):** Same as GET job detail with state `queued`
+
+---
+
+## 16. Operation Type Classification
 
 | Category | Examples | Status |
 |----------|----------|--------|
@@ -337,6 +408,14 @@ lifecycle:
 | **Test-only generation harnesses** (deterministic mocks, no live provider) | `MockProvider` in unit tests, `scripts/verify-be07-boundary.mjs` | Available (test only) |
 | **Operations requiring AI-03** | Durable job worker, background generation queue | Not started |
 | **Operations requiring AI-04** | Full caching, production usage accounting, unrestricted sponsored generation | Not started |
+
+| Category | Examples | Status |
+|----------|----------|--------|
+| **Actual implemented API operations** (frontend-callable HTTP endpoints) | `GET /api/v1/ai/availability`, `POST /api/v1/ai/generate`, `POST/GET /api/v1/generation-jobs`, `GET /api/v1/generation-jobs/:id`, `POST /api/v1/generation-jobs/:id/cancel`, `POST /api/v1/generation-jobs/:id/retry`, `GET/POST /api/v1/research`, `GET /api/v1/learning/.../reveal` | Available |
+| **Internal service methods** (not HTTP endpoints; server-only) | `GroqProvider.generate()`, `GenerationService.generate()`, `generateObservation()`, `generateStage1()`, `generateStage2()`, `generateConnection()`, `GenerationJobService`, `QuotaService`, `GenerationCacheService`, `UsageService`, `CredentialService.resolveCredentialKey()` | Available (server-side only) |
+| **Test-only generation harnesses** (deterministic mocks, no live provider) | `MockProvider` in unit tests, `scripts/verify-be07-boundary.mjs` | Available (test only) |
+| **Durable job worker** | Background process script | Implemented (AI-03), needs credentials |
+| **Operations requiring live credentials** | Live Groq generation, usage accounting, cache validation | Blocked (no GROQ_API_KEY) |
 
 ---
 
@@ -347,35 +426,28 @@ lifecycle:
 const availability = await fetch('/api/v1/ai/availability').then(r => r.json());
 // => { providers: [{ provider: "groq", available: true, source: "personal" }], exaRequired: false }
 
-// 2. Generate an observation
-const response = await fetch('/api/v1/ai/generate', {
+// 2. Submit a generation job
+const response = await fetch('/api/v1/generation-jobs', {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
+  headers: {
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'user-123-obs-456',
+  },
   body: JSON.stringify({
     operation: 'observation',
     model: 'openai/gpt-oss-120b',
     prompt: 'Thin-film interference in soap bubbles',
     responseFormat: 'json_object',
-    requestId: 'user-123-obs-456'
   })
 });
+const { id: jobId, state } = await response.json();
+// => { id: "uuid", state: "queued", ... }
 
-const { content, usage, finishReason } = await response.json();
-// content is a JSON string with stage1 (unlocked) and stage2 (locked)
+// 3. Poll job status
+const jobResponse = await fetch(`/api/v1/generation-jobs/${jobId}`);
+const job = await jobResponse.json();
+// => { id, state: "succeeded", result: { type: "observation", id: "uuid" }, ... }
 
-// 3. Publish research
-const research = await fetch('/api/v1/research', {
-  method: 'POST',
-  body: JSON.stringify({
-    entityRef: { type: 'observation', id: obsId },
-    type: 'investigation',
-    content: { ... }
-  })
-});
-
-// 4. Reveal Stage 2 (when authorized)
-const revealed = await fetch(
-  `/api/v1/learning/observation/${obsId}/reveal?revisionId=${revId}`
-).then(r => r.json());
-// => { stage2: { state: 'revealed', content: { ... } } }
-```
+// 4. If cache hit, result references existing entity
+// 5. If new generation, result references newly created observation
+// 6. Stage 2 is locked until reveal
