@@ -215,7 +215,7 @@ async function scrollEvidence(page, testId) {
   assert.equal(await page.getByTestId("register-email").isVisible(), true);
   await page.goto(`${baseUrl}/login`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
-  await page.getByRole("link", { name: "Forgot passphrase?" }).click();
+    await page.getByRole("link", { name: "Forgot password?" }).click();
   await page.waitForURL(/\/reset-password/, { timeout: 15000 });
   await page.getByRole("heading", { name: "Request a recovery link" }).waitFor();
   // Unauthenticated protected route redirects to sign-in.

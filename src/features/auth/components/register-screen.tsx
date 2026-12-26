@@ -250,7 +250,7 @@ export function RegisterScreen() {
           label={
             isApiMode
               ? "Password"
-              : "Synthetic demo passphrase (never stored)"
+              : "Synthetic demo password (never stored)"
           }
           inputRef={passwordRef}
           defaultValue=""

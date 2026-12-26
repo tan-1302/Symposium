@@ -157,7 +157,7 @@ export function LoginScreen() {
             href="/reset-password"
             className="font-medium text-foreground underline decoration-hairline-strong underline-offset-4 transition-colors hover:decoration-current focus-ring rounded-sm"
           >
-            {isApiMode ? "Forgot password?" : "Forgot passphrase?"}
+            Forgot password?
           </Link>
         </div>
       }
@@ -257,7 +257,7 @@ export function LoginScreen() {
             label={
               isApiMode
                 ? "Password"
-                : "Demo passphrase (not stored or verified)"
+                : "Demo password (not stored or verified)"
             }
             inputRef={passwordRef}
             defaultValue=""
