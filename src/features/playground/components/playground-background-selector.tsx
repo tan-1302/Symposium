@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Grip, LayoutGrid } from "lucide-react";
+import { Check, Grip, LayoutGrid } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -27,14 +27,15 @@ function BackgroundIcon({
 
 /**
  * Accessible selector for the shared atmospheric Playground backgrounds.
- * - `compact`: floating control in the Playground overlay.
+ * - `panel`: inside the consolidated Playground Appearance popover.
+ * - `compact`: legacy floating control (kept for compatibility).
  * - `settings`: option cards inside Settings → Appearance.
  */
 export function PlaygroundBackgroundSelector({
   variant = "compact",
   className,
 }: {
-  variant?: "compact" | "settings";
+  variant?: "compact" | "settings" | "panel";
   className?: string;
 }) {
   const [value, setValue] = usePlaygroundBackground();
@@ -93,6 +94,40 @@ export function PlaygroundBackgroundSelector({
     );
   }
 
+  if (variant === "panel") {
+    return (
+      <div
+        role="group"
+        aria-label="Playground background"
+        data-testid="playground-background-selector"
+        className={cn("grid grid-cols-2 gap-1.5", className)}
+      >
+        {PLAYGROUND_BACKGROUND_OPTIONS.map((option) => {
+          const active = value === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={active}
+              data-testid={`background-${option.value}`}
+              onClick={() => setValue(option.value)}
+              className={cn(
+                "appearance-option",
+                active && "is-selected",
+              )}
+            >
+              <BackgroundIcon variant={option.value} className="size-4" />
+              <span className="min-w-0 truncate">{option.label}</span>
+              {active ? (
+                <Check className="ml-auto size-3.5 shrink-0" aria-hidden="true" />
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <div
       role="group"
@@ -114,7 +149,6 @@ export function PlaygroundBackgroundSelector({
             className="h-9 gap-1.5 px-2.5"
             aria-pressed={active}
             aria-label={`${option.label} background`}
-            title={`${option.label} background`}
             data-testid={`background-${option.value}`}
             onClick={() => setValue(option.value)}
           >

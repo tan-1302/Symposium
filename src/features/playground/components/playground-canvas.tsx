@@ -15,15 +15,9 @@ import {
 import {
   AlertTriangle,
   Feather,
-  Filter,
-  Layers,
-  LayoutGrid,
-  Link2,
   List,
   LoaderCircle,
   Plus,
-  RotateCcw,
-  Sparkles,
 } from "lucide-react";
 
 import { toUserMessage } from "@/domain/contracts";
@@ -52,13 +46,19 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useApplicationSession } from "@/application/runtime/application-provider";
-import { DemoDataControls } from "@/features/demo/components/demo-data-controls";
 import { KnowledgeSphere } from "@/features/entry/components/knowledge-sphere";
 import { ClustersSheet } from "@/features/playground/components/clusters-sheet";
 import { GraphEntityListSheet } from "@/features/playground/components/graph-entity-list-sheet";
 import { GraphFilterSheet } from "@/features/playground/components/graph-filter-sheet";
+import { GraphInformationControl } from "@/features/playground/components/graph-info";
+import { PlaygroundDock } from "@/features/playground/components/playground-dock";
 import { SelfStringDrawLayer } from "@/features/playground/components/self-string-draw-layer";
 import { SuggestionsSheet } from "@/features/playground/components/suggestions-sheet";
+import {
+  releasePlaygroundTooltips,
+  suppressPlaygroundTooltips,
+} from "@/features/playground/components/playground-tooltip";
+import { SphereExperienceNotice } from "@/features/playground/components/sphere-experience-switch";
 import {
   WebGraphSurface,
   type WebGraphSurfaceHandle,
@@ -71,9 +71,7 @@ import {
 import { flowElementsSignature } from "@/features/playground/adapters/flow-sync";
 import { GraphControls } from "@/features/playground/components/graph-controls";
 import { PlaygroundBackground } from "@/features/playground/components/playground-background";
-import { PlaygroundBackgroundSelector } from "@/features/playground/components/playground-background-selector";
 import { Sphere3DSurface } from "@/features/playground/components/sphere-3d-surface";
-import { SphereExperienceSwitch } from "@/features/playground/components/sphere-experience-switch";
 import { useSphereExperience } from "@/features/playground/state/sphere-3d-store";
 import {
   edgeTypes,
@@ -531,13 +529,13 @@ const CanvasFlowSurface = React.forwardRef<
               : "var(--minimap-node)"
           }
           maskColor="var(--minimap-mask)"
-          style={{ width: 230, height: 156, marginBottom: 26, marginRight: 20 }}
+          style={{ width: 230, height: 156, marginBottom: 72, marginRight: 16 }}
         />
       </ReactFlow>
       {failure ? (
         <div
           role="alert"
-          className="glass-floating absolute right-4 bottom-52 z-20 flex w-fit max-w-[380px] items-center gap-3 rounded-[12px] px-4 py-3 text-ui-sm text-foreground"
+          className="playground-layout-error glass-floating absolute right-4 bottom-60 z-20 flex w-fit max-w-[380px] items-center gap-3 rounded-[12px] px-4 py-3 text-ui-sm text-foreground"
         >
           <span className="min-w-0 truncate" title={failure.message}>
             Layout not saved: {failure.message}
@@ -579,6 +577,8 @@ function PlaygroundSurface({
   isFetchNextPageError,
   onLoadMore,
   viewport,
+  contextBar,
+  onOpenFilters,
   onOpenClusters,
   onOpenSuggestions,
   onOpenList,
@@ -598,6 +598,8 @@ function PlaygroundSurface({
   isFetchNextPageError: boolean;
   onLoadMore: () => void;
   viewport: GraphSnapshot["layout"]["viewport"];
+  contextBar?: React.ReactNode;
+  onOpenFilters: () => void;
   onOpenClusters: () => void;
   onOpenSuggestions: () => void;
   onOpenList: () => void;
@@ -611,13 +613,11 @@ function PlaygroundSurface({
   );
   const openCreate = useKnowledgeEditorStore((state) => state.openCreate);
   const startDrawing = useGraphDrawStore((state) => state.startDrawing);
+  const cancelDrawing = useGraphDrawStore((state) => state.cancelDrawing);
   const chooseEndpoint = useGraphDrawStore((state) => state.chooseEndpoint);
   const drawingActive = useGraphDrawStore((state) => state.active);
   const activeFilters = useGraphViewStore((state) => state.filters);
   const filterCount = activeGraphFilterCount(activeFilters);
-  const setFilterSheetOpen = useGraphViewStore(
-    (state) => state.setFilterSheetOpen,
-  );
   const [arrangeOpen, setArrangeOpen] = React.useState(false);
   const canvasRef = React.useRef<CanvasFlowHandle>(null);
   const webRef = React.useRef<WebGraphSurfaceHandle>(null);
@@ -627,6 +627,31 @@ function PlaygroundSurface({
   const [sphereExperience] = useSphereExperience();
   const sphere3D = isSphere && sphereExperience === "three-d";
   const persistedView = toPersistedViewKey(view);
+  const isPartial = Boolean(pageInfo?.partial || hasNextPage);
+
+  // Tooltips must disappear as soon as any graph gesture begins (node drag,
+  // pan, Self-String endpoint pick) and release on pointer up/cancel.
+  React.useEffect(() => {
+    function release() {
+      releasePlaygroundTooltips();
+    }
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+      releasePlaygroundTooltips();
+    };
+  }, []);
+
+  const toggleSelfString = React.useCallback(() => {
+    if (useGraphDrawStore.getState().active) {
+      cancelDrawing();
+      return;
+    }
+    const current = useGraphSelectionStore.getState().selection;
+    startDrawing(current?.type === "node" ? current.entityId : null);
+  }, [cancelDrawing, startDrawing]);
 
   React.useEffect(() => {
     return useGraphViewStore.subscribe((state, previous) => {
@@ -715,10 +740,11 @@ function PlaygroundSurface({
 
   return (
     <div
-      className="relative h-full w-full"
+      className="playground-surface relative h-full w-full"
       data-testid="playground-surface"
       data-view={view}
       data-drawing={String(drawingActive)}
+      onPointerDownCapture={() => suppressPlaygroundTooltips()}
     >
       {isWeb ? (
         <WebGraphSurface
@@ -751,242 +777,146 @@ function PlaygroundSurface({
         />
       )}
 
+      {isWeb || sphere3D ? null : (
+        <div className="playground-zoom-wrap pointer-events-none absolute right-3 bottom-3 z-30 sm:right-4 sm:bottom-4">
+          <GraphControls />
+        </div>
+      )}
+
       <div
-        className={cn(
-          "pointer-events-none absolute right-3 z-30 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-end gap-2 sm:right-4",
-          isSphere
-            ? "top-[12.25rem] min-[1400px]:top-[9rem]"
-            : "top-3 sm:top-4",
-        )}
+        className="pointer-events-none absolute inset-x-3 top-3 z-30 flex flex-wrap items-start justify-between gap-2 sm:inset-x-4 sm:top-4"
         data-testid="playground-top-controls"
       >
-        {isWeb ? (
-          <div className="glass-float pointer-events-auto flex items-center gap-1 rounded-[11px] p-1">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="h-9 gap-1.5 px-3"
-              data-testid="web-reset-layout"
-              aria-label="Reset layout"
-              title="Reset layout to automatic arrangement"
-              onClick={() => webRef.current?.resetLayout()}
+        <div className="flex min-w-0 max-w-full flex-1 basis-[min(100%,300px)] flex-wrap items-start gap-2">
+          {contextBar}
+        </div>
+        <div className="relative ml-auto flex shrink-0 flex-col items-end gap-2">
+          <GraphInformationControl
+            view={view}
+            nodeCount={nodeCount}
+            relationshipCount={relationshipCount}
+            loadedCounts={loadedCounts}
+            totalCounts={totalCounts}
+            pageInfo={pageInfo}
+            hasNextPage={hasNextPage}
+            isFetchingNextPage={isFetchingNextPage}
+            isFetchNextPageError={isFetchNextPageError}
+            activeFilterCount={filterCount}
+          />
+          {isSphere ? <SphereExperienceNotice /> : null}
+          {isPartial ? (
+            <div
+              className="playground-context-chip pointer-events-auto flex max-w-[min(420px,calc(100vw-2rem))] flex-wrap items-center justify-end gap-2 px-3 py-1.5 text-caption text-muted-foreground"
+              data-testid="graph-partial-status"
             >
-              <RotateCcw
-                className="size-4"
-                strokeWidth={1.8}
-                aria-hidden="true"
-              />
-              Reset layout
-            </Button>
-          </div>
-        ) : null}
-        {isSphere ? <SphereExperienceSwitch /> : null}
-        <PlaygroundBackgroundSelector className="pointer-events-auto" />
-      </div>
-
-      <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-30 flex flex-col items-start gap-2 sm:bottom-4 sm:left-4 sm:right-auto sm:max-w-[calc(100%-280px)]">
-        <div className="flex max-w-full flex-wrap items-center gap-2">
-          <p
-            aria-live="polite"
-            aria-label="Graph counts"
-            className="glass-float numeric w-fit shrink-0 rounded-[9px] px-3.5 py-1.5 text-caption text-muted-foreground"
-          >
-            {nodeCount} nodes · {relationshipCount} relationships
-          </p>
-          <div
-            className="glass-float pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-[11px] px-3.5 py-1.5 text-caption text-muted-foreground"
-            data-testid="graph-page-status"
-            data-loaded-nodes={loadedCounts.nodes}
-            data-total-nodes={totalCounts.nodes}
-            data-loaded-relationships={loadedCounts.relationships}
-            data-total-relationships={totalCounts.relationships}
-            data-partial={String(Boolean(pageInfo?.partial || hasNextPage))}
-            data-has-next-page={String(hasNextPage)}
-            data-scope={pageInfo?.scope ?? "workspace"}
-            aria-live="polite"
-          >
-            {pageInfo?.partial || hasNextPage ? (
-              <>
-                <Badge tone="outline" className="shrink-0">
-                  Partial
-                </Badge>
-                <span className="min-w-0">
-                  Loaded {loadedCounts.nodes} of {totalCounts.nodes} nodes
-                  {pageInfo?.scope === "sphere" ? " in this sphere" : ""}
-                </span>
-              </>
-            ) : (
-              <span className="min-w-0">All nodes loaded</span>
-            )}
-            {hasNextPage ? (
+              <Badge tone="outline" className="shrink-0">
+                Partial
+              </Badge>
+              <span className="min-w-0">
+                Loaded {loadedCounts.nodes} of {totalCounts.nodes} nodes
+                {pageInfo?.scope === "sphere" ? " in this sphere" : ""}
+              </span>
+              {hasNextPage ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 shrink-0 gap-1.5 px-2.5 text-caption"
+                  data-testid="graph-load-more"
+                  disabled={isFetchingNextPage}
+                  aria-busy={isFetchingNextPage}
+                  onClick={onLoadMore}
+                >
+                  {isFetchingNextPage ? (
+                    <LoaderCircle
+                      className="size-3.5 animate-spin motion-reduce:animate-none"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Plus
+                      className="size-3.5"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  )}
+                  {isFetchingNextPage
+                    ? "Loading more graph data"
+                    : `Load more (${loadedCounts.nodes}/${totalCounts.nodes})`}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {isFetchNextPageError ? (
+            <div
+              role="alert"
+              className="playground-context-chip pointer-events-auto flex w-fit max-w-[min(380px,calc(100vw-2rem))] items-center gap-2.5 px-3.5 py-2 text-ui-sm text-foreground"
+              data-testid="graph-load-more-error"
+            >
+              <span className="min-w-0 flex-1">
+                Could not load the next graph page. Existing loaded nodes are
+                unchanged.
+              </span>
               <Button
                 type="button"
-                variant="secondary"
+                variant="outline"
                 size="sm"
-                className="h-9 shrink-0 gap-1.5 px-3"
-                data-testid="graph-load-more"
-                disabled={isFetchingNextPage}
-                aria-busy={isFetchingNextPage}
+                className="h-8 shrink-0 px-2.5 text-caption"
+                data-testid="graph-load-more-retry"
                 onClick={onLoadMore}
               >
-                {isFetchingNextPage ? (
-                  <LoaderCircle
-                    className="size-4 animate-spin motion-reduce:animate-none"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
-                )}
-                {isFetchingNextPage
-                  ? "Loading more graph data"
-                  : `Load more (${loadedCounts.nodes}/${totalCounts.nodes})`}
+                Retry page
               </Button>
-            ) : (
-              <span
-                className="sr-only"
-                data-testid="graph-end-of-results"
-              >
-                {pageInfo?.partial
-                  ? "No more pages for this view"
-                  : "End of results"}
-              </span>
-            )}
-          </div>
-        </div>
-        {isFetchNextPageError ? (
-          <div
-            role="alert"
-            className="glass-floating pointer-events-auto flex w-fit max-w-[380px] items-center gap-3 rounded-[12px] px-4 py-3 text-ui-sm text-foreground"
-            data-testid="graph-load-more-error"
-          >
-            <span className="min-w-0 flex-1">
-              Could not load the next graph page. Existing loaded nodes are
-              unchanged.
-            </span>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="h-10 shrink-0 px-3.5 text-ui-sm"
-              data-testid="graph-load-more-retry"
-              onClick={onLoadMore}
-            >
-              Retry page
-            </Button>
-          </div>
-        ) : null}
-        <div
-          className="graph-hud-actions pointer-events-auto flex w-full flex-wrap items-center gap-1.5 sm:w-auto"
-          data-testid="graph-hud-actions"
-        >
-          {isWeb || sphere3D ? null : <GraphControls className="w-fit" />}
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="h-10 shrink-0 gap-1.5 px-3.5"
-            data-testid="quick-capture-button"
-            onClick={() => openCreate("self-observation")}
-            aria-label="Quick capture a personal thought"
-            title="Quick capture a personal thought"
-          >
-            <Feather className="size-4" strokeWidth={1.7} aria-hidden="true" />
-            Capture
-          </Button>
-          {sphere3D ? null : (
-            <Button
-              type="button"
-              variant={drawingActive ? "default" : "secondary"}
-              size="sm"
-              className="h-10 shrink-0 gap-1.5 px-3.5"
-              data-testid="draw-self-string-button"
-              aria-pressed={drawingActive}
-              onClick={() => {
-                const current = useGraphSelectionStore.getState().selection;
-                startDrawing(current?.type === "node" ? current.entityId : null);
-              }}
-              aria-label="Draw a Self-String between two nodes"
-              title="Draw a Self-String between two nodes"
-            >
-              <Link2 className="size-4" strokeWidth={1.7} aria-hidden="true" />
-              Self-String
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="h-10 shrink-0 gap-1.5 px-3.5"
-            data-testid="filters-button"
-            onClick={() => setFilterSheetOpen(true)}
-            aria-label={`Filter graph${filterCount > 0 ? ` (${filterCount} active)` : ""}`}
-            title="Filter graph"
-          >
-            <Filter className="size-4" strokeWidth={1.7} aria-hidden="true" />
-            Filters
-            {filterCount > 0 ? (
-              <Badge tone="solid" className="ml-0.5 px-1.5 py-0">
-                {filterCount}
-              </Badge>
-            ) : null}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="h-10 shrink-0 gap-1.5 px-3.5"
-            data-testid="clusters-button"
-            onClick={onOpenClusters}
-            aria-label="Manage clusters"
-            title="Manage clusters"
-          >
-            <Layers className="size-4" strokeWidth={1.7} aria-hidden="true" />
-            Clusters
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="h-10 shrink-0 gap-1.5 px-3.5"
-            data-testid="suggestions-button"
-            onClick={onOpenSuggestions}
-            aria-label="Open simulated suggestions"
-            title="Open simulated suggestions"
-          >
-            <Sparkles className="size-4" strokeWidth={1.7} aria-hidden="true" />
-            Suggestions
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="h-10 shrink-0 gap-1.5 px-3.5"
-            data-testid="list-button"
-            onClick={onOpenList}
-            aria-label="Open accessible graph list"
-            title="Open accessible graph list"
-          >
-            <List className="size-4" strokeWidth={1.7} aria-hidden="true" />
-            List
-          </Button>
-          {isWeb || sphere3D ? null : (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="h-10 shrink-0 gap-1.5 px-3.5"
-              onClick={() => setArrangeOpen(true)}
-              aria-label="Arrange graph layout"
-              title="Arrange graph layout"
-            >
-              <LayoutGrid className="size-4" strokeWidth={1.7} aria-hidden="true" />
-              Arrange
-            </Button>
-          )}
+            </div>
+          ) : null}
         </div>
       </div>
+
+      <p aria-live="polite" aria-label="Graph counts" className="sr-only">
+        {nodeCount} nodes · {relationshipCount} relationships
+      </p>
+      <div
+        className="sr-only"
+        data-testid="graph-page-status"
+        data-loaded-nodes={loadedCounts.nodes}
+        data-total-nodes={totalCounts.nodes}
+        data-loaded-relationships={loadedCounts.relationships}
+        data-total-relationships={totalCounts.relationships}
+        data-partial={String(isPartial)}
+        data-has-next-page={String(hasNextPage)}
+        data-scope={pageInfo?.scope ?? "workspace"}
+        aria-live="polite"
+      >
+        {isPartial ? (
+          <>
+            Partial. Loaded {loadedCounts.nodes} of {totalCounts.nodes} nodes
+            {pageInfo?.scope === "sphere" ? " in this sphere" : ""}.
+          </>
+        ) : (
+          <span>All nodes loaded</span>
+        )}
+      </div>
+      {!hasNextPage ? (
+        <span className="sr-only" data-testid="graph-end-of-results">
+          {pageInfo?.partial ? "No more pages for this view" : "End of results"}
+        </span>
+      ) : null}
+
+      <PlaygroundDock
+        view={view}
+        sphere3D={sphere3D}
+        drawingActive={drawingActive}
+        activeFilterCount={filterCount}
+        onCapture={() => openCreate("self-observation")}
+        onToggleSelfString={toggleSelfString}
+        onOpenFilters={onOpenFilters}
+        onOpenClusters={onOpenClusters}
+        onOpenSuggestions={onOpenSuggestions}
+        onOpenList={onOpenList}
+        onArrangeLayout={() => setArrangeOpen(true)}
+        onResetWebLayout={() => webRef.current?.resetLayout()}
+        onResetSphereLayout={() => useGraphViewStore.getState().requestArrange()}
+      />
 
       <Dialog open={arrangeOpen} onOpenChange={setArrangeOpen}>
         <DialogContent>
@@ -1046,9 +976,6 @@ function PlaygroundViewBar({
   const sphereExpandFormal = useGraphViewStore(
     (state) => state.sphereExpandFormal,
   );
-  const setSphereExpandFormal = useGraphViewStore(
-    (state) => state.setSphereExpandFormal,
-  );
   const collapsedClusterIds = useGraphViewStore(
     (state) => state.collapsedClusterIds,
   );
@@ -1064,30 +991,24 @@ function PlaygroundViewBar({
     const formalCount = projected.snapshot.nodes.length - selfCount;
     return (
       <div
-        className="glass-float pointer-events-none flex w-fit max-w-full flex-wrap items-center justify-center gap-2 justify-self-center self-center rounded-[12px] px-3.5 py-2.5 [&_button]:pointer-events-auto"
+        className="playground-context-chip pointer-events-auto flex min-w-0 max-w-full flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-1.5"
         role="region"
         aria-label="Personal Thinking Sphere view controls"
         data-testid="sphere-view-bar"
       >
-        <div className="min-w-0">
-          <p className="chapter-overline">Personal Thinking Sphere</p>
-          <p className="text-ui-sm text-foreground">
-            {selfCount} {selfCount === 1 ? "thought" : "thoughts"} · {formalCount}{" "}
-            directly bridged {formalCount === 1 ? "observation" : "observations"}
-          </p>
-        </div>
-        <Button
-          type="button"
-          variant={sphereExpandFormal ? "secondary" : "ghost"}
-          size="sm"
-          aria-pressed={sphereExpandFormal}
-          data-testid="sphere-expand-toggle"
-          onClick={() => setSphereExpandFormal(!sphereExpandFormal)}
-        >
-          {sphereExpandFormal
-            ? "Hide one-hop formal context"
-            : "Include one-hop formal context"}
-        </Button>
+        <span className="chapter-overline whitespace-nowrap">
+          Personal Thinking Sphere
+        </span>
+        <span className="numeric text-caption text-muted-foreground">
+          {selfCount} {selfCount === 1 ? "thought" : "thoughts"} ·{" "}
+          {formalCount}{" "}
+          {formalCount === 1 ? "directly bridged observation" : "directly bridged observations"}
+        </span>
+        {sphereExpandFormal ? (
+          <span className="text-caption text-subtle-foreground">
+            · one-hop context included
+          </span>
+        ) : null}
       </div>
     );
   }
@@ -1098,7 +1019,7 @@ function PlaygroundViewBar({
       : undefined;
     return (
       <div
-        className="glass-float pointer-events-none absolute top-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-[12px] px-3.5 py-2.5 [&_button]:pointer-events-auto min-[1400px]:top-4"
+        className="playground-context-chip pointer-events-auto flex min-w-0 max-w-full flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2"
         role="region"
         aria-label="Focus view controls"
         data-testid="focus-view-bar"
@@ -1107,7 +1028,7 @@ function PlaygroundViewBar({
           <p className="chapter-overline">
             Focus · {focusDepth}-hop neighbourhood
           </p>
-          <p className="max-w-[320px] truncate text-ui-sm text-foreground">
+          <p className="max-w-[260px] truncate text-caption text-foreground">
             {root
               ? `Focused on ${root.title}`
               : "Choose an observation to focus on"}
@@ -1115,8 +1036,9 @@ function PlaygroundViewBar({
         </div>
         <Button
           type="button"
-          variant="secondary"
+          variant="outline"
           size="sm"
+          className="h-8 px-2.5 text-caption"
           data-testid="focus-expand-button"
           disabled={!root || focusDepth >= 3}
           onClick={expandFocus}
@@ -1128,6 +1050,7 @@ function PlaygroundViewBar({
             type="button"
             variant="ghost"
             size="sm"
+            className="h-8 px-2.5 text-caption"
             onClick={() => setFocusDepth(1)}
           >
             Reset to 1 hop
@@ -1142,14 +1065,14 @@ function PlaygroundViewBar({
   ).length;
   return (
     <div
-      className="glass-float pointer-events-none absolute top-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-[12px] px-3.5 py-2.5 [&_button]:pointer-events-auto min-[1400px]:top-4"
+      className="playground-context-chip pointer-events-auto flex min-w-0 max-w-full flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2"
       role="region"
       aria-label="Cluster view controls"
       data-testid="cluster-view-bar"
     >
       <div className="min-w-0">
         <p className="chapter-overline">Cluster view</p>
-        <p className="text-ui-sm text-foreground">
+        <p className="text-caption text-foreground">
           {clusters.length} {clusters.length === 1 ? "cluster" : "clusters"}
           {activeCollapsed > 0
             ? ` · ${activeCollapsed} collapsed`
@@ -1157,20 +1080,33 @@ function PlaygroundViewBar({
         </p>
       </div>
       {filters.clusterIds && filters.clusterIds.length > 0 ? (
-        <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-8 px-2.5 text-caption"
+          onClick={clearFilters}
+        >
           Clear filters
         </Button>
       ) : null}
       <Button
         type="button"
-        variant="secondary"
+        variant="outline"
         size="sm"
+        className="h-8 px-2.5 text-caption"
         data-testid="cluster-manage-button"
         onClick={onOpenClusters}
       >
         Manage clusters
       </Button>
-      <Button type="button" variant="ghost" size="sm" onClick={onOpenFilters}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="h-8 px-2.5 text-caption"
+        onClick={onOpenFilters}
+      >
         Filter by cluster
       </Button>
     </div>
@@ -1378,6 +1314,21 @@ function PlaygroundQueryView() {
     [data, view],
   );
 
+  const contextBar =
+    projectedView &&
+    !query.isPending &&
+    !query.isError &&
+    view !== "web" &&
+    view !== "canvas" ? (
+      <PlaygroundViewBar
+        view={view}
+        projected={projectedView}
+        clusters={clusters.data ?? []}
+        onOpenClusters={() => setPanel("clusters")}
+        onOpenFilters={() => setFilterSheetOpen(true)}
+      />
+    ) : null;
+
   let content: React.ReactNode;
   if (query.isPending) {
     content = <CanvasStatus loading message="Loading the demo graph…" />;
@@ -1422,6 +1373,8 @@ function PlaygroundQueryView() {
           isFetchNextPageError={query.isFetchNextPageError}
           onLoadMore={query.fetchNextPage}
           viewport={snapshot.layout.viewport}
+          contextBar={contextBar}
+          onOpenFilters={() => setFilterSheetOpen(true)}
           onOpenClusters={() => setPanel("clusters")}
           onOpenSuggestions={() => setPanel("suggestions")}
           onOpenList={() => setPanel("list")}
@@ -1485,37 +1438,11 @@ function PlaygroundQueryView() {
 
   return (
     <div
-      className="relative h-full w-full"
+      className="playground-canvas-root relative h-full w-full"
       data-testid="playground-canvas"
       data-view={view}
     >
       {content}
-      {!["sphere", "web"].includes(view) &&
-      projectedView &&
-      !query.isPending &&
-      !query.isError ? (
-        <PlaygroundViewBar
-          view={view}
-          projected={projectedView}
-          clusters={clusters.data ?? []}
-          onOpenClusters={() => setPanel("clusters")}
-          onOpenFilters={() => setFilterSheetOpen(true)}
-        />
-      ) : null}
-      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 flex flex-col items-start gap-3 sm:top-4 sm:right-4 sm:left-4 min-[1400px]:grid min-[1400px]:grid-cols-[300px_minmax(0,1fr)] min-[1400px]:items-start">
-        <div className="w-full max-w-[300px]">
-          <DemoDataControls />
-        </div>
-        {view === "sphere" && projectedView && !query.isPending && !query.isError ? (
-          <PlaygroundViewBar
-            view={view}
-            projected={projectedView}
-            clusters={clusters.data ?? []}
-            onOpenClusters={() => setPanel("clusters")}
-            onOpenFilters={() => setFilterSheetOpen(true)}
-          />
-        ) : null}
-      </div>
 
       {data && view !== "web" && !sphere3D ? (
         <SelfStringDrawLayer nodes={data.projection.nodes} />

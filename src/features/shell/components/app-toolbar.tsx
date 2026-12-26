@@ -3,14 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  LayoutGrid,
   Menu,
   PanelRight,
   PanelRightClose,
   PanelRightOpen,
   Play,
   Plus,
-  SlidersHorizontal,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -25,10 +23,9 @@ import { findNavItem } from "@/config/navigation";
 import { graphViews } from "@/config/views";
 import { useKnowledgeEditorStore } from "@/features/knowledge/state/knowledge-editor-store";
 import { useGraphSelectionStore } from "@/features/playground/state/graph-selection-store";
-import { useGraphViewStore } from "@/features/playground/state/graph-view-store";
 import { CommandSearch } from "@/features/shell/components/command-search";
-import { ToolbarAction } from "@/features/shell/components/toolbar-action";
 import { ViewSwitcher } from "@/features/shell/components/view-switcher";
+import { WorkspaceModeControl } from "@/features/shell/components/workspace-mode-control";
 import { useShell } from "@/features/shell/shell-provider";
 
 export function AppToolbar() {
@@ -44,10 +41,6 @@ export function AppToolbar() {
   } = useShell();
   const openCreate = useKnowledgeEditorStore((state) => state.openCreate);
   const selection = useGraphSelectionStore((state) => state.selection);
-  const setFilterSheetOpen = useGraphViewStore(
-    (state) => state.setFilterSheetOpen,
-  );
-  const requestArrange = useGraphViewStore((state) => state.requestArrange);
   const isPlayground = pathname === "/playground";
   const isHome = pathname === "/home";
   const canCreate = isPlayground || isHome;
@@ -71,20 +64,17 @@ export function AppToolbar() {
           <Menu className="size-5" strokeWidth={1.75} aria-hidden="true" />
         </Button>
 
-        <div className="flex min-w-0 items-baseline gap-3">
-          <span className="label-mono hidden text-subtle-foreground lg:inline">
-            Workspace
-          </span>
-          <span
-            aria-hidden="true"
-            className="hidden text-ui-sm text-hairline-strong lg:inline"
-          >
-            /
-          </span>
-          <span className="truncate text-ui-lg font-semibold tracking-[-0.02em] text-foreground">
-            {activeItem?.label ?? "Playground"}
-          </span>
-        </div>
+        <WorkspaceModeControl />
+
+        <span
+          aria-hidden="true"
+          className="hidden text-ui-sm text-hairline-strong min-[1600px]:inline"
+        >
+          /
+        </span>
+        <span className="hidden truncate text-ui-lg font-semibold tracking-[-0.02em] text-foreground min-[1600px]:inline">
+          {activeItem?.label ?? "Playground"}
+        </span>
       </div>
 
       <div className="ml-2 hidden min-w-0 flex-1 items-center sm:ml-6 sm:flex">
@@ -118,18 +108,6 @@ export function AppToolbar() {
             <Separator
               orientation="vertical"
               className="mx-1 hidden h-6 lg:block"
-            />
-            <ToolbarAction
-              label="Filter"
-              icon={SlidersHorizontal}
-              onClick={() => setFilterSheetOpen(true)}
-              className="hidden xl:inline-flex"
-            />
-            <ToolbarAction
-              label="Arrange layout"
-              icon={LayoutGrid}
-              onClick={requestArrange}
-              className="hidden xl:inline-flex"
             />
           </>
         ) : null}

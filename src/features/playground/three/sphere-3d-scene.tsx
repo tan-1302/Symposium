@@ -6,8 +6,7 @@ import { useRouter } from "next/navigation";
 import { Minus, Plus, RotateCcw, Scan } from "lucide-react";
 
 import { useApplicationSession } from "@/application/runtime/application-provider";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
+import { buttonVariants } from "@/components/ui/button";
 import {
   getObservationKindLabel,
   type GraphEdge,
@@ -20,8 +19,12 @@ import {
   type Sphere3DPoint,
 } from "@/domain/sphere-3d-layout";
 import { PlaygroundBackground } from "@/features/playground/components/playground-background";
+import { PlaygroundTooltip } from "@/features/playground/components/playground-tooltip";
 import { useSphere3DPositions } from "@/features/playground/queries/use-sphere3d-positions";
-import { graphPreferencesScope } from "@/features/playground/state/graph-view-store";
+import {
+  graphPreferencesScope,
+  useGraphViewStore,
+} from "@/features/playground/state/graph-view-store";
 import {
   createSphere3DEngine,
   type Sphere3DAnchors,
@@ -371,6 +374,15 @@ export default function Sphere3DScene({
     setAnnouncement("3D sphere layout reset to automatic positions.");
   }, [resetPositions]);
 
+  // Layout operations requested from the centred dock's Layout popover.
+  const arrangeRequest = useGraphViewStore((state) => state.arrangeRequest);
+  const previousArrangeRequestRef = React.useRef(arrangeRequest);
+  React.useEffect(() => {
+    if (previousArrangeRequestRef.current === arrangeRequest) return;
+    previousArrangeRequestRef.current = arrangeRequest;
+    handleResetLayout();
+  }, [arrangeRequest, handleResetLayout]);
+
   const sphereLabel = selectedNode
     ? `Experimental 3D Sphere: ${nodes.length} entities and ${edges.length} relationship segments. Selected: ${selectedNode.title}.`
     : `Experimental 3D Sphere: ${nodes.length} entities and ${edges.length} relationship segments.`;
@@ -485,75 +497,68 @@ export default function Sphere3DScene({
         <div
           role="group"
           aria-label="3D sphere controls"
-          className="glass-float pointer-events-auto flex items-center gap-0.5 rounded-full p-1.5"
+          className="playground-zoom-group pointer-events-auto"
         >
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Zoom out 3D sphere"
-            title="Zoom out"
-            data-testid="sphere3d-zoom-out"
-            onClick={() => engineRef.current?.zoomBy(1 / 1.2)}
-          >
-            <Minus className="size-5" strokeWidth={1.75} aria-hidden="true" />
-          </Button>
+          <PlaygroundTooltip label="Zoom out 3D sphere">
+            <button
+              type="button"
+              className="playground-zoom-button"
+              data-glass=""
+              data-pointer=""
+              aria-label="Zoom out 3D sphere"
+              data-testid="sphere3d-zoom-out"
+              onClick={() => engineRef.current?.zoomBy(1 / 1.2)}
+            >
+              <Minus strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          </PlaygroundTooltip>
           <output
             aria-label="3D sphere zoom"
-            className="numeric w-14 text-center text-ui-sm text-muted-foreground"
+            className="numeric playground-zoom-value"
             data-testid="sphere3d-zoom"
           >
             {zoomPercent}%
           </output>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Zoom in 3D sphere"
-            title="Zoom in"
-            data-testid="sphere3d-zoom-in"
-            onClick={() => engineRef.current?.zoomBy(1.2)}
-          >
-            <Plus className="size-5" strokeWidth={1.75} aria-hidden="true" />
-          </Button>
-          <Separator orientation="vertical" className="mx-1 h-5" />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Fit 3D sphere to view"
-            title="Fit to view (F)"
-            data-testid="sphere3d-fit"
-            onClick={() => engineRef.current?.fit()}
-          >
-            <Scan className="size-5" strokeWidth={1.75} aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Reset 3D sphere orientation"
-            title="Reset orientation"
-            data-testid="sphere3d-reset-orientation"
-            onClick={() => engineRef.current?.resetOrientation()}
-          >
-            <RotateCcw className="size-4" strokeWidth={1.8} aria-hidden="true" />
-          </Button>
-        </div>
-        <div className="glass-float pointer-events-auto flex items-center gap-1 rounded-[11px] p-1">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="h-9 gap-1.5 px-3"
-            data-testid="sphere3d-reset-layout"
-            aria-label="Reset 3D sphere layout"
-            title="Reset 3D sphere layout to deterministic positions"
-            onClick={handleResetLayout}
-          >
-            <RotateCcw className="size-4" strokeWidth={1.8} aria-hidden="true" />
-            Reset layout
-          </Button>
+          <PlaygroundTooltip label="Zoom in 3D sphere">
+            <button
+              type="button"
+              className="playground-zoom-button"
+              data-glass=""
+              data-pointer=""
+              aria-label="Zoom in 3D sphere"
+              data-testid="sphere3d-zoom-in"
+              onClick={() => engineRef.current?.zoomBy(1.2)}
+            >
+              <Plus strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          </PlaygroundTooltip>
+          <span aria-hidden="true" className="playground-zoom-divider" />
+          <PlaygroundTooltip label="Fit 3D sphere to view" shortcut="F">
+            <button
+              type="button"
+              className="playground-zoom-button"
+              data-glass=""
+              data-pointer=""
+              aria-label="Fit 3D sphere to view"
+              data-testid="sphere3d-fit"
+              onClick={() => engineRef.current?.fit()}
+            >
+              <Scan strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          </PlaygroundTooltip>
+          <PlaygroundTooltip label="Reset 3D sphere orientation">
+            <button
+              type="button"
+              className="playground-zoom-button"
+              data-glass=""
+              data-pointer=""
+              aria-label="Reset 3D sphere orientation"
+              data-testid="sphere3d-reset-orientation"
+              onClick={() => engineRef.current?.resetOrientation()}
+            >
+              <RotateCcw strokeWidth={1.8} aria-hidden="true" />
+            </button>
+          </PlaygroundTooltip>
         </div>
       </div>
 

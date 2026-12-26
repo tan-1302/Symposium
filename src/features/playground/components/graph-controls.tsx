@@ -4,9 +4,8 @@ import * as React from "react";
 import { Minus, Plus, Scan } from "lucide-react";
 import { useReactFlow, useStore } from "@xyflow/react";
 
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
+import { PlaygroundTooltip } from "@/features/playground/components/playground-tooltip";
 
 const ZOOM_STEP_OPTIONS = { duration: 200 } as const;
 const FIT_OPTIONS = { padding: 0.16, duration: 300, maxZoom: 1 } as const;
@@ -14,7 +13,7 @@ const FIT_OPTIONS = { padding: 0.16, duration: 300, maxZoom: 1 } as const;
 /**
  * Zoom controls and fit-to-screen. Must be mounted inside <ReactFlowProvider>.
  * The component subscribes to the zoom scalar only, so panning the canvas does
- * not re-render it.
+ * not re-render it. Rendered as the single bottom-right zoom group.
  */
 export function GraphControls({ className }: { className?: string }) {
   const { fitView, zoomIn, zoomOut } = useReactFlow();
@@ -26,50 +25,56 @@ export function GraphControls({ className }: { className?: string }) {
     <div
       role="group"
       aria-label="Canvas controls"
-      className={cn(
-        "glass-float pointer-events-auto flex items-center gap-0.5 rounded-full p-1.5",
-        className,
-      )}
+      className={cn("playground-zoom-group pointer-events-auto", className)}
     >
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        onClick={() => zoomOut(ZOOM_STEP_OPTIONS)}
-        aria-label="Zoom out"
-        title="Zoom out"
-      >
-        <Minus className="size-5" strokeWidth={1.75} aria-hidden="true" />
-      </Button>
+      <PlaygroundTooltip label="Zoom out">
+        <button
+          type="button"
+          className="playground-zoom-button"
+          data-glass=""
+          data-pointer=""
+          onClick={() => zoomOut(ZOOM_STEP_OPTIONS)}
+          aria-label="Zoom out"
+        >
+          <Minus strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </PlaygroundTooltip>
 
       <output
         aria-label="Current zoom"
-        className="numeric w-14 text-center text-ui-sm text-muted-foreground"
+        className="numeric playground-zoom-value"
       >
         {percentage}%
       </output>
 
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        onClick={() => zoomIn(ZOOM_STEP_OPTIONS)}
-        aria-label="Zoom in"
-        title="Zoom in"
-      >
-        <Plus className="size-5" strokeWidth={1.75} aria-hidden="true" />
-      </Button>
+      <PlaygroundTooltip label="Zoom in">
+        <button
+          type="button"
+          className="playground-zoom-button"
+          data-glass=""
+          data-pointer=""
+          onClick={() => zoomIn(ZOOM_STEP_OPTIONS)}
+          aria-label="Zoom in"
+        >
+          <Plus strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </PlaygroundTooltip>
 
-      <Separator orientation="vertical" className="mx-1 h-5" />
+      <span className="playground-zoom-divider" aria-hidden="true" />
 
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        onClick={() => fitView(FIT_OPTIONS)}
-        aria-label="Fit graph to screen"
-        title="Fit graph to screen (F)"
-        aria-keyshortcuts="F"
-      >
-        <Scan className="size-5" strokeWidth={1.75} aria-hidden="true" />
-      </Button>
+      <PlaygroundTooltip label="Fit graph to screen" shortcut="F">
+        <button
+          type="button"
+          className="playground-zoom-button"
+          data-glass=""
+          data-pointer=""
+          onClick={() => fitView(FIT_OPTIONS)}
+          aria-label="Fit graph to screen"
+          aria-keyshortcuts="F"
+        >
+          <Scan strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </PlaygroundTooltip>
     </div>
   );
 }

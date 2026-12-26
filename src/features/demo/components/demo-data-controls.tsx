@@ -16,7 +16,11 @@ import { useGraphViewStore } from "@/features/playground/state/graph-view-store"
  * Demo-only controls. Application features do not import the demo runtime:
  * capabilities are optional on the adapter-neutral runtime context.
  */
-export function DemoDataControls() {
+export function DemoDataControls({
+  inline = false,
+}: {
+  inline?: boolean;
+} = {}) {
   const runtime = useApplicationRuntime();
   const session = runtime.session;
   const demo = runtime.capabilities.demo;
@@ -94,22 +98,9 @@ export function DemoDataControls() {
     }
   }
 
-  return (
-    <details className="pointer-events-auto group w-full max-w-[300px]">
-      <summary
-        className="glass flex h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-full px-3.5"
-        data-testid="demo-controls-summary"
-      >
-        <span className="label-mono text-subtle-foreground">
-          Demo · IndexedDB
-        </span>
-        <span className="truncate text-ui-sm text-muted-foreground">
-          {session.displayName}
-        </span>
-      </summary>
-
-      <div className="glass-floating motion-pop-enter mt-2 rounded-2xl p-3">
-        <p className="label-mono px-1 pb-1.5 text-subtle-foreground">Sessions</p>
+  const content = (
+    <>
+      <p className="label-mono px-1 pb-1.5 text-subtle-foreground">Sessions</p>
         <div className="flex flex-col gap-1.5">
           {sessions.map((option) => (
             <Button
@@ -243,6 +234,36 @@ export function DemoDataControls() {
             </>
           ) : null}
         </div>
+    </>
+  );
+
+  if (inline) {
+    return (
+      <div
+        className="scrollbar-subtle mt-3 max-h-[46vh] overflow-y-auto border-t border-hairline pt-3 pr-1"
+        data-testid="demo-controls-panel"
+      >
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <details className="pointer-events-auto group w-full max-w-[300px]">
+      <summary
+        className="glass flex h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-full px-3.5"
+        data-testid="demo-controls-summary"
+      >
+        <span className="label-mono text-subtle-foreground">
+          Demo · IndexedDB
+        </span>
+        <span className="truncate text-ui-sm text-muted-foreground">
+          {session.displayName}
+        </span>
+      </summary>
+
+      <div className="glass-floating motion-pop-enter mt-2 rounded-2xl p-3">
+        {content}
       </div>
     </details>
   );

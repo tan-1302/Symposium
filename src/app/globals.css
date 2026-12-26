@@ -4164,6 +4164,361 @@ select,
   }
 }
 
+/* ============================================================================
+   Final desktop usability polish — centred Playground dock, unified zoom
+   groups, contextual chips, Appearance / Graph Information popovers.
+   Every colour is derived from existing theme tokens, so all nine themes
+   share the same restrained surface treatment and pointer illumination.
+   ========================================================================== */
+
+.playground-surface,
+.playground-canvas-root {
+  container-type: inline-size;
+  container-name: playground;
+}
+
+.playground-dock,
+.playground-zoom-group,
+.playground-float-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid color-mix(in srgb, var(--hairline-strong) 58%, transparent);
+  border-radius: 13px;
+  background-color: color-mix(in srgb, var(--surface) 82%, transparent);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--foreground) 4%, transparent),
+    transparent 62%
+  );
+  box-shadow:
+    0 12px 30px -24px rgb(0 0 0 / 60%),
+    inset 0 1px 0 color-mix(in srgb, var(--foreground) 6%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(118%);
+  backdrop-filter: blur(16px) saturate(118%);
+}
+
+.playground-dock {
+  padding: 5px;
+}
+
+.playground-zoom-group {
+  padding: 4px;
+  gap: 1px;
+}
+
+.playground-float-group {
+  padding: 4px;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .playground-dock,
+  .playground-zoom-group,
+  .playground-float-group,
+  .playground-context-chip,
+  .playground-hud-panel {
+    background-color: var(--surface);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .playground-dock,
+  .playground-zoom-group,
+  .playground-float-group,
+  .playground-context-chip,
+  .playground-hud-panel {
+    background-color: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+.playground-dock-button {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background-color: transparent;
+  color: var(--muted-foreground);
+  outline: none;
+  transition:
+    color 170ms ease,
+    border-color 170ms ease,
+    background-color 170ms ease,
+    box-shadow 170ms ease,
+    transform 120ms ease;
+}
+
+.playground-dock-button svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.playground-dock-button:hover:not(:disabled),
+.playground-zoom-button:hover:not(:disabled) {
+  color: var(--foreground);
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.playground-dock-button:active:not(:disabled),
+.playground-zoom-button:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.playground-dock-button:focus-visible,
+.playground-zoom-button:focus-visible,
+.playground-panel-close:focus-visible,
+.appearance-option:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.playground-dock-button[aria-pressed="true"],
+.playground-dock-button[aria-expanded="true"] {
+  color: var(--foreground);
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--hairline));
+  background-color: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* Theme-aware full-surface hover illumination; pointer coordinates are fed
+   by the shared GlassPointer engine. */
+@media (hover: hover) and (pointer: fine) {
+  .playground-dock-button::before,
+  .playground-zoom-button::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    background-image:
+      radial-gradient(
+        70px circle at var(--pointer-x, 50%) var(--pointer-y, 50%),
+        color-mix(in srgb, var(--accent) 32%, transparent) 0%,
+        transparent 72%
+      ),
+      linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--accent) 16%, transparent) 0%,
+        color-mix(in srgb, var(--accent) 5%, transparent) 58%,
+        transparent 100%
+      );
+    transition: opacity 170ms ease;
+  }
+
+  .playground-dock-button:hover::before,
+  .playground-dock-button:focus-visible::before,
+  .playground-dock-button[aria-pressed="true"]::before,
+  .playground-dock-button[aria-expanded="true"]::before,
+  .playground-zoom-button:hover::before,
+  .playground-zoom-button:focus-visible::before {
+    opacity: 1;
+  }
+}
+
+.playground-zoom-button {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--muted-foreground);
+  outline: none;
+  transition:
+    color 160ms ease,
+    border-color 160ms ease,
+    background-color 160ms ease,
+    transform 120ms ease;
+}
+
+.playground-zoom-button svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.playground-zoom-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3rem;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--muted-foreground);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.playground-dock-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  flex: none;
+  background-color: color-mix(in srgb, var(--hairline-strong) 62%, transparent);
+}
+
+.playground-zoom-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  flex: none;
+  background-color: color-mix(in srgb, var(--hairline-strong) 55%, transparent);
+}
+
+.playground-dock-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 9999px;
+  background-color: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.playground-context-chip {
+  border: 1px solid color-mix(in srgb, var(--hairline-strong) 46%, transparent);
+  border-radius: 11px;
+  background-color: color-mix(in srgb, var(--surface) 74%, transparent);
+  box-shadow: 0 10px 28px -26px rgb(0 0 0 / 55%);
+  -webkit-backdrop-filter: blur(12px) saturate(112%);
+  backdrop-filter: blur(12px) saturate(112%);
+}
+
+.playground-hud-panel {
+  border: 1px solid color-mix(in srgb, var(--hairline-strong) 62%, transparent);
+  border-radius: 14px;
+  background-color: color-mix(in srgb, var(--surface) 94%, transparent);
+  box-shadow: var(--glass-float-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(120%);
+  backdrop-filter: blur(18px) saturate(120%);
+}
+
+.appearance-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 9px;
+  border: 1px solid color-mix(in srgb, var(--hairline-strong) 42%, transparent);
+  border-radius: 9px;
+  background-color: transparent;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  outline: none;
+  transition:
+    color 160ms ease,
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+.appearance-option:hover {
+  color: var(--foreground);
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+  background-color: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.appearance-option.is-selected {
+  color: var(--foreground);
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--hairline));
+  background-color: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.playground-panel-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background-color: transparent;
+  color: var(--subtle-foreground);
+  outline: none;
+  transition:
+    color 150ms ease,
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.playground-panel-close:hover {
+  color: var(--foreground);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+/* When the Playground area is narrow (e.g. sidebar + inspector both open at
+   1280–1366px), raise the centrally docked strip above the bottom-right zoom
+   group instead of letting the two overlap. The dock stays horizontally
+   centred; the minimap and draw bar lift to keep clear space. */
+@container playground (max-width: 700px) {
+  .playground-dock-wrap {
+    bottom: 4.35rem;
+  }
+
+  .self-string-draw-bar {
+    bottom: 7.6rem;
+  }
+
+  .react-flow__minimap {
+    margin-bottom: 128px !important;
+  }
+
+  .playground-layout-error {
+    bottom: 18rem;
+  }
+}
+
+@container playground (max-width: 780px) {
+  .web-graph-legend {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .playground-dock-button,
+  .playground-zoom-button,
+  .playground-dock-button::before,
+  .playground-zoom-button::before,
+  .appearance-option,
+  .playground-panel-close {
+    transition: none !important;
+  }
+
+  .playground-dock-button::before,
+  .playground-zoom-button::before {
+    opacity: 0 !important;
+  }
+}
+
 
 
 

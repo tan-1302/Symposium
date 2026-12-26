@@ -4,8 +4,8 @@ import * as React from "react";
 import { Minus, Plus, Scan } from "lucide-react";
 
 import { useApplicationSession } from "@/application/runtime/application-provider";
-import { Button } from "@/components/ui/button";
 import { PlaygroundBackground } from "@/features/playground/components/playground-background";
+import { PlaygroundTooltip } from "@/features/playground/components/playground-tooltip";
 import {
   getObservationKindLabel,
   type GraphEdge,
@@ -1586,55 +1586,59 @@ export const WebGraphSurface = React.forwardRef<
       </svg>
 
       <div
-        className="glass-float absolute right-3 bottom-[8.75rem] z-20 flex items-center gap-1 rounded-[11px] p-1 sm:right-4 sm:bottom-4"
+        className="playground-zoom-group absolute right-3 bottom-3 z-20 sm:right-4 sm:bottom-4"
         role="group"
         aria-label="Web controls"
       >
-        <Button
-          type="button"
-          variant="secondary"
-          size="icon-sm"
-          className="size-9"
-          aria-label="Zoom out"
-          title="Zoom out"
-          onClick={zoomOut}
-        >
-          <Minus className="size-4" strokeWidth={1.8} aria-hidden="true" />
-        </Button>
+        <PlaygroundTooltip label="Zoom out">
+          <button
+            type="button"
+            className="playground-zoom-button"
+            data-glass=""
+            data-pointer=""
+            aria-label="Zoom out"
+            onClick={zoomOut}
+          >
+            <Minus strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        </PlaygroundTooltip>
         <span
           ref={zoomLabelRef}
           aria-label="Current zoom"
-          className="numeric min-w-[3.25rem] px-1 text-center text-caption text-muted-foreground"
+          className="numeric playground-zoom-value"
         >
           100%
         </span>
-        <Button
-          type="button"
-          variant="secondary"
-          size="icon-sm"
-          className="size-9"
-          aria-label="Zoom in"
-          title="Zoom in"
-          onClick={zoomIn}
-        >
-          <Plus className="size-4" strokeWidth={1.8} aria-hidden="true" />
-        </Button>
-        <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-hairline" />
-        <Button
-          type="button"
-          variant="secondary"
-          size="icon-sm"
-          className="size-9"
-          aria-label="Fit graph to screen"
-          title="Fit graph to screen (F)"
-          onClick={fit}
-        >
-          <Scan className="size-4" strokeWidth={1.8} aria-hidden="true" />
-        </Button>
+        <PlaygroundTooltip label="Zoom in">
+          <button
+            type="button"
+            className="playground-zoom-button"
+            data-glass=""
+            data-pointer=""
+            aria-label="Zoom in"
+            onClick={zoomIn}
+          >
+            <Plus strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        </PlaygroundTooltip>
+        <span aria-hidden="true" className="playground-zoom-divider" />
+        <PlaygroundTooltip label="Fit graph to screen" shortcut="F">
+          <button
+            type="button"
+            className="playground-zoom-button"
+            data-glass=""
+            data-pointer=""
+            aria-label="Fit graph to screen"
+            aria-keyshortcuts="F"
+            onClick={fit}
+          >
+            <Scan strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        </PlaygroundTooltip>
       </div>
 
       <div
-        className="glass-float pointer-events-none absolute right-3 bottom-[12.5rem] z-10 hidden items-center gap-3 rounded-[9px] px-3 py-1.5 font-mono text-[9.5px] tracking-[0.1em] text-subtle-foreground uppercase lg:flex sm:right-4 sm:bottom-[4.75rem]"
+        className="web-graph-legend glass-float pointer-events-none absolute right-3 bottom-[4.75rem] z-10 hidden items-center gap-3 rounded-[9px] px-3 py-1.5 font-mono text-[9.5px] tracking-[0.1em] text-subtle-foreground uppercase lg:flex sm:right-4"
         aria-hidden="true"
       >
         <span className="flex items-center gap-1.5">
