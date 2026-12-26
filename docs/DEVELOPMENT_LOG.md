@@ -3750,3 +3750,40 @@ elease_generation_job
 - `/api/v1/ai/generate` not implemented; durable jobs used. Live usage counters and worker health not exposed; UI reports honestly.
 - Docs: `docs/FE-12B-HANDOFF.md`, `docs/FE-12B-VERIFICATION-REPORT.md`, `docs/FRONTEND-BACKEND-INTEGRATION-REPORT.md`.
 - Working tree clean; no push/merge to main; no new branches/dependencies (tsx via pinned npx script).
+
+## Protected Playground Refinement, Global Interactions and Experimental 3D Sphere (2026-12-26)
+
+**Branch:** frontend-dev (no new branches)
+**Protected checkpoint (pushed, origin/frontend-dev):** `3a01cf6b741086aaaf1dbd5d0653d1974d9fd6b48a9663617858f774494087e0`
+**Independent backup:** `C:\Sai Tanishq Raavi\GenHacks\Symposium Backup - 3a01cf6` (tree `43ce5f87…`, clean, fsck clean, never modified)
+**Pre-3D stability checkpoint:** `f13aa9eecc860b59ae0d02786afdbc2c044dba2143716808f6149e82d6197283`
+
+### Commits (local only; not pushed)
+- `fe9da28f57913aadbae382983097c982d08b8546ae189fe0bad3a3650fa92a63` — Web spherical nodes, whole-sphere hover, restored individual sphere dragging, scoped position persistence, reset layout, fit/label refinements.
+- `222ec457351a796f827aaba0433f935438f6f3b67f112553096747cd41494449` — shared interactive Grid/Dotted atmospheric backgrounds across Canvas/Web/Focus/Cluster/Sphere with pointer illumination, Settings + Playground selector, persisted preference.
+- `f13aa9eecc860b59ae0d02786afdbc2c044dba2143716808f6149e82d6197283` — global full-surface button interactions (shared variants + pointer-lit `::before` wash + pressed/focus/destructive states), stronger Ember orange `#FF681C`, nine-theme spherical material + illumination tokens, updated Ember expectations in `scripts/verify-ui-redesign.mjs`.
+- `9a6935b4f344488261b3f2a6e1e707fd7b037195d05931695dbc19a54f0e8fa9` — experimental genuine interactive 3D Sphere (Three.js 0.188.0, lazy loaded, genuine 3D coordinates/perspective camera/mesh spheres/lighting/curved arcs/fresnel globe shell, orbit/zoom, node dragging along sphere, keyboard model, scoped 3D position persistence, reset controls, nine themes, shared backgrounds, WebGL/context-loss fallback to existing Sphere, `scripts/verify-sphere-3d.mjs` + `verify:sphere3d` script).
+- Docs/evidence commit — `docs/PLAYGROUND-REFINEMENT-REPORT.md`, this log entry, `scripts/capture-playground-refinement-evidence.mjs`, `docs/screenshots/playground-refinement/**` (72 files).
+
+### Scope
+- No backend files changed (`src/server`, `src/adapters/supabase`, `src/application`, `supabase` diff 0); migrations, auth/generation contracts, quota, worker, Stage 2 authorization and credentials untouched; `main`/`backend-dev` untouched; existing Sphere retained as default/fallback; Canvas remains default mode.
+- New dependencies: `three@0.188.0` (MIT, lazy experimental chunk ≈ 589 KB minified) and dev-only `@types/three@0.188.0`.
+
+### Verification (actual results)
+- `npm run lint`: PASS, 0 errors, 25 pre-existing warnings.
+- `npm run typecheck`: PASS.
+- `npm test`: PASS, 682 passed, 8 skipped (94 files passed, 3 gated skipped).
+- `npm run verify:fe12a`: PASS, 82 tests. `npm run verify:fe12b`: PASS, 10 tests.
+- API-mode `npm run build`: PASS (exit 0). Demo-mode `npm run build`: PASS (exit 0).
+- `npm run verify:ui-redesign` (final prod build): PASS, 9 groups. Web perf 100/500/1000: initial 124.8/124.8/117.2ms, incremental max 957.6/1109.5/1201.3ms, selection 61.6/126.3/234.2ms, hover 42.3/108.1/143.6ms, pan 140/118/126 fps (p95 7.3/7.1/7.1ms).
+- `npm run verify:ui-refinement` (final prod build): PASS, 9 groups.
+- `npm run verify:fe07` (final prod build): PASS, 14 groups (Canvas perf 100/500/1000 paint 1640/9177/13323ms, fps 101.2/94.2/118.2).
+- `npm run verify:fe07-r1` (final prod build): Scenarios A–O PASS; Scenario P 100-node incremental page expansion 1101.9/1127.0/1401.8ms vs unchanged 1000ms threshold in this session's slow window. A/B re-measurement of protected baseline `3a01cf6` in the same window on a 500-node workload: baseline 993.5–1160.7ms (avg ≈1092ms) vs final 1008.8–1288.5ms (avg ≈1149ms) — parity; matches documented slow-window baseline failures. No thresholds lowered. Re-run in a quiet window.
+- `npm run verify:sphere3d` (new, final prod build): PASS, 11 groups. Real WebGL geometry (10 448 tris demo), lazy chunk on opt-in, hover/selection/connected-path emphasis, sphere drag + scoped persistence + reload restore + reset, orbit/wheel zoom/fit/reset orientation, keyboard + aria-live, research navigation, backgrounds over WebGL, all nine themes live palette, reduced motion, WebGL-unavailable and context-loss fallbacks, classic Sphere preserved. Perf (100/500/1000 nodes, 200/1000/2000 segments): init mount 177/157/211ms; orbit 144.1/143.1/142.6 fps; drag 132.7/128.7/132.8 fps; hover 22/14/18ms; selection 30/39/74ms; zoom 38/23/40ms; draw calls 13/11/11; triangles 69 046/265 846/525 846.
+- `node scripts/capture-playground-refinement-evidence.mjs`: PASS — 39 new screenshots + manifest under `docs/screenshots/playground-refinement/{web,backgrounds,global-interactions,themes}`; 3D evidence (23) under `.../sphere3d`.
+
+### Outstanding
+- Live integrated Supabase/PostgreSQL/Groq runtime acceptance remains for System 2 (unchanged from FE-12B handoff; System 1 lacks runtime).
+- `verify:fe07-r1` Scenario P slow-window timing re-run in a quiet window (baseline parity shown; thresholds unchanged).
+- Experimental 3D Sphere subject to owner acceptance; WebGL required (auto-fallback), opt-in resets to classic on full reload, Self-String drawing/Arrange/edge selection intentionally not available in 3D, self rings omitted above 400 nodes, highlight overlay capped at 160 related segments.
+- Subsequent commits not pushed to GitHub (only initial checkpoint `3a01cf6` pushed as authorised). Full report: `docs/PLAYGROUND-REFINEMENT-REPORT.md`.

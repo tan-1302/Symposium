@@ -1,0 +1,131 @@
+{
+  "web": [
+    "01-web-normal-small-graph-obsidian.png",
+    "02-web-hover-whole-sphere-relationships-obsidian.png",
+    "03-web-selected-persistent-obsidian.png",
+    "04-web-before-drag-obsidian.png",
+    "05-web-after-drag-obsidian.png",
+    "06-web-reset-layout-obsidian.png",
+    "07-web-larger-graph-100-nodes.png"
+  ],
+  "backgrounds": [
+    "01-canvas-grid-pointer-illumination-obsidian.png",
+    "02-canvas-dotted-pointer-illumination-obsidian.png",
+    "03-web-dotted-obsidian.png",
+    "03-focus-dotted-obsidian.png",
+    "03-cluster-dotted-obsidian.png",
+    "03-sphere-dotted-obsidian.png",
+    "04-web-grid-obsidian.png",
+    "04-focus-grid-obsidian.png",
+    "04-cluster-grid-obsidian.png",
+    "04-sphere-grid-obsidian.png"
+  ],
+  "interactions": [
+    "01-home-primary-hover-obsidian.png",
+    "02-home-outline-reference-hover-obsidian.png",
+    "03-home-secondary-hover-obsidian.png",
+    "04-home-ghost-hover-obsidian.png",
+    "05-theme-card-selected-hover-obsidian.png",
+    "06-ember-outline-hover.png",
+    "07-ember-primary-hover.png",
+    "08-sidebar-hover-ember.png",
+    "09-playground-toolbar-hover-ember.png",
+    "10-view-tab-hover-ember.png",
+    "11-selected-control-hover-ember.png",
+    "12-ember-web-hover-orange-sphere.png",
+    "13-ember-web-selected-orange.png"
+  ],
+  "themes": [
+    {
+      "value": "obsidian",
+      "palette": {
+        "theme": "obsidian",
+        "litMid": "#d2d2d2",
+        "halo": "#f5f5f5",
+        "selected": "#f5f5f5"
+      }
+    },
+    {
+      "value": "pearl",
+      "palette": {
+        "theme": "pearl",
+        "litMid": "#8e8e8e",
+        "halo": "#1b1b1b",
+        "selected": "#181818"
+      }
+    },
+    {
+      "value": "sand",
+      "palette": {
+        "theme": "sand",
+        "litMid": "#ce8740",
+        "halo": "#8a5a2b",
+        "selected": "#38291d"
+      }
+    },
+    {
+      "value": "ember",
+      "palette": {
+        "theme": "ember",
+        "litMid": "#ff681c",
+        "halo": "#ff681c",
+        "selected": "#ff681c"
+      }
+    },
+    {
+      "value": "glacier",
+      "palette": {
+        "theme": "glacier",
+        "litMid": "#4e9dcc",
+        "halo": "#236c9b",
+        "selected": "#236c9b"
+      }
+    },
+    {
+      "value": "oxford",
+      "palette": {
+        "theme": "oxford",
+        "litMid": "#d2ab6e",
+        "halo": "#cba56e",
+        "selected": "#cba56e"
+      }
+    },
+    {
+      "value": "rose",
+      "palette": {
+        "theme": "rose",
+        "litMid": "#b9516b",
+        "halo": "#96394f",
+        "selected": "#96394f"
+      }
+    },
+    {
+      "value": "abyss",
+      "palette": {
+        "theme": "abyss",
+        "litMid": "#2dc5b8",
+        "halo": "#46c7bc",
+        "selected": "#46c7bc"
+      }
+    },
+    {
+      "value": "saffron",
+      "palette": {
+        "theme": "saffron",
+        "litMid": "#e0a02a",
+        "halo": "#cf8a16",
+        "selected": "#cf8a16"
+      }
+    }
+  ],
+  "checks": [
+    "Web ordinary spheres: 14 nodes, diameters 14.1–16.7px at 132%",
+    "Web hover: whole-sphere lit material + halo, label \"Sketches: evolutionary arms races\", 2 related nodes / 1 edge segment(s) highlighted",
+    "Web drag: translate(-127.75 -174.02) → translate(-54.85568421052632 -129.97968421052633); edge endpoints and label tracked; pan unchanged; stored key symposium.web.positions.v1:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:11111111-1111-4111-8111-111111111111",
+    "Web persistence: reload restored translate(-54.85568421052632 -129.97968421052633); reset layout restored translate(-127.75 -174.02) and cleared storage",
+    "Web larger graph: 100 nodes, edge mode segments, node detail rich, zoom 103%",
+    "Backgrounds: pointer illumination active (51.32%,44.44%); Grid/Dotted persist across reload and all five views — dotted [Canvas:dotted, Web:dotted, Focus:dotted, Cluster:dotted, Sphere:dotted]; grid [Canvas:grid, Web:grid, Focus:grid, Cluster:grid, Sphere:grid]",
+    "Buttons: primary/secondary/outline/ghost all show full-surface ::before illumination (opacity 1) + pointer highlights; Ember accent #ff681c on borders/selected controls/Web sphere paths",
+    "All nine themes captured with hover + selected Web states: obsidian(#d2d2d2/#f5f5f5), pearl(#8e8e8e/#181818), sand(#ce8740/#38291d), ember(#ff681c/#ff681c), glacier(#4e9dcc/#236c9b), oxford(#d2ab6e/#cba56e), rose(#b9516b/#96394f), abyss(#2dc5b8/#46c7bc), saffron(#e0a02a/#cf8a16)"
+  ]
+}
