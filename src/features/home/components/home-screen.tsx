@@ -620,7 +620,7 @@ export function HomeScreen() {
 
         <section
           aria-labelledby="home-welcome"
-          className="relative isolate grid gap-8 pt-3 pb-10 lg:grid-cols-[1.12fr_0.88fr] lg:items-center lg:gap-10 lg:pt-6 lg:pb-14"
+          className="relative isolate grid gap-8 pt-3 pb-10 lg:gap-10 lg:pt-6 lg:pb-14 min-[1400px]:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)] min-[1400px]:items-center"
         >
           <div
             aria-hidden="true"
@@ -650,7 +650,7 @@ export function HomeScreen() {
             </p>
 
             <form
-              className="mt-6 max-w-[620px]"
+              className="mt-6 w-full max-w-[720px]"
               onSubmit={(event) => {
                 event.preventDefault();
                 beginInquiry("observation");
@@ -662,16 +662,16 @@ export function HomeScreen() {
               >
                 Begin an observation
               </label>
-              <div className="glass-inset flex flex-col gap-2 rounded-[12px] p-2 sm:flex-row sm:items-center">
+              <div className="glass-inset flex flex-col gap-2 rounded-[12px] p-2 sm:flex-row sm:flex-nowrap sm:items-center">
                 <input
                   id="home-curiosity-input"
                   value={question}
                   onChange={(event) => setQuestion(event.target.value)}
                   maxLength={180}
-                  placeholder="Name a phenomenon, a question, a tension…"
+                  placeholder="Name a phenomenon, question, or term..."
                   className="h-11 min-w-0 flex-1 rounded-[8px] bg-transparent px-3 text-ui text-foreground outline-none placeholder:text-subtle-foreground"
                 />
-                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:flex-nowrap">
                   <Button
                     type="submit"
                     size="sm"

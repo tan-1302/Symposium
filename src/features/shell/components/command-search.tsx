@@ -6,7 +6,6 @@ import { LoaderCircle, Search } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Kbd } from "@/components/ui/kbd";
 import { toUserMessage, humanizeToken } from "@/domain/contracts";
 import {
   getObservationKindLabel,
@@ -150,16 +149,8 @@ export function CommandSearch() {
         }
         autoComplete="off"
         spellCheck={false}
-        className="h-12 pr-16 pl-12 [&::-webkit-search-cancel-button]:hidden"
+        className="h-12 pr-4 pl-12 [&::-webkit-search-cancel-button]:hidden"
       />
-      {value ? null : (
-        <Kbd
-          aria-hidden="true"
-          className="absolute top-1/2 right-3 -translate-y-1/2"
-        >
-          ⌘K
-        </Kbd>
-      )}
 
       {showPanel ? (
         <div className="glass-floating motion-pop-enter absolute top-14 left-0 z-50 w-[460px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-3xl">
