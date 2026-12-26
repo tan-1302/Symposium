@@ -1945,6 +1945,178 @@
    Base
    ========================================================================== */
 
+/* ============================================================================
+   Spherical node materials — nine themes
+   Theme-aware surface illumination for visually three-dimensional Web spheres
+   (and the experimental 3D knowledge universe). Each theme defines a neutral
+   resting material plus a theme-lit material used during hover, keyboard
+   focus, dragging and selection. Orange illumination remains exclusive to
+   Ember (apart from existing semantic warning tokens).
+   ========================================================================== */
+
+:root,
+[data-theme="obsidian"] {
+  --web-sphere-hi: #FFFFFF;
+  --web-sphere-light: #DCDCDC;
+  --web-sphere-mid: #A6A6A6;
+  --web-sphere-deep: #474747;
+  --web-sphere-rim: #8F8F8F;
+  --web-sphere-lit-hi: #FFFFFF;
+  --web-sphere-lit-light: #F4F4F4;
+  --web-sphere-lit-mid: #D2D2D2;
+  --web-sphere-lit-deep: #777777;
+  --web-sphere-lit-rim: #FFFFFF;
+  --web-sphere-specular: rgb(255 255 255 / 92%);
+  --web-sphere-edge: rgb(245 245 245 / 32%);
+  --web-sphere-rim-stop: rgb(245 245 245 / 55%);
+  --web-sphere-halo: #F5F5F5;
+  --web-sphere-cast: #000000;
+}
+
+[data-theme="pearl"] {
+  --web-sphere-hi: #FFFFFF;
+  --web-sphere-light: #E6E6E6;
+  --web-sphere-mid: #B4B4B4;
+  --web-sphere-deep: #616161;
+  --web-sphere-rim: #9E9E9E;
+  --web-sphere-lit-hi: #FFFFFF;
+  --web-sphere-lit-light: #E4E4E4;
+  --web-sphere-lit-mid: #8E8E8E;
+  --web-sphere-lit-deep: #2E2E2E;
+  --web-sphere-lit-rim: #F5F5F5;
+  --web-sphere-specular: rgb(255 255 255 / 95%);
+  --web-sphere-edge: rgb(24 24 24 / 30%);
+  --web-sphere-rim-stop: rgb(24 24 24 / 45%);
+  --web-sphere-halo: #1B1B1B;
+  --web-sphere-cast: #181818;
+}
+
+[data-theme="sand"] {
+  --web-sphere-hi: #FFF6E4;
+  --web-sphere-light: #E8D2AC;
+  --web-sphere-mid: #B58D5E;
+  --web-sphere-deep: #5C4027;
+  --web-sphere-rim: #916A42;
+  --web-sphere-lit-hi: #FFF8EA;
+  --web-sphere-lit-light: #F3D3A2;
+  --web-sphere-lit-mid: #CE8740;
+  --web-sphere-lit-deep: #4B2B12;
+  --web-sphere-lit-rim: #F2C68A;
+  --web-sphere-specular: rgb(255 250 240 / 92%);
+  --web-sphere-edge: rgb(56 41 29 / 30%);
+  --web-sphere-rim-stop: rgb(56 41 29 / 48%);
+  --web-sphere-halo: #8A5A2B;
+  --web-sphere-cast: #38291D;
+}
+
+[data-theme="ember"] {
+  --web-sphere-hi: #F5F5F5;
+  --web-sphere-light: #C9C9C9;
+  --web-sphere-mid: #8C8C8C;
+  --web-sphere-deep: #353535;
+  --web-sphere-rim: #6E6E6E;
+  --web-sphere-lit-hi: #FFD9BF;
+  --web-sphere-lit-light: #FFA563;
+  --web-sphere-lit-mid: #FF7835;
+  --web-sphere-lit-deep: #8E3108;
+  --web-sphere-lit-rim: #FFC194;
+  --web-sphere-specular: rgb(255 245 236 / 94%);
+  --web-sphere-edge: rgb(236 236 236 / 30%);
+  --web-sphere-rim-stop: rgb(236 236 236 / 48%);
+  --web-sphere-halo: #FF7835;
+  --web-sphere-cast: #000000;
+}
+
+[data-theme="glacier"] {
+  --web-sphere-hi: #FFFFFF;
+  --web-sphere-light: #DBE8F0;
+  --web-sphere-mid: #9BB7CA;
+  --web-sphere-deep: #3F5D72;
+  --web-sphere-rim: #7C9CB2;
+  --web-sphere-lit-hi: #FFFFFF;
+  --web-sphere-lit-light: #D4ECFA;
+  --web-sphere-lit-mid: #4E9DCC;
+  --web-sphere-lit-deep: #164D71;
+  --web-sphere-lit-rim: #9BD1F1;
+  --web-sphere-specular: rgb(255 255 255 / 94%);
+  --web-sphere-edge: rgb(23 43 58 / 28%);
+  --web-sphere-rim-stop: rgb(23 43 58 / 42%);
+  --web-sphere-halo: #236C9B;
+  --web-sphere-cast: #172B3A;
+}
+
+[data-theme="oxford"] {
+  --web-sphere-hi: #FFF7E6;
+  --web-sphere-light: #E6D5AC;
+  --web-sphere-mid: #B6965F;
+  --web-sphere-deep: #2B3A57;
+  --web-sphere-rim: #8A754C;
+  --web-sphere-lit-hi: #FFFAEE;
+  --web-sphere-lit-light: #F2DEAE;
+  --web-sphere-lit-mid: #D2AB6E;
+  --web-sphere-lit-deep: #6B5120;
+  --web-sphere-lit-rim: #EACF97;
+  --web-sphere-specular: rgb(255 250 236 / 92%);
+  --web-sphere-edge: rgb(243 232 210 / 28%);
+  --web-sphere-rim-stop: rgb(243 232 210 / 50%);
+  --web-sphere-halo: #CBA56E;
+  --web-sphere-cast: #050B16;
+}
+
+[data-theme="rose"] {
+  --web-sphere-hi: #FFFFFF;
+  --web-sphere-light: #F4E0DE;
+  --web-sphere-mid: #C99AA0;
+  --web-sphere-deep: #6D3B45;
+  --web-sphere-rim: #AA7A80;
+  --web-sphere-lit-hi: #FFF6F4;
+  --web-sphere-lit-light: #F5CBD0;
+  --web-sphere-lit-mid: #B9516B;
+  --web-sphere-lit-deep: #5E1E2E;
+  --web-sphere-lit-rim: #E09EAC;
+  --web-sphere-specular: rgb(255 255 255 / 92%);
+  --web-sphere-edge: rgb(64 35 43 / 28%);
+  --web-sphere-rim-stop: rgb(64 35 43 / 42%);
+  --web-sphere-halo: #96394F;
+  --web-sphere-cast: #40232B;
+}
+
+[data-theme="abyss"] {
+  --web-sphere-hi: #D9F5F2;
+  --web-sphere-light: #8DC8C2;
+  --web-sphere-mid: #3F7D79;
+  --web-sphere-deep: #0E2A2C;
+  --web-sphere-rim: #5BA49F;
+  --web-sphere-lit-hi: #E6FFFB;
+  --web-sphere-lit-light: #91F3E8;
+  --web-sphere-lit-mid: #2DC5B8;
+  --web-sphere-lit-deep: #07524E;
+  --web-sphere-lit-rim: #7CE9DE;
+  --web-sphere-specular: rgb(230 255 251 / 90%);
+  --web-sphere-edge: rgb(229 241 239 / 28%);
+  --web-sphere-rim-stop: rgb(229 241 239 / 46%);
+  --web-sphere-halo: #46C7BC;
+  --web-sphere-cast: #020607;
+}
+
+[data-theme="saffron"] {
+  --web-sphere-hi: #FFFFFF;
+  --web-sphere-light: #F5E9C9;
+  --web-sphere-mid: #CEB178;
+  --web-sphere-deep: #6F5B2F;
+  --web-sphere-rim: #A78D55;
+  --web-sphere-lit-hi: #FFFBEF;
+  --web-sphere-lit-light: #FFE7AE;
+  --web-sphere-lit-mid: #E0A02A;
+  --web-sphere-lit-deep: #7A4E06;
+  --web-sphere-lit-rim: #F3CB78;
+  --web-sphere-specular: rgb(255 255 255 / 94%);
+  --web-sphere-edge: rgb(37 37 31 / 28%);
+  --web-sphere-rim-stop: rgb(37 37 31 / 42%);
+  --web-sphere-halo: #CF8A16;
+  --web-sphere-cast: #25251F;
+}
+
 @layer base {
   * {
     border-color: var(--color-hairline);
@@ -3251,55 +3423,115 @@ select,
 }
 
 .web-graph-node-group {
-  cursor: pointer;
+  cursor: grab;
   outline: none;
   transition: opacity 140ms var(--ease-out-soft);
 }
 
-.web-graph-node-group.is-self .web-graph-node-visible {
-  stroke-dasharray: 2.8 2.2;
+.web-graph-node-group.is-dragging {
+  cursor: grabbing;
+}
+
+.web-graph--dragging {
+  cursor: grabbing;
+}
+
+.web-graph-node-group.is-hovered:not(.is-selected):not(.is-dragging) .web-graph-label {
+  opacity: 0;
+}
+
+.web-graph-node-body {
+  transform-origin: 0 0;
+  transition: transform 150ms var(--ease-out-soft);
+}
+
+.web-graph-node-group.is-hovered:not(.is-selected) .web-graph-node-body {
+  transform: scale(var(--web-node-hover-scale, 1.2));
+}
+
+.web-graph-node-group.is-dragging .web-graph-node-body {
+  transform: scale(1.08);
 }
 
 .web-graph-node-group[data-origin="ai_generated"]:not(.is-selected) .web-graph-node-visible {
-  stroke-width: 1.95;
+  stroke-width: 1.9;
+}
+
+.web-graph-node-group.is-hovered .web-graph-node-visible,
+.web-graph-node-group.is-dragging .web-graph-node-visible {
+  fill: url(#web-sphere-fill-lit);
+  stroke: var(--web-node-selected);
+  stroke-width: 1.8;
 }
 
 .web-graph-node-group.is-selected .web-graph-node-visible {
-  fill: url(#web-node-fill-selected);
+  fill: url(#web-sphere-fill-lit);
   stroke: var(--web-node-selected);
   stroke-width: 2.4;
+}
+
+.web-graph-node-group.is-selected .web-graph-node-ring {
+  fill: none;
+  stroke: var(--web-node-selected);
+  opacity: 0.55;
+}
+
+.web-graph-node-group:focus-visible .web-graph-node-visible {
+  fill: url(#web-sphere-fill-lit);
+  stroke: var(--focus-ring);
+  stroke-width: 2.3;
+}
+
+.web-graph-node-group:focus-visible .web-graph-node-halo {
+  opacity: 1;
 }
 
 .web-graph-node-group.is-selected .web-graph-node-visible,
 .web-graph-node-group.is-selected .web-graph-node-ring {
   filter: drop-shadow(
-    0 0 5px color-mix(in srgb, var(--web-node-selected) 30%, transparent)
+    0 0 6px color-mix(in srgb, var(--web-node-selected) 34%, transparent)
   );
 }
 
-.web-graph-node-group:focus-visible .web-graph-node-visible {
-  stroke: var(--focus-ring);
-  stroke-width: 3;
+/* Theme-aware spherical material stops. */
+.web-sphere-stop-hi {
+  stop-color: var(--web-sphere-hi);
 }
-
-.web-node-stop-light {
-  stop-color: color-mix(in srgb, var(--node-surface) 74%, var(--web-node) 26%);
+.web-sphere-stop-light {
+  stop-color: var(--web-sphere-light);
 }
-
-.web-node-stop-deep {
-  stop-color: var(--node-surface);
+.web-sphere-stop-mid {
+  stop-color: var(--web-sphere-mid);
 }
-
-.web-node-selected-stop-light {
-  stop-color: color-mix(
-    in srgb,
-    var(--node-surface-selected) 68%,
-    var(--web-node-selected) 32%
-  );
+.web-sphere-stop-deep {
+  stop-color: var(--web-sphere-deep);
 }
-
-.web-node-selected-stop-deep {
-  stop-color: var(--node-surface-selected);
+.web-sphere-stop-rim {
+  stop-color: var(--web-sphere-rim);
+}
+.web-sphere-stop-lit-hi {
+  stop-color: var(--web-sphere-lit-hi);
+}
+.web-sphere-stop-lit-light {
+  stop-color: var(--web-sphere-lit-light);
+}
+.web-sphere-stop-lit-mid {
+  stop-color: var(--web-sphere-lit-mid);
+}
+.web-sphere-stop-lit-deep {
+  stop-color: var(--web-sphere-lit-deep);
+}
+.web-sphere-stop-lit-rim {
+  stop-color: var(--web-sphere-lit-rim);
+}
+.web-sphere-halo-stop {
+  stop-color: var(--web-sphere-halo);
+}
+.web-sphere-cast-stop {
+  stop-color: var(--web-sphere-cast);
+}
+.web-sphere-rim-stop {
+  stop-color: var(--web-sphere-rim-stop);
 }
 
 /* Aggregated base edge layers for large constellations: every canonical
@@ -3331,10 +3563,59 @@ select,
   pointer-events: all;
 }
 
+.web-graph-node-halo {
+  fill: url(#web-sphere-halo);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms var(--ease-out-soft);
+}
+
+.web-graph-node-group.is-hovered .web-graph-node-halo,
+.web-graph-node-group.is-selected .web-graph-node-halo,
+.web-graph-node-group.is-dragging .web-graph-node-halo {
+  opacity: 1;
+}
+
 .web-graph-node-visible {
-  fill: url(#web-node-fill);
+  fill: url(#web-sphere-fill);
+  stroke: var(--web-sphere-edge);
+  stroke-width: 1.15;
+  transition: fill 140ms var(--ease-out-soft), stroke 140ms var(--ease-out-soft),
+    stroke-width 140ms var(--ease-out-soft);
+}
+
+.web-graph-node-shadow {
+  fill: url(#web-sphere-cast);
+  pointer-events: none;
+}
+
+.web-graph-node-specular {
+  fill: var(--web-sphere-specular);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.web-graph-node-rim {
+  fill: none;
+  stroke: url(#web-sphere-rim-light);
+  stroke-width: 1.1;
+  pointer-events: none;
+}
+
+.web-graph-node-kind-ring {
+  fill: none;
   stroke: var(--web-node);
-  transition: fill 140ms var(--ease-out-soft), stroke 140ms var(--ease-out-soft);
+  stroke-width: 1.1;
+  opacity: 0.72;
+  pointer-events: none;
+  transition: stroke 140ms var(--ease-out-soft), opacity 140ms var(--ease-out-soft);
+}
+
+.web-graph-node-group.is-hovered .web-graph-node-kind-ring,
+.web-graph-node-group.is-selected .web-graph-node-kind-ring,
+.web-graph-node-group.is-dragging .web-graph-node-kind-ring {
+  stroke: var(--web-node-selected);
+  opacity: 1;
 }
 
 .web-graph-node-ring {
@@ -3342,6 +3623,34 @@ select,
   stroke: var(--web-node-selected);
   opacity: 0.52;
   pointer-events: none;
+}
+
+/* Large constellations (lite node detail): the halo is rendered as a
+   single-element drop-shadow on the illuminated sphere only. */
+.web-graph[data-node-detail="lite"] .web-graph-node-group.is-hovered .web-graph-node-visible,
+.web-graph[data-node-detail="lite"] .web-graph-node-group.is-selected .web-graph-node-visible {
+  filter: drop-shadow(
+    0 0 6px color-mix(in srgb, var(--web-sphere-halo) 62%, transparent)
+  );
+}
+
+.web-legend-sphere {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background-image: radial-gradient(
+    circle at 33% 27%,
+    var(--web-sphere-hi),
+    var(--web-sphere-mid) 58%,
+    var(--web-sphere-deep) 100%
+  );
+  box-shadow: 0 0 0 1px var(--web-sphere-edge);
+}
+
+.web-legend-sphere.is-self {
+  outline: 1px dashed var(--web-node);
+  outline-offset: 2px;
 }
 
 /* Connected-path emphasis is driven by class toggles on only the related
@@ -3354,9 +3663,14 @@ select,
   opacity: 1;
 }
 
-.web-graph--focusing .web-graph-node-group.is-related:not(.is-selected) .web-graph-node-visible {
+.web-graph--focusing .web-graph-node-group.is-related:not(.is-selected):not(.is-hovered):not(.is-dragging) .web-graph-node-visible {
   stroke: var(--web-node-neighbor);
-  stroke-width: 1.95;
+  stroke-width: 1.7;
+}
+
+.web-graph--focusing .web-graph-node-group.is-related .web-graph-node-kind-ring {
+  stroke: var(--web-node-neighbor);
+  opacity: 1;
 }
 
 .web-graph--focusing .web-graph-edge {
@@ -3449,8 +3763,15 @@ select,
 @media (prefers-reduced-motion: reduce) {
   [data-pointer]::after,
   .web-graph-edge,
-  .web-graph-node {
+  .web-graph-node,
+  .web-graph-node-body,
+  .web-graph-node-visible,
+  .web-graph-node-halo {
     transition: none !important;
+  }
+  .web-graph-node-group.is-hovered:not(.is-selected) .web-graph-node-body,
+  .web-graph-node-group.is-dragging .web-graph-node-body {
+    transform: none !important;
   }
   [data-pointer]::after {
     opacity: 0 !important;

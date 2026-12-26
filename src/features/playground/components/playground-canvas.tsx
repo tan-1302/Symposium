@@ -624,7 +624,7 @@ function PlaygroundSurface({
   React.useEffect(() => {
     return useGraphViewStore.subscribe((state, previous) => {
       if (state.arrangeRequest === previous.arrangeRequest) return;
-      if (isWeb) webRef.current?.fit();
+      if (isWeb) webRef.current?.resetLayout();
       else setArrangeOpen(true);
     });
   }, [isWeb]);

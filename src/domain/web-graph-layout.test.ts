@@ -4,6 +4,7 @@ import type { GraphEdge, GraphNode } from "@/domain/graph";
 import {
   computeWebLayout,
   placeWebLabels,
+  webHoverRadius,
   webLabelBounds,
   webNodeRadius,
   webSelectedRadius,
@@ -181,6 +182,16 @@ describe("computeWebLayout", () => {
     expect(webNodeRadius(10000) * 2).toBeLessThanOrEqual(18);
     expect(webSelectedRadius(0) * 2).toBeGreaterThanOrEqual(18);
     expect(webSelectedRadius(10000) * 2).toBeLessThanOrEqual(24);
+    // Ordinary spheres start at the 12px suggestion; hovered 16–22px.
+    expect(webNodeRadius(0) * 2).toBeGreaterThanOrEqual(12);
+    for (const degree of [0, 1, 2, 5, 12, 40, 400]) {
+      const hovered = webHoverRadius(degree);
+      expect(hovered).toBeGreaterThan(webNodeRadius(degree));
+      expect(hovered).toBeGreaterThanOrEqual(8);
+      expect(hovered).toBeLessThanOrEqual(11);
+    }
+    expect(webHoverRadius(0) * 2).toBeGreaterThanOrEqual(16);
+    expect(webHoverRadius(10000) * 2).toBeLessThanOrEqual(22);
   });
 
   it("places labels outside nodes, avoids overlap and respects safe bounds", () => {

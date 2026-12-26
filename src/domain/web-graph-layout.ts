@@ -75,19 +75,45 @@ function hashUnit(value: string, shift = 0): number {
 
 /**
  * Ordinary web-node radius at standard zoom (zoom = 1).
- * Degree 0 → 5px radius (10px diameter); hub → 9px radius (18px diameter).
+ * Degree 0 → 6px radius (12px diameter); hub → 9px radius (18px diameter).
  */
 export function webNodeRadius(degree: number): number {
   const safe = Math.max(0, degree);
-  return Math.min(9, 5 + Math.sqrt(safe) * 1.15);
+  return Math.min(9, 6 + Math.sqrt(safe) * 1.05);
 }
 
 /**
- * Selected web-node radius at standard zoom. Always between 9px and 12px
- * (18–24px diameter), slightly larger than the ordinary node.
+ * Hovered web-node radius at standard zoom. Always between 8.2px and 11px
+ * (16.4–22px diameter), slightly larger than the ordinary sphere.
+ */
+export function webHoverRadius(degree: number): number {
+  return Math.min(11, Math.max(8.2, webNodeRadius(degree) + 2.4));
+}
+
+/**
+ * Selected web-node radius at standard zoom. Always between 9.2px and 12px
+ * (18.4–24px diameter), slightly larger than the ordinary node.
  */
 export function webSelectedRadius(degree: number): number {
-  return Math.min(12, Math.max(9, webNodeRadius(degree) + 3.4));
+  return Math.min(12, Math.max(9.2, webNodeRadius(degree) + 3.4));
+}
+
+/**
+ * Bounding box of an arbitrary web position map (used when user-moved
+ * positions override the deterministic layout).
+ */
+export function webLayoutBounds(
+  positions: Readonly<Record<string, WebPoint>>,
+): WebLayout["bounds"] {
+  const bounds = boundsOf(Object.values(positions));
+  return {
+    minX: bounds.minX,
+    minY: bounds.minY,
+    maxX: bounds.maxX,
+    maxY: bounds.maxY,
+    width: Math.max(1, bounds.maxX - bounds.minX),
+    height: Math.max(1, bounds.maxY - bounds.minY),
+  };
 }
 
 /** Estimated world-space bounding box for a rendered Web label. */
