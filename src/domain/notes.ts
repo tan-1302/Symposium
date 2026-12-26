@@ -95,3 +95,12 @@ export const archiveNoteInputSchema = z
   .object({ expectedVersion: versionSchema })
   .strict();
 export type ArchiveNoteInput = z.infer<typeof archiveNoteInputSchema>;
+
+/**
+ * Permanent deletion input. Only demo adapters currently implement permanent
+ * deletion; the accepted HTTP backend exposes archive-only semantics.
+ */
+export const deleteNoteInputSchema = z
+  .object({ expectedVersion: versionSchema })
+  .strict();
+export type DeleteNoteInput = z.infer<typeof deleteNoteInputSchema>;

@@ -14,12 +14,14 @@ import type { MutationOptions, UUID } from "@/domain/contracts";
 import type {
   ArchiveNoteInput,
   CreateNoteInput,
+  DeleteNoteInput,
   Note,
   NoteList,
   NoteListQuery,
   NoteSummary,
   UpdateNoteInput,
 } from "@/domain/notes";
+import { noteDraftStorageKey } from "@/features/notes/notes-model";
 import type { AttachmentServerDTO } from "@/domain/workspace-attachments";
 import type { Collection, CollectionList } from "@/domain/collections";
 import {
@@ -328,6 +330,47 @@ export function useArchiveNote() {
         session.userId,
         note.id,
       ),
+  });
+}
+
+/**
+ * Permanent note deletion (demo adapters only). Clears the local draft,
+ * removes the deleted note/attachment query entries and invalidates every
+ * list, backlink and activity surface. In API mode the workspace service
+ * rejects with an explicit unsupported error; nothing is archived instead.
+ */
+export function useDeleteNote() {
+  const runtime = useApplicationRuntime();
+  const session = runtime.session;
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (variables: { id: UUID; input: DeleteNoteInput }) =>
+      runtime.workspace.deleteNote(variables.id, variables.input),
+    onSuccess: async (_result, variables) => {
+      try {
+        window.localStorage.removeItem(
+          noteDraftStorageKey(session.workspaceId, session.userId, variables.id),
+        );
+      } catch {
+        // Draft cleanup is best-effort; storage may be unavailable.
+      }
+      queryClient.removeQueries({
+        queryKey: noteKey(session.workspaceId, session.userId, variables.id),
+      });
+      queryClient.removeQueries({
+        queryKey: noteAttachmentsKey(
+          session.workspaceId,
+          session.userId,
+          variables.id,
+        ),
+      });
+      await invalidateNoteState(
+        queryClient,
+        session.workspaceId,
+        session.userId,
+        variables.id,
+      );
+    },
   });
 }
 

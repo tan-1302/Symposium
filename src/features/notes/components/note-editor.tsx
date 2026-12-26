@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArchiveRestore, Save } from "lucide-react";
+import { ArrowLeft, ArchiveRestore, Save, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import {
   noteKey,
   useArchiveNote,
   useCreateNote,
+  useDeleteNote,
   useNote,
   useNoteAttachments,
   useUpdateNote,
@@ -104,6 +105,8 @@ export function NoteEditor({ noteId }: { noteId: string }) {
   const updateNote = useUpdateNote();
   const archiveNote = useArchiveNote();
   const createNote = useCreateNote();
+  const deleteNote = useDeleteNote();
+  const canDelete = runtime.workspace.permanentDeletion.notes;
 
   const attachments = attachmentsQuery.data ?? [];
   const attachmentUrls = useWorkspaceAttachmentUrls(attachments);
@@ -127,6 +130,9 @@ export function NoteEditor({ noteId }: { noteId: string }) {
   const [archiveConfirmOpen, setArchiveConfirmOpen] = React.useState(false);
   const [archiveError, setArchiveError] = React.useState<string | null>(null);
   const [archivePending, setArchivePending] = React.useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState<string | null>(null);
+  const [deletePending, setDeletePending] = React.useState(false);
   const [restorePending, setRestorePending] = React.useState(false);
   const [leaveOpen, setLeaveOpen] = React.useState(false);
   const [pendingHref, setPendingHref] = React.useState<string | null>(null);
@@ -576,6 +582,33 @@ export function NoteEditor({ noteId }: { noteId: string }) {
     }
   }
 
+  async function handleDelete() {
+    if (!note) return;
+    setDeletePending(true);
+    setDeleteError(null);
+    try {
+      await deleteNote.mutateAsync({
+        id: note.id,
+        input: { expectedVersion: baseVersion },
+      });
+      clearLocalNoteDraft(
+        typeof window !== "undefined" ? window.localStorage : null,
+        draftKey,
+      );
+      initializedNoteRef.current = null;
+      setDeleteConfirmOpen(false);
+      allowNavigationRef.current = true;
+      router.replace("/notes");
+    } catch (error) {
+      if (isConflictError(error)) {
+        setSaveState("conflict");
+      }
+      setDeleteError(noteErrorMessage(error));
+    } finally {
+      setDeletePending(false);
+    }
+  }
+
   if (noteQuery.isPending) {
     return (
       <div className="scrollbar-subtle h-full overflow-y-auto">
@@ -694,8 +727,32 @@ export function NoteEditor({ noteId }: { noteId: string }) {
                 </Button>
               </>
             )}
+            {canDelete ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-danger hover:text-danger"
+                data-testid="note-delete-button"
+                aria-label="Delete this note permanently"
+                onClick={() => {
+                  setDeleteError(null);
+                  setDeleteConfirmOpen(true);
+                }}
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+                Delete
+              </Button>
+            ) : null}
           </div>
         </div>
+
+        {!canDelete ? (
+          <p className="text-caption text-subtle-foreground" data-testid="note-delete-unavailable">
+            Permanent deletion is not available with the connected backend yet.
+            Archive keeps this note recoverable and restorable.
+          </p>
+        ) : null}
 
         {archived ? (
           <div
@@ -968,6 +1025,65 @@ export function NoteEditor({ noteId }: { noteId: string }) {
           </aside>
         </div>
       </div>
+
+      <Dialog
+        open={deleteConfirmOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleteConfirmOpen(false);
+            setDeleteError(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>Delete this note permanently?</DialogTitle>
+          <DialogDescription>
+            {title || note.title || "This note"} will be permanently deleted
+            along with its structured content, tags, attachments and links to
+            observations or connections. The linked observations, connections
+            and other notes are not deleted. This cannot be undone; Archive
+            keeps a recoverable copy instead.
+            {dirty
+              ? " Unsaved local changes and the recovered draft will also be discarded."
+              : ""}
+          </DialogDescription>
+          {entities.length > 0 ? (
+            <p className="mt-2 text-caption text-subtle-foreground">
+              {entities.length} linked{" "}
+              {entities.length === 1 ? "entity link is" : "entity links are"}{" "}
+              removed; the linked{" "}
+              {entities.length === 1 ? "entity remains" : "entities remain"}{" "}
+              intact.
+            </p>
+          ) : null}
+          {deleteError ? (
+            <p role="alert" className="mt-3 text-ui-sm text-foreground">
+              {deleteError}
+            </p>
+          ) : null}
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setDeleteConfirmOpen(false)}
+              disabled={deletePending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              data-testid="note-delete-confirm"
+              onClick={() => void handleDelete()}
+              disabled={deletePending}
+            >
+              {deletePending ? "Deleting…" : "Delete permanently"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={archiveConfirmOpen} onOpenChange={setArchiveConfirmOpen}>
         <DialogContent>

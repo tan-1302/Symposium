@@ -8,6 +8,7 @@ import type { EntityRef, MutationOptions, UUID } from "@/domain/contracts";
 import type {
   ArchiveNoteInput,
   CreateNoteInput,
+  DeleteNoteInput,
   Note,
   NoteList,
   NoteListQuery,
@@ -52,6 +53,12 @@ export interface NotesRepository {
   create(input: CreateNoteInput, options: MutationOptions): Promise<Note>;
   update(id: UUID, input: UpdateNoteInput): Promise<Note>;
   archive(id: UUID, input: ArchiveNoteInput): Promise<Note>;
+  /**
+   * Optional permanent deletion. Adapters that do not implement it (including
+   * the accepted HTTP backend, which only exposes archive/restore) leave this
+   * undefined so callers fail closed instead of simulating deletion.
+   */
+  delete?(id: UUID, input: DeleteNoteInput): Promise<void>;
 }
 
 export interface ChecklistListQuery {
@@ -66,6 +73,12 @@ export interface ChecklistRepository {
   create(input: CreateChecklistInput, options: MutationOptions): Promise<ChecklistList["items"][number]>;
   update(id: UUID, input: UpdateChecklistInput): Promise<ChecklistList["items"][number]>;
   archive(id: UUID, expectedVersion: number): Promise<ChecklistList["items"][number]>;
+  /**
+   * Optional permanent deletion of the checklist and its items. Adapters that
+   * do not implement it (including the accepted HTTP backend) leave this
+   * undefined so callers never disguise archive as deletion.
+   */
+  delete?(id: UUID, expectedVersion: number): Promise<void>;
   createItem(
     checklistId: UUID,
     input: CreateChecklistItemInput,

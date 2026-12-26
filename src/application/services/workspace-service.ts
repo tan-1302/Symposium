@@ -26,6 +26,7 @@ import type {
 import type {
   ArchiveNoteInput,
   CreateNoteInput,
+  DeleteNoteInput,
   Note,
   NoteList,
   NoteListQuery,
@@ -68,11 +69,21 @@ export interface WorkspaceServicePorts {
 
 export interface WorkspaceServiceApi {
   readonly session: AppSession;
+  /**
+   * Whether the connected adapter supports genuine permanent deletion.
+   * HTTP mode stays false until the backend adds delete RPCs; the UI never
+   * substitutes archive for deletion.
+   */
+  readonly permanentDeletion: {
+    readonly notes: boolean;
+    readonly checklists: boolean;
+  };
   listNotes(query?: NoteListQuery, signal?: AbortSignal): Promise<NoteList>;
   getNote(id: UUID, signal?: AbortSignal): Promise<Note>;
   createNote(input: CreateNoteInput, options: MutationOptions): Promise<Note>;
   updateNote(id: UUID, input: UpdateNoteInput): Promise<Note>;
   archiveNote(id: UUID, input: ArchiveNoteInput): Promise<Note>;
+  deleteNote(id: UUID, input: DeleteNoteInput): Promise<void>;
 
   listChecklists(
     query?: ChecklistListQuery,
@@ -91,6 +102,7 @@ export interface WorkspaceServiceApi {
     id: UUID,
     expectedVersion: number,
   ): Promise<ChecklistList["items"][number]>;
+  deleteChecklist(id: UUID, expectedVersion: number): Promise<void>;
   createChecklistItem(
     checklistId: UUID,
     input: CreateChecklistItemInput,
@@ -303,16 +315,31 @@ async function collectPagedChecklistBacklinks(
   throw new ListConsistencyError(CHECKLIST_BACKLINK_CONFLICT_MESSAGE);
 }
 
+function unsupportedPermanentDeletion(entity: "note" | "checklist"): never {
+  throw new SymposiumError(
+    "unsupported",
+    `Permanent ${entity} deletion is not supported by the connected API backend. Use Archive to keep a recoverable copy.`,
+  );
+}
+
 export function createWorkspaceService(
   ports: WorkspaceServicePorts,
 ): WorkspaceServiceApi {
   return {
     session: ports.session,
+    permanentDeletion: {
+      notes: typeof ports.notes.delete === "function",
+      checklists: typeof ports.checklists.delete === "function",
+    },
     listNotes: (query, signal) => ports.notes.list(query ?? {}, signal),
     getNote: (id, signal) => ports.notes.get(id, signal),
     createNote: (input, options) => ports.notes.create(input, options),
     updateNote: (id, input) => ports.notes.update(id, input),
     archiveNote: (id, input) => ports.notes.archive(id, input),
+    deleteNote: async (id, input) => {
+      if (!ports.notes.delete) unsupportedPermanentDeletion("note");
+      await ports.notes.delete(id, input);
+    },
 
     listChecklists: (query, signal) => ports.checklists.list(query ?? {}, signal),
     getChecklist: (id, signal) => ports.checklists.get(id, signal),
@@ -320,6 +347,10 @@ export function createWorkspaceService(
     updateChecklist: (id, input) => ports.checklists.update(id, input),
     archiveChecklist: (id, expectedVersion) =>
       ports.checklists.archive(id, expectedVersion),
+    deleteChecklist: async (id, expectedVersion) => {
+      if (!ports.checklists.delete) unsupportedPermanentDeletion("checklist");
+      await ports.checklists.delete(id, expectedVersion);
+    },
     createChecklistItem: (checklistId, input, options) =>
       ports.checklists.createItem(checklistId, input, options),
     updateChecklistItem: (id, input) =>

@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -54,6 +55,7 @@ import {
   useArchiveChecklistItem,
   useChecklist,
   useCreateChecklistItem,
+  useDeleteChecklist,
   useReorderChecklistItems,
   useUpdateChecklist,
   useUpdateChecklistItem,
@@ -298,8 +300,11 @@ export function ChecklistDetail({ checklistId }: { checklistId: string }) {
   const updateItem = useUpdateChecklistItem();
   const archiveItem = useArchiveChecklistItem();
   const reorder = useReorderChecklistItems();
+  const runtime = useApplicationRuntime();
+  const canDelete = runtime.workspace.permanentDeletion.checklists;
   const updateChecklist = useUpdateChecklist();
   const archiveChecklist = useArchiveChecklist();
+  const deleteChecklist = useDeleteChecklist();
 
   const checklist = checklistQuery.data;
   const archived = checklist?.status === "archived";
@@ -349,6 +354,12 @@ export function ChecklistDetail({ checklistId }: { checklistId: string }) {
     string | null
   >(null);
   const [restorePending, setRestorePending] = React.useState(false);
+  const [deleteChecklistOpen, setDeleteChecklistOpen] = React.useState(false);
+  const [deleteChecklistPending, setDeleteChecklistPending] =
+    React.useState(false);
+  const [deleteChecklistError, setDeleteChecklistError] = React.useState<
+    string | null
+  >(null);
   const [now] = React.useState(() => Date.now());
 
   const initializedChecklistVersionRef = React.useRef<string | null>(null);
@@ -475,6 +486,28 @@ export function ChecklistDetail({ checklistId }: { checklistId: string }) {
       );
     } finally {
       setArchiveChecklistPending(false);
+    }
+  }
+
+  async function handleDeleteChecklist() {
+    if (!checklist) return;
+    setDeleteChecklistPending(true);
+    setDeleteChecklistError(null);
+    try {
+      await deleteChecklist.mutateAsync({
+        id: checklist.id,
+        expectedVersion: checklist.version,
+      });
+      setDeleteChecklistOpen(false);
+      router.replace("/checklist");
+    } catch (error) {
+      setDeleteChecklistError(
+        isConflict(error)
+          ? "This checklist changed elsewhere. Reload the latest version before deleting."
+          : taskErrorMessage(error),
+      );
+    } finally {
+      setDeleteChecklistPending(false);
     }
   }
 
@@ -766,8 +799,35 @@ export function ChecklistDetail({ checklistId }: { checklistId: string }) {
                 Archive checklist
               </Button>
             )}
+            {canDelete ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-danger hover:text-danger"
+                data-testid="checklist-delete-button"
+                aria-label="Delete this checklist permanently"
+                onClick={() => {
+                  setDeleteChecklistError(null);
+                  setDeleteChecklistOpen(true);
+                }}
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+                Delete
+              </Button>
+            ) : null}
           </div>
         </div>
+
+        {!canDelete ? (
+          <p
+            className="text-caption text-subtle-foreground"
+            data-testid="checklist-delete-unavailable"
+          >
+            Permanent deletion is not available with the connected backend yet.
+            Archive keeps this checklist recoverable and restorable.
+          </p>
+        ) : null}
 
         {archived ? (
           <div
@@ -1330,6 +1390,58 @@ export function ChecklistDetail({ checklistId }: { checklistId: string }) {
               disabled={removePending}
             >
               {removePending ? "Removing…" : "Remove task"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={deleteChecklistOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleteChecklistOpen(false);
+            setDeleteChecklistError(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>Delete this checklist permanently?</DialogTitle>
+          <DialogDescription>
+            {checklist.title} and all of its tasks (active and archived),
+            completion history and entity links will be permanently deleted.
+            {items.length > 0
+              ? ` This includes ${items.length} active ${items.length === 1 ? "task" : "tasks"} (${progress.done} complete) and ${linkedCount} linked ${linkedCount === 1 ? "entity" : "entities"}.`
+              : linkedCount > 0
+                ? ` Its ${linkedCount} linked ${linkedCount === 1 ? "entity link" : "entity links"} will be removed.`
+                : ""}{" "}
+            Observations, connections, notes, collections and other checklists
+            are not deleted. This cannot be undone; Archive keeps the checklist
+            recoverable and restorable instead.
+          </DialogDescription>
+          {deleteChecklistError ? (
+            <p role="alert" className="mt-3 text-ui-sm text-foreground">
+              {deleteChecklistError}
+            </p>
+          ) : null}
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setDeleteChecklistOpen(false)}
+              disabled={deleteChecklistPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              data-testid="checklist-delete-confirm"
+              onClick={() => void handleDeleteChecklist()}
+              disabled={deleteChecklistPending}
+            >
+              {deleteChecklistPending ? "Deleting…" : "Delete permanently"}
             </Button>
           </div>
         </DialogContent>

@@ -21,12 +21,14 @@ import {
 import {
   archiveNoteInputSchema,
   createNoteInputSchema,
+  deleteNoteInputSchema,
   noteListQuerySchema,
   noteSchema,
   noteSummarySchema,
   updateNoteInputSchema,
   type ArchiveNoteInput,
   type CreateNoteInput,
+  type DeleteNoteInput,
   type Note,
   type NoteList,
   type NoteListQuery,
@@ -589,6 +591,97 @@ export class MockNotesRepository implements NotesRepository {
       );
       await tx.done;
       return toNote(updated, entities);
+    } catch (error) {
+      await rollbackTransaction(tx);
+      throw error;
+    }
+  }
+
+  /**
+   * Permanent, owner/workspace-scoped deletion of a note. Cascades the note's
+   * entity association rows, private attachments (metadata, bytes and pending
+   * cleanup rows), its idempotency results and its activity events. Linked
+   * observations, connections and other notes are never touched.
+   */
+  async delete(id: UUID, input: DeleteNoteInput): Promise<void> {
+    this.options.beforeWrite?.();
+    const noteId = parseContract(noteSchema.shape.id, id, "note id");
+    const parsed = parseContract(deleteNoteInputSchema, input, "note delete");
+    const db = await this.open();
+    const tx = db.transaction(
+      [
+        "notes",
+        "noteEntities",
+        "attachments",
+        "attachmentCleanup",
+        "idempotency",
+        "activityEvents",
+        "meta",
+      ],
+      "readwrite",
+    );
+    try {
+      const store = tx.objectStore("notes");
+      const record = await store.get(noteId);
+      if (!record || record.workspaceId !== this.options.workspaceId) {
+        throw new SymposiumError("not_found", "Note was not found.");
+      }
+      if (record.version !== parsed.expectedVersion) {
+        throw new SymposiumError(
+          "conflict",
+          "The note changed since it was loaded.",
+        );
+      }
+
+      const linkStore = tx.objectStore("noteEntities");
+      const linkKeys = await linkStore
+        .index("by-note")
+        .getAllKeys([this.options.workspaceId, noteId]);
+      for (const key of linkKeys) {
+        await linkStore.delete(key);
+      }
+
+      const attachmentStore = tx.objectStore("attachments");
+      const attachments = await attachmentStore
+        .index("by-entity")
+        .getAll([this.options.workspaceId, "note", noteId]);
+      const cleanupStore = tx.objectStore("attachmentCleanup");
+      for (const attachment of attachments) {
+        const cleanupKeys = await cleanupStore
+          .index("by-attachment")
+          .getAllKeys([this.options.workspaceId, attachment.id]);
+        for (const key of cleanupKeys) {
+          await cleanupStore.delete(key);
+        }
+        await attachmentStore.delete(attachment.id);
+      }
+
+      const idempotencyStore = tx.objectStore("idempotency");
+      const idempotencyRecords = await idempotencyStore
+        .index("by-workspace")
+        .getAll(this.options.workspaceId);
+      for (const idempotencyRecord of idempotencyRecords) {
+        if (idempotencyRecord.resultId === noteId) {
+          await idempotencyStore.delete(idempotencyRecord.scopeKey);
+        }
+      }
+
+      const activityStore = tx.objectStore("activityEvents");
+      const activityKeys = await activityStore
+        .index("by-entity")
+        .getAllKeys([this.options.workspaceId, "note", noteId]);
+      for (const key of activityKeys) {
+        await activityStore.delete(key);
+      }
+
+      await store.delete(noteId);
+      await bumpDatasetRevision(
+        tx.objectStore("meta") as unknown as MetaStoreLike,
+        this.options.workspaceId,
+        "notes",
+        this.now(),
+      );
+      await tx.done;
     } catch (error) {
       await rollbackTransaction(tx);
       throw error;

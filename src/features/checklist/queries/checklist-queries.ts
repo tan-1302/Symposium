@@ -170,6 +170,35 @@ export function useArchiveChecklist() {
   });
 }
 
+/**
+ * Permanent checklist deletion (demo adapters only). Removes the checklist
+ * detail cache entry and invalidates lists, backlinks and activity. In API
+ * mode the workspace service rejects with an explicit unsupported error.
+ */
+export function useDeleteChecklist() {
+  const runtime = useApplicationRuntime();
+  const session = runtime.session;
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (variables: { id: UUID; expectedVersion: number }) =>
+      runtime.workspace.deleteChecklist(
+        variables.id,
+        variables.expectedVersion,
+      ),
+    onSuccess: async (_result, variables) => {
+      queryClient.removeQueries({
+        queryKey: checklistKey(session.workspaceId, session.userId, variables.id),
+      });
+      await invalidateChecklistState(
+        queryClient,
+        session.workspaceId,
+        session.userId,
+        variables.id,
+      );
+    },
+  });
+}
+
 export function useCreateChecklistItem() {
   const runtime = useApplicationRuntime();
   const session = runtime.session;

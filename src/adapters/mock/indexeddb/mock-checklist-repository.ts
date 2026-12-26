@@ -6,6 +6,7 @@ import {
   idempotencyScopeKey,
   parseContract,
   SymposiumError,
+  versionSchema,
   type EntityRef,
   type IdempotencyOperation,
   type IdempotencyRecord,
@@ -577,6 +578,107 @@ export class MockChecklistRepository implements ChecklistRepository {
       );
       await tx.done;
       return toSummary(updated, items);
+    } catch (error) {
+      await rollbackTransaction(tx);
+      throw error;
+    }
+  }
+
+  /**
+   * Permanent, workspace-scoped deletion of a checklist. Cascades every task
+   * (active and archived) and its entity association rows, plus checklist /
+   * task activity events and idempotency results. Observations, connections,
+   * notes, collections and other checklists are never touched.
+   */
+  async delete(id: UUID, expectedVersion: number): Promise<void> {
+    this.options.beforeWrite?.();
+    const checklistId = parseContract(
+      checklistSchema.shape.id,
+      id,
+      "checklist id",
+    );
+    const version = parseContract(
+      versionSchema,
+      expectedVersion,
+      "checklist version",
+    );
+    const db = await this.open();
+    const tx = db.transaction(
+      [
+        "checklists",
+        "checklistItems",
+        "checklistItemEntities",
+        "idempotency",
+        "activityEvents",
+        "meta",
+      ],
+      "readwrite",
+    );
+    try {
+      const store = tx.objectStore("checklists");
+      const record = await store.get(checklistId);
+      if (!record || record.workspaceId !== this.options.workspaceId) {
+        throw new SymposiumError("not_found", "Checklist was not found.");
+      }
+      if (record.version !== version) {
+        throw new SymposiumError(
+          "conflict",
+          "The checklist changed since it was loaded.",
+        );
+      }
+
+      const itemStore = tx.objectStore("checklistItems");
+      const items = await itemStore
+        .index("by-checklist")
+        .getAll([this.options.workspaceId, checklistId]);
+      const itemEntityStore = tx.objectStore("checklistItemEntities");
+      for (const item of items) {
+        const entityKeys = await itemEntityStore
+          .index("by-item")
+          .getAllKeys([this.options.workspaceId, item.id]);
+        for (const key of entityKeys) {
+          await itemEntityStore.delete(key);
+        }
+        await itemStore.delete(item.id);
+      }
+      await store.delete(checklistId);
+
+      const removedIds = new Set<string>([
+        checklistId,
+        ...items.map((item) => item.id),
+      ]);
+      const idempotencyStore = tx.objectStore("idempotency");
+      const idempotencyRecords = await idempotencyStore
+        .index("by-workspace")
+        .getAll(this.options.workspaceId);
+      for (const idempotencyRecord of idempotencyRecords) {
+        if (removedIds.has(idempotencyRecord.resultId)) {
+          await idempotencyStore.delete(idempotencyRecord.scopeKey);
+        }
+      }
+
+      const activityStore = tx.objectStore("activityEvents");
+      const activityRecords = await activityStore
+        .index("by-workspace")
+        .getAll(this.options.workspaceId);
+      for (const event of activityRecords) {
+        const belongsToChecklist =
+          (event.entityType === "checklist" && event.entityId === checklistId) ||
+          (event.entityType === "checklist_item" &&
+            (removedIds.has(event.entityId) ||
+              event.metadata.checklistId === checklistId));
+        if (belongsToChecklist) {
+          await activityStore.delete(event.id);
+        }
+      }
+
+      await bumpDatasetRevision(
+        tx.objectStore("meta") as unknown as MetaStoreLike,
+        this.options.workspaceId,
+        "checklists",
+        this.now(),
+      );
+      await tx.done;
     } catch (error) {
       await rollbackTransaction(tx);
       throw error;

@@ -8,8 +8,10 @@ import {
   FilePlus2,
   NotebookPen,
   Search,
+  Trash2,
 } from "lucide-react";
 
+import { useApplicationRuntime } from "@/application/runtime/application-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,6 +30,7 @@ import {
   useAllNoteTags,
   useArchiveNote,
   useCreateNote,
+  useDeleteNote,
   useNotesInfiniteList,
   useUpdateNote,
 } from "@/features/notes/queries/notes-queries";
@@ -45,12 +48,16 @@ function NoteCard({
   note,
   onArchive,
   onRestore,
+  onDelete,
   restoring,
+  canDelete,
 }: {
   note: NoteSummary;
   onArchive: (note: NoteSummary) => void;
   onRestore: (note: NoteSummary) => void;
+  onDelete: (note: NoteSummary) => void;
   restoring: boolean;
+  canDelete: boolean;
 }) {
   const archived = note.status === "archived";
   return (
@@ -96,6 +103,19 @@ function NoteCard({
               Archive
             </Button>
           )}
+          {canDelete ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-danger hover:text-danger"
+              aria-label={`Delete ${note.title} permanently`}
+              onClick={() => onDelete(note)}
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+              Delete
+            </Button>
+          ) : null}
         </div>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -120,6 +140,8 @@ function NoteCard({
 
 export function NotesScreen() {
   const router = useRouter();
+  const runtime = useApplicationRuntime();
+  const canDelete = runtime.workspace.permanentDeletion.notes;
   const [tab, setTab] = React.useState<NotesTab>("notes");
   const [search, setSearch] = React.useState("");
   const [status, setStatus] = React.useState<"active" | "archived" | "all">(
@@ -141,6 +163,7 @@ export function NotesScreen() {
   const createNote = useCreateNote();
   const updateNote = useUpdateNote();
   const archiveNote = useArchiveNote();
+  const deleteNote = useDeleteNote();
 
   const [createOpen, setCreateOpen] = React.useState(false);
   const [title, setTitle] = React.useState("");
@@ -160,6 +183,11 @@ export function NotesScreen() {
   const [archivePending, setArchivePending] = React.useState(false);
   const [restoringId, setRestoringId] = React.useState<string | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<NoteSummary | null>(
+    null,
+  );
+  const [deleteError, setDeleteError] = React.useState<string | null>(null);
+  const [deletePending, setDeletePending] = React.useState(false);
 
   const availableTags = React.useMemo(() => {
     const tags = new Set<string>(allTags.data ?? []);
@@ -230,6 +258,23 @@ export function NotesScreen() {
       setActionError(noteErrorMessage(error));
     } finally {
       setRestoringId(null);
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    setDeletePending(true);
+    setDeleteError(null);
+    try {
+      await deleteNote.mutateAsync({
+        id: deleteTarget.id,
+        input: { expectedVersion: deleteTarget.version },
+      });
+      setDeleteTarget(null);
+    } catch (error) {
+      setDeleteError(noteErrorMessage(error));
+    } finally {
+      setDeletePending(false);
     }
   }
 
@@ -484,7 +529,12 @@ export function NotesScreen() {
                         setArchiveTarget(target);
                       }}
                       onRestore={(target) => void handleRestore(target)}
+                      onDelete={(target) => {
+                        setDeleteError(null);
+                        setDeleteTarget(target);
+                      }}
                       restoring={restoringId === note.id}
+                      canDelete={canDelete}
                     />
                   ))}
                 </ul>
@@ -546,6 +596,9 @@ export function NotesScreen() {
         <p className="text-caption text-subtle-foreground">
           Notes are private to your active workspace session. Rich text is
           persisted as versioned structured content, never raw HTML.
+          {canDelete
+            ? " Deleting a note permanently removes its content, attachments and entity links; Archive keeps a recoverable copy."
+            : " Permanent deletion requires backend support; Archive keeps notes recoverable and restorable."}
         </p>
       </div>
 
@@ -654,6 +707,62 @@ export function NotesScreen() {
               disabled={archivePending}
             >
               {archivePending ? "Archiving…" : "Archive note"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleteTarget(null);
+            setDeleteError(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>Delete this note permanently?</DialogTitle>
+          <DialogDescription>
+            {deleteTarget?.title ?? "This note"} will be permanently deleted.
+            Its structured content, tags, attachments, local draft and links to
+            observations or connections are removed. The linked observations,
+            connections and other notes are not deleted. This cannot be undone;
+            Archive keeps a recoverable copy instead.
+          </DialogDescription>
+          {deleteTarget && deleteTarget.entities.length > 0 ? (
+            <p className="mt-2 text-caption text-subtle-foreground">
+              {deleteTarget.entities.length} linked{" "}
+              {deleteTarget.entities.length === 1 ? "entity link is" : "entity links are"}{" "}
+              removed; the linked{" "}
+              {deleteTarget.entities.length === 1 ? "entity remains" : "entities remain"}{" "}
+              intact.
+            </p>
+          ) : null}
+          {deleteError ? (
+            <p role="alert" className="mt-3 text-ui-sm text-foreground">
+              {deleteError}
+            </p>
+          ) : null}
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setDeleteTarget(null)}
+              disabled={deletePending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              data-testid="note-delete-confirm"
+              onClick={() => void handleDelete()}
+              disabled={deletePending}
+            >
+              {deletePending ? "Deleting…" : "Delete permanently"}
             </Button>
           </div>
         </DialogContent>

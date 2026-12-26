@@ -8,6 +8,7 @@ import {
   CheckSquare,
   ListChecks,
   Plus,
+  Trash2,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +29,7 @@ import {
   useArchiveChecklist,
   useChecklistsList,
   useCreateChecklist,
+  useDeleteChecklist,
   useUpdateChecklist,
   type ChecklistsListState,
 } from "@/features/checklist/queries/checklist-queries";
@@ -43,12 +45,16 @@ function ChecklistCard({
   checklist,
   onArchive,
   onRestore,
+  onDelete,
   restoring,
+  canDelete,
 }: {
   checklist: ChecklistSummary;
   onArchive: (checklist: ChecklistSummary) => void;
   onRestore: (checklist: ChecklistSummary) => void;
+  onDelete: (checklist: ChecklistSummary) => void;
   restoring: boolean;
+  canDelete: boolean;
 }) {  const archived = checklist.status === "archived";
   const percent =
     checklist.itemCount === 0
@@ -99,6 +105,19 @@ function ChecklistCard({
               Archive
             </Button>
           )}
+          {canDelete ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-danger hover:text-danger"
+              aria-label={`Delete ${checklist.title} permanently`}
+              onClick={() => onDelete(checklist)}
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+              Delete
+            </Button>
+          ) : null}
         </div>
       </div>
       <div className="mt-4">
@@ -210,6 +229,8 @@ export function ChecklistScreen() {
   const createChecklist = useCreateChecklist();
   const updateChecklist = useUpdateChecklist();
   const archiveChecklist = useArchiveChecklist();
+  const deleteChecklist = useDeleteChecklist();
+  const canDelete = runtime.workspace.permanentDeletion.checklists;
 
   const [createOpen, setCreateOpen] = React.useState(false);
   const [title, setTitle] = React.useState("");
@@ -235,6 +256,17 @@ export function ChecklistScreen() {
   const [archiveError, setArchiveError] = React.useState<string | null>(null);
   const [restoringId, setRestoringId] = React.useState<string | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] =
+    React.useState<ChecklistSummary | null>(null);
+  const [deletePreview, setDeletePreview] = React.useState<Checklist | null>(
+    null,
+  );
+  const [deletePreviewPending, setDeletePreviewPending] = React.useState(false);
+  const [deletePreviewError, setDeletePreviewError] = React.useState<
+    string | null
+  >(null);
+  const [deletePending, setDeletePending] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState<string | null>(null);
 
   async function openArchiveDialog(summary: ChecklistSummary) {
     setArchiveTarget(summary);
@@ -249,6 +281,40 @@ export function ChecklistScreen() {
       setArchivePreviewError(taskErrorMessage(error));
     } finally {
       setArchivePreviewPending(false);
+    }
+  }
+
+  async function openDeleteDialog(summary: ChecklistSummary) {
+    setDeleteTarget(summary);
+    setDeletePreview(null);
+    setDeletePreviewError(null);
+    setDeleteError(null);
+    setDeletePreviewPending(true);
+    try {
+      const preview = await runtime.workspace.getChecklist(summary.id);
+      setDeletePreview(preview);
+    } catch (error) {
+      setDeletePreviewError(taskErrorMessage(error));
+    } finally {
+      setDeletePreviewPending(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget || !deletePreview) return;
+    setDeletePending(true);
+    setDeleteError(null);
+    try {
+      await deleteChecklist.mutateAsync({
+        id: deleteTarget.id,
+        expectedVersion: deletePreview.version,
+      });
+      setDeleteTarget(null);
+      setDeletePreview(null);
+    } catch (error) {
+      setDeleteError(taskErrorMessage(error));
+    } finally {
+      setDeletePending(false);
     }
   }
 
@@ -320,6 +386,11 @@ export function ChecklistScreen() {
   const archivedItems = archived.items;
   const previewLinkCount =
     archivePreview?.items.reduce(
+      (count, item) => count + item.entities.length,
+      0,
+    ) ?? 0;
+  const deletePreviewLinkCount =
+    deletePreview?.items.reduce(
       (count, item) => count + item.entities.length,
       0,
     ) ?? 0;
@@ -447,7 +518,9 @@ export function ChecklistScreen() {
                         checklist={checklist}
                         onArchive={(target) => void openArchiveDialog(target)}
                         onRestore={(target) => void handleRestore(target)}
+                        onDelete={(target) => void openDeleteDialog(target)}
                         restoring={restoringId === checklist.id}
+                        canDelete={canDelete}
                       />
                     ))}
                   </ul>
@@ -470,7 +543,9 @@ export function ChecklistScreen() {
                       checklist={checklist}
                       onArchive={(target) => void openArchiveDialog(target)}
                       onRestore={(target) => void handleRestore(target)}
+                      onDelete={(target) => void openDeleteDialog(target)}
                       restoring={restoringId === checklist.id}
+                      canDelete={canDelete}
                     />
                   ))}
                 </ul>
@@ -617,6 +692,102 @@ export function ChecklistScreen() {
               }
             >
               {archivePending ? "Archiving…" : "Archive checklist"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleteTarget(null);
+            setDeletePreview(null);
+            setDeleteError(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>Delete this checklist permanently?</DialogTitle>
+          <DialogDescription>
+            {deleteTarget?.title} and all of its tasks (active and archived),
+            completion history and entity links will be permanently deleted.
+            Observations, connections, notes, collections and other checklists
+            are not deleted. This cannot be undone; Archive keeps the checklist
+            recoverable and restorable instead.
+          </DialogDescription>
+          {deletePreviewPending ? (
+            <p role="status" className="mt-3 text-caption text-subtle-foreground">
+              Loading checklist details…
+            </p>
+          ) : deletePreviewError ? (
+            <div role="alert" className="mt-3 flex items-center gap-2">
+              <p className="text-caption text-foreground">
+                {deletePreviewError}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  deleteTarget && void openDeleteDialog(deleteTarget)
+                }
+              >
+                Retry
+              </Button>
+            </div>
+          ) : deletePreview ? (
+            <div className="mt-3 rounded-xl border border-hairline bg-surface-recessed px-3 py-2.5 text-caption">
+              <p className="text-foreground">
+                {deletePreview.items.length}{" "}
+                {deletePreview.items.length === 1 ? "active task" : "active tasks"}{" "}
+                ·{" "}
+                {deletePreview.items.filter((item) => item.status === "done").length}{" "}
+                complete
+              </p>
+              <p className="mt-1 text-subtle-foreground">
+                {deletePreviewLinkCount} active entity{" "}
+                {deletePreviewLinkCount === 1 ? "link" : "links"} will be
+                removed. Archived tasks are deleted too; linked observations
+                and connections remain untouched.
+              </p>
+            </div>
+          ) : null}
+          {!canDelete ? (
+            <p role="status" className="mt-3 text-caption text-subtle-foreground">
+              Permanent deletion is not supported by the connected API backend
+              yet. Use Archive to keep this checklist recoverable.
+            </p>
+          ) : null}
+          {deleteError ? (
+            <p role="alert" className="mt-3 text-ui-sm text-foreground">
+              {deleteError}
+            </p>
+          ) : null}
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setDeleteTarget(null)}
+              disabled={deletePending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              data-testid="checklist-delete-confirm"
+              onClick={() => void handleDelete()}
+              disabled={
+                !canDelete ||
+                deletePending ||
+                deletePreviewPending ||
+                deletePreview === null
+              }
+            >
+              {deletePending ? "Deleting…" : "Delete permanently"}
             </Button>
           </div>
         </DialogContent>
