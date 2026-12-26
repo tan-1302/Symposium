@@ -37,7 +37,7 @@ export interface AdminNativeServiceApi {
   listSponsorGrants(
     query?: {
       readonly userId?: string;
-      readonly provider?: "exa" | "groq";
+      readonly provider?: "groq";
       readonly limit?: number;
       readonly cursor?: string | null;
     },
@@ -69,7 +69,7 @@ export interface AdminNativeServiceApi {
   ): Promise<BackendAdminProviderSettings>;
   getSponsorGrant(
     userId: string,
-    provider: "exa" | "groq",
+    provider: "groq",
     signal?: AbortSignal,
   ): Promise<BackendAdminSponsorGrant | null>;
 }

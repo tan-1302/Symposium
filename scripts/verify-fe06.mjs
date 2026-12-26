@@ -339,7 +339,7 @@ async function revealStage2(page, { expectCancel = false } = {}) {
   const description = await dialog.innerText();
   assert.ok(
     description.includes("established solution") ||
-      description.includes("researched solution"),
+      description.includes("model-generated solution"),
     "Reveal confirmation should explain Stage 2 contents",
   );
   if (expectCancel) {

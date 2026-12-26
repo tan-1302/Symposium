@@ -9,7 +9,7 @@
  *
  * The server under test must run in api mode with the same Supabase and
  * credential-encryption environment. The test uses isolated synthetic provider
- * key canaries and never calls Exa or Groq. It inspects persisted ciphertext
+ * key canaries and never calls a provider. It inspects persisted ciphertext
  * only through local PostgreSQL and decrypts it with the test key ring to prove
  * the encrypted-storage path; secrets are never printed.
  */
@@ -49,10 +49,10 @@ const ADMIN = { email: "be06.admin@symposium.local", password: SEED_PASSWORD };
 const ADMIN_ID = "99999999-9999-4999-8999-999999999991";
 const ADMIN_WORKSPACE = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const STAMP = Date.now();
-const CANARY_PERSONAL = `exa-verify-personal-${STAMP}-AAAA`;
-const CANARY_REPLACED = `exa-verify-replaced-${STAMP}-BBBB`;
+const CANARY_PERSONAL = `groq-verify-personal-${STAMP}-AAAA`;
+const CANARY_REPLACED = `groq-verify-replaced-${STAMP}-BBBB`;
 const CANARY_ROWAN = `groq-verify-rowan-${STAMP}-CCCC`;
-const CANARY_SPONSORED = `exa-verify-sponsored-${STAMP}-DDDD`;
+const CANARY_SPONSORED = `groq-verify-sponsored-${STAMP}-DDDD`;
 
 let passed = 0;
 function pass(message) {
@@ -234,7 +234,7 @@ function prepareFixtures() {
      where user_id in ('${AVERY_ID}', '${ROWAN_ID}', '${ADMIN_ID}');
     delete from private.usage_policies where user_id is not null;
     update private.admin_settings
-       set config = '{"schemaVersion":1,"exa":{"enabled":true,"sponsoredEnabled":false},"groq":{"enabled":true,"sponsoredEnabled":false}}'::jsonb,
+       set config = '{"schemaVersion":1,"groq":{"enabled":true,"sponsoredEnabled":false},"groq":{"enabled":true,"sponsoredEnabled":false}}'::jsonb,
            version = 1,
            updated_at = now()
      where key = 'providers';
@@ -254,8 +254,8 @@ async function main() {
     ["/api/v1/usage", "GET", undefined],
     ["/api/v1/admin/users", "GET", undefined],
     ["/api/v1/admin/audit", "GET", undefined],
-    ["/api/v1/credentials/exa", "PUT", { apiKey: "exa-unauth-secret-123456" }],
-    ["/api/v1/admin/providers/exa/credential", "PUT", { apiKey: "exa-unauth-secret-123456" }],
+    ["/api/v1/credentials/groq", "PUT", { apiKey: "groq-unauth-secret-123456" }],
+    ["/api/v1/admin/providers/groq/credential", "PUT", { apiKey: "groq-unauth-secret-123456" }],
   ]) {
     const response = await apiRequest(path, { method, body });
     statusOk(response, 401, `unauthenticated ${method} ${path}`);
@@ -273,7 +273,7 @@ async function main() {
     body: { expectedVersion: 1, locale: "en" },
   });
   statusOk(noOriginSettings, 403, "settings mutation without Origin");
-  const noOriginCredential = await apiRequest("/api/v1/credentials/exa", {
+  const noOriginCredential = await apiRequest("/api/v1/credentials/groq", {
     method: "PUT",
     jar: jarA,
     origin: null,
@@ -501,19 +501,19 @@ async function main() {
   const emptyCreds = await apiRequest("/api/v1/credentials", { jar: jarA });
   statusOk(emptyCreds, 200, "credentials list");
   safeAssert(
-    emptyCreds.json.data.total === 2 &&
+    emptyCreds.json.data.total === 1 &&
       emptyCreds.json.data.items.every((item) => item.configured === false),
-    "fresh account should report both providers unconfigured",
+    "fresh account should report the supported provider unconfigured",
   );
-  pass("credential metadata lists both providers as unconfigured");
+  pass("credential metadata lists the supported provider as unconfigured");
 
-  const invalidKey = await apiRequest("/api/v1/credentials/exa", {
+  const invalidKey = await apiRequest("/api/v1/credentials/groq", {
     method: "PUT",
     jar: jarA,
     body: { apiKey: "short" },
   });
   statusOk(invalidKey, 422, "invalid key format");
-  const extraCredentialField = await apiRequest("/api/v1/credentials/exa", {
+  const extraCredentialField = await apiRequest("/api/v1/credentials/groq", {
     method: "PUT",
     jar: jarA,
     body: { apiKey: CANARY_PERSONAL, role: "admin" },
@@ -525,24 +525,30 @@ async function main() {
     body: { apiKey: CANARY_PERSONAL },
   });
   statusOk(invalidProvider, 400, "invalid provider path");
-  pass("credential input rejects invalid provider, format and extra fields");
+  const retiredProvider = await apiRequest("/api/v1/credentials/exa", {
+    method: "PUT",
+    jar: jarA,
+    body: { apiKey: CANARY_PERSONAL },
+  });
+  statusOk(retiredProvider, 400, "retired provider path");
+  pass("credential input rejects invalid/retired providers, format and extra fields");
 
-  const putExa = await apiRequest("/api/v1/credentials/exa", {
+  const putPersonal = await apiRequest("/api/v1/credentials/groq", {
     method: "PUT",
     jar: jarA,
     body: { apiKey: `  ${CANARY_PERSONAL}  ` },
   });
-  statusOk(putExa, 200, "personal credential put");
-  scanForSecrets(putExa.text, "put credential response");
-  safeAssert(putExa.json.data.configured === true, "credential should be configured");
+  statusOk(putPersonal, 200, "personal credential put");
+  scanForSecrets(putPersonal.text, "put credential response");
+  safeAssert(putPersonal.json.data.configured === true, "credential should be configured");
   safeAssert(
-    putExa.json.data.maskedSuffix === CANARY_PERSONAL.slice(-4),
+    putPersonal.json.data.maskedSuffix === CANARY_PERSONAL.slice(-4),
     "credential response should expose only the masked suffix",
   );
   safeAssert(
-    !("ciphertext" in putExa.json.data) &&
-      !("nonce" in putExa.json.data) &&
-      !("authTag" in putExa.json.data),
+    !("ciphertext" in putPersonal.json.data) &&
+      !("nonce" in putPersonal.json.data) &&
+      !("authTag" in putPersonal.json.data),
     "credential response must not contain ciphertext fields",
   );
   pass("personal credential PUT persists metadata only");
@@ -553,13 +559,13 @@ async function main() {
       'key_version', key_version, 'algorithm', algorithm,
       'masked_suffix', masked_suffix, 'version', version
     ) from private.user_credentials
-     where user_id = '${AVERY_ID}' and provider = 'exa';
+     where user_id = '${AVERY_ID}' and provider = 'groq';
   `);
   safeAssert(
     storedAvery.ciphertext.toLowerCase() !== `\\x${Buffer.from(CANARY_PERSONAL).toString("hex")}`,
     "database must not store plaintext credential bytes",
   );
-  const decryptedAvery = decryptEnvelope(storedAvery, userAad(AVERY_ID, "exa"));
+  const decryptedAvery = decryptEnvelope(storedAvery, userAad(AVERY_ID, "groq"));
   safeAssert(
     decryptedAvery === CANARY_PERSONAL,
     "persisted ciphertext should decrypt with owner/provider AAD",
@@ -609,10 +615,10 @@ async function main() {
       'ciphertext', ciphertext, 'nonce', nonce, 'auth_tag', auth_tag,
       'key_version', key_version, 'algorithm', algorithm
     ) from private.user_credentials
-     where user_id = '${AVERY_ID}' and provider = 'exa';
+     where user_id = '${AVERY_ID}' and provider = 'groq';
   `);
   safeAssert(
-    decryptEnvelope(averyStoredAfterRowan, userAad(AVERY_ID, "exa")) === CANARY_PERSONAL,
+    decryptEnvelope(averyStoredAfterRowan, userAad(AVERY_ID, "groq")) === CANARY_PERSONAL,
     "another user credential write must not alter avery ciphertext",
   );
   pass("personal credentials are owner-isolated");
@@ -622,7 +628,7 @@ async function main() {
     "save_credential",
     {
       p_actor_id: AVERY_ID,
-      p_provider: "exa",
+      p_provider: "groq",
       p_ciphertext: "\\x00",
       p_nonce: "\\x00",
       p_auth_tag: "\\x00",
@@ -647,7 +653,7 @@ async function main() {
   );
   pass("authenticated users cannot bypass encryption or read private credential tables");
 
-  const replace = await apiRequest("/api/v1/credentials/exa", {
+  const replace = await apiRequest("/api/v1/credentials/groq", {
     method: "PUT",
     jar: jarA,
     body: { apiKey: CANARY_REPLACED, expectedVersion: 1 },
@@ -658,7 +664,7 @@ async function main() {
     replace.json.data.maskedSuffix === CANARY_REPLACED.slice(-4),
     "replacement should update masked suffix",
   );
-  const staleReplace = await apiRequest("/api/v1/credentials/exa", {
+  const staleReplace = await apiRequest("/api/v1/credentials/groq", {
     method: "PUT",
     jar: jarA,
     body: { apiKey: CANARY_PERSONAL, expectedVersion: 1 },
@@ -669,19 +675,19 @@ async function main() {
       'ciphertext', ciphertext, 'nonce', nonce, 'auth_tag', auth_tag,
       'key_version', key_version, 'algorithm', algorithm, 'version', version
     ) from private.user_credentials
-     where user_id = '${AVERY_ID}' and provider = 'exa';
+     where user_id = '${AVERY_ID}' and provider = 'groq';
   `);
   safeAssert(
     replacedStored.version === 2 &&
-      decryptEnvelope(replacedStored, userAad(AVERY_ID, "exa")) === CANARY_REPLACED,
+      decryptEnvelope(replacedStored, userAad(AVERY_ID, "groq")) === CANARY_REPLACED,
     "replacement should re-encrypt and increment version",
   );
   pass("credential replacement is versioned and re-encrypts the new key");
 
-  const formatTest = await apiRequest("/api/v1/credentials/exa/test", {
+  const formatTest = await apiRequest("/api/v1/credentials/groq/test", {
     method: "POST",
     jar: jarA,
-    body: { apiKey: "exa-format-only-key-123456" },
+    body: { apiKey: "groq-format-only-key-123456" },
   });
   statusOk(formatTest, 200, "credential format test");
   safeAssert(
@@ -689,7 +695,7 @@ async function main() {
       formatTest.json.data.connectivityTested === false,
     "format test must not call the provider",
   );
-  const storedTest = await apiRequest("/api/v1/credentials/exa/test", {
+  const storedTest = await apiRequest("/api/v1/credentials/groq/test", {
     method: "POST",
     jar: jarA,
     body: {},
@@ -745,9 +751,9 @@ async function main() {
   // --- Availability and administrative authorization -----------------------
   const averyAvailability = await apiRequest("/api/v1/credentials/availability", { jar: jarA });
   statusOk(averyAvailability, 200, "avery availability");
-  const exaAvery = averyAvailability.json.data.items.find((item) => item.provider === "exa");
+  const groqAvery = averyAvailability.json.data.items.find((item) => item.provider === "groq");
   safeAssert(
-    exaAvery.available === true && exaAvery.source === "personal",
+    groqAvery.available === true && groqAvery.source === "personal",
     "personal credential should resolve as personal source",
   );
   pass("credential availability resolves the configured personal source");
@@ -756,14 +762,14 @@ async function main() {
     ["GET", "/api/v1/admin/users"],
     ["GET", "/api/v1/admin/sponsors"],
     ["GET", "/api/v1/admin/settings"],
-    ["PATCH", "/api/v1/admin/settings", { expectedVersion: 1, providers: { exa: { sponsoredEnabled: true } } }],
+    ["PATCH", "/api/v1/admin/settings", { expectedVersion: 1, providers: { groq: { sponsoredEnabled: true } } }],
     ["GET", "/api/v1/admin/providers"],
-    ["PATCH", "/api/v1/admin/providers/exa", { expectedVersion: 1, sponsoredEnabled: true }],
-    ["PUT", "/api/v1/admin/providers/exa/credential", { apiKey: CANARY_SPONSORED }],
-    ["DELETE", "/api/v1/admin/providers/exa/credential"],
-    ["PATCH", `/api/v1/admin/sponsors/${ROWAN_ID}`, { provider: "exa", active: true }],
+    ["PATCH", "/api/v1/admin/providers/groq", { expectedVersion: 1, sponsoredEnabled: true }],
+    ["PUT", "/api/v1/admin/providers/groq/credential", { apiKey: CANARY_SPONSORED }],
+    ["DELETE", "/api/v1/admin/providers/groq/credential"],
+    ["PATCH", `/api/v1/admin/sponsors/${ROWAN_ID}`, { provider: "groq", active: true }],
     ["GET", "/api/v1/admin/usage-policies"],
-    ["PUT", "/api/v1/admin/usage-policies", { provider: "exa", dailyUnits: 1, monthlyUnits: 1, concurrencyLimit: 1, enabled: true }],
+    ["PUT", "/api/v1/admin/usage-policies", { provider: "groq", dailyUnits: 1, monthlyUnits: 1, concurrencyLimit: 1, enabled: true }],
     ["GET", "/api/v1/admin/audit"],
     ["GET", "/api/v1/admin/usage"],
     ["GET", "/api/v1/admin/health"],
@@ -784,9 +790,10 @@ async function main() {
   const adminSettings = await apiRequest("/api/v1/admin/settings", { jar: jarAdmin });
   statusOk(adminSettings, 200, "admin settings get");
   safeAssert(
-    adminSettings.json.data.providers.exa.enabled === true &&
-      adminSettings.json.data.providers.exa.sponsoredEnabled === false,
-    "admin settings should expose default provider policy",
+    adminSettings.json.data.providers.groq.enabled === true &&
+      adminSettings.json.data.providers.groq.sponsoredEnabled === false &&
+      !("exa" in adminSettings.json.data.providers),
+    "admin settings should expose only Groq provider policy",
   );
   const policyVersion = adminSettings.json.data.version;
   statusOk(
@@ -795,25 +802,11 @@ async function main() {
       jar: jarAdmin,
       body: {
         expectedVersion: policyVersion,
-        providers: { exa: { sponsoredEnabled: "yes" } },
+        providers: { groq: { sponsoredEnabled: "yes" } },
       },
     }),
     422,
     "malformed provider policy patch",
-  );
-  const patchedPolicy = await apiRequest("/api/v1/admin/settings", {
-    method: "PATCH",
-    jar: jarAdmin,
-    body: {
-      expectedVersion: policyVersion,
-      providers: { exa: { sponsoredEnabled: true } },
-    },
-  });
-  statusOk(patchedPolicy, 200, "admin settings patch");
-  safeAssert(
-    patchedPolicy.json.data.version === policyVersion + 1 &&
-      patchedPolicy.json.data.providers.exa.sponsoredEnabled === true,
-    "provider policy should merge and advance version",
   );
   statusOk(
     await apiRequest("/api/v1/admin/settings", {
@@ -821,7 +814,42 @@ async function main() {
       jar: jarAdmin,
       body: {
         expectedVersion: policyVersion,
-        providers: { exa: { enabled: false } },
+        providers: { exa: { enabled: true } },
+      },
+    }),
+    422,
+    "retired provider policy patch",
+  );
+  const patchedPolicy = await apiRequest("/api/v1/admin/settings", {
+    method: "PATCH",
+    jar: jarAdmin,
+    body: {
+      expectedVersion: policyVersion,
+      providers: { groq: { sponsoredEnabled: true } },
+    },
+  });
+  statusOk(patchedPolicy, 200, "admin settings patch");
+  safeAssert(
+    patchedPolicy.json.data.version === policyVersion + 1 &&
+      patchedPolicy.json.data.providers.groq.sponsoredEnabled === true &&
+      !("exa" in patchedPolicy.json.data.providers),
+    "provider policy should merge and advance version with Groq only",
+  );
+  const storedProviderPolicy = await queryJson(
+    `select config from private.admin_settings where key = 'providers';`,
+  );
+  safeAssert(
+    storedProviderPolicy.exa?.enabled === true &&
+      storedProviderPolicy.groq?.sponsoredEnabled === true,
+    "legacy stored provider entry should be preserved without being exposed",
+  );
+  statusOk(
+    await apiRequest("/api/v1/admin/settings", {
+      method: "PATCH",
+      jar: jarAdmin,
+      body: {
+        expectedVersion: policyVersion,
+        providers: { groq: { enabled: false } },
       },
     }),
     409,
@@ -831,13 +859,13 @@ async function main() {
 
   const rowanBeforeGrant = await apiRequest("/api/v1/credentials/availability", { jar: jarR });
   safeAssert(
-    rowanBeforeGrant.json.data.items.find((item) => item.provider === "exa").reason ===
+    rowanBeforeGrant.json.data.items.find((item) => item.provider === "groq").reason ===
       "sponsorship_not_active",
     "sponsorship must not be inferred from account existence",
   );
   pass("sponsorship eligibility is never inferred from account existence");
 
-  const sponsorPut = await apiRequest("/api/v1/admin/providers/exa/credential", {
+  const sponsorPut = await apiRequest("/api/v1/admin/providers/groq/credential", {
     method: "PUT",
     jar: jarAdmin,
     body: { apiKey: CANARY_SPONSORED },
@@ -853,26 +881,26 @@ async function main() {
   const providerStatus = await apiRequest("/api/v1/admin/providers", { jar: jarAdmin });
   statusOk(providerStatus, 200, "admin provider status");
   scanForSecrets(providerStatus.text, "admin provider status response");
-  const exaProvider = providerStatus.json.data.items.find((item) => item.provider === "exa");
+  const groqProvider = providerStatus.json.data.items.find((item) => item.provider === "groq");
   safeAssert(
-    exaProvider.credentialConfigured === true &&
-      exaProvider.maskedSuffix === CANARY_SPONSORED.slice(-4),
+    groqProvider.credentialConfigured === true &&
+      groqProvider.maskedSuffix === CANARY_SPONSORED.slice(-4),
     "provider status should expose masked metadata only",
   );
   const storedProvider = await queryJson(`
     select jsonb_build_object(
       'ciphertext', ciphertext, 'nonce', nonce, 'auth_tag', auth_tag,
       'key_version', key_version, 'algorithm', algorithm
-    ) from private.provider_credentials where provider = 'exa';
+    ) from private.provider_credentials where provider = 'groq';
   `);
   safeAssert(
-    decryptEnvelope(storedProvider, providerAad("exa")) === CANARY_SPONSORED,
+    decryptEnvelope(storedProvider, providerAad("groq")) === CANARY_SPONSORED,
     "sponsored ciphertext should decrypt only with provider AAD",
   );
   safeAssert(
     (() => {
       try {
-        decryptEnvelope(storedProvider, userAad(AVERY_ID, "exa"));
+        decryptEnvelope(storedProvider, userAad(AVERY_ID, "groq"));
         return false;
       } catch {
         return true;
@@ -892,7 +920,7 @@ async function main() {
     method: "PATCH",
     jar: jarAdmin,
     body: {
-      provider: "exa",
+      provider: "groq",
       active: true,
       dailyUnits: 3,
       monthlyUnits: 50,
@@ -905,7 +933,7 @@ async function main() {
     method: "PATCH",
     jar: jarAdmin,
     body: {
-      provider: "exa",
+      provider: "groq",
       active: true,
       dailyUnits: 3,
       monthlyUnits: 50,
@@ -921,7 +949,7 @@ async function main() {
     await apiRequest(`/api/v1/admin/sponsors/${ROWAN_ID}`, {
       method: "PATCH",
       jar: jarAdmin,
-      body: { provider: "exa", active: true, dailyUnits: -1 },
+      body: { provider: "groq", active: true, dailyUnits: -1 },
     }),
     422,
     "negative sponsor limit",
@@ -929,24 +957,24 @@ async function main() {
   const sponsorshipAfter = await apiRequest("/api/v1/sponsorship", { jar: jarR });
   safeAssert(
     sponsorshipAfter.json.data.eligible === true &&
-      sponsorshipAfter.json.data.providers.find((item) => item.provider === "exa")
+      sponsorshipAfter.json.data.providers.find((item) => item.provider === "groq")
         .sponsoredEligible === true,
     "active grant should make rowan sponsored-eligible",
   );
   const sponsoredAvailability = await apiRequest("/api/v1/credentials/availability", {
     jar: jarR,
   });
-  const exaRowanSponsored = sponsoredAvailability.json.data.items.find(
-    (item) => item.provider === "exa",
+  const groqRowanSponsored = sponsoredAvailability.json.data.items.find(
+    (item) => item.provider === "groq",
   );
   safeAssert(
-    exaRowanSponsored.available === true && exaRowanSponsored.source === "sponsored",
+    groqRowanSponsored.available === true && groqRowanSponsored.source === "sponsored",
     "sponsored availability should resolve without exposing a secret",
   );
   pass("sponsorship grants enable sponsored resolution and reject invalid limits");
 
   // Personal credential precedence and no fallback.
-  const rowanPersonal = await apiRequest("/api/v1/credentials/exa", {
+  const rowanPersonal = await apiRequest("/api/v1/credentials/groq", {
     method: "PUT",
     jar: jarR,
     body: { apiKey: CANARY_PERSONAL },
@@ -954,12 +982,12 @@ async function main() {
   statusOk(rowanPersonal, 200, "rowan personal credential put");
   const precedence = await apiRequest("/api/v1/credentials/availability", { jar: jarR });
   safeAssert(
-    precedence.json.data.items.find((item) => item.provider === "exa").source ===
+    precedence.json.data.items.find((item) => item.provider === "groq").source ===
       "personal",
     "personal credential must take precedence over sponsorship",
   );
   const currentPolicy = await apiRequest("/api/v1/admin/settings", { jar: jarAdmin });
-  const disableProvider = await apiRequest("/api/v1/admin/providers/exa", {
+  const disableProvider = await apiRequest("/api/v1/admin/providers/groq", {
     method: "PATCH",
     jar: jarAdmin,
     body: { expectedVersion: currentPolicy.json.data.version, enabled: false },
@@ -967,12 +995,12 @@ async function main() {
   statusOk(disableProvider, 200, "disable provider");
   const blocked = await apiRequest("/api/v1/credentials/availability", { jar: jarR });
   safeAssert(
-    blocked.json.data.items.find((item) => item.provider === "exa").reason ===
+    blocked.json.data.items.find((item) => item.provider === "groq").reason ===
       "provider_disabled",
     "disabled provider must block personal and sponsored availability without fallback",
   );
   statusOk(
-    await apiRequest("/api/v1/admin/providers/exa", {
+    await apiRequest("/api/v1/admin/providers/groq", {
       method: "PATCH",
       jar: jarAdmin,
       body: { expectedVersion: disableProvider.json.data.version, enabled: true },
@@ -981,7 +1009,7 @@ async function main() {
     "re-enable provider",
   );
   statusOk(
-    await apiRequest("/api/v1/credentials/exa", { method: "DELETE", jar: jarR }),
+    await apiRequest("/api/v1/credentials/groq", { method: "DELETE", jar: jarR }),
     200,
     "remove rowan personal credential",
   );
@@ -990,12 +1018,12 @@ async function main() {
   const revoke = await apiRequest(`/api/v1/admin/sponsors/${ROWAN_ID}`, {
     method: "PATCH",
     jar: jarAdmin,
-    body: { provider: "exa", active: false },
+    body: { provider: "groq", active: false },
   });
   statusOk(revoke, 200, "sponsor revoke");
   const afterRevoke = await apiRequest("/api/v1/credentials/availability", { jar: jarR });
   safeAssert(
-    afterRevoke.json.data.items.find((item) => item.provider === "exa").reason ===
+    afterRevoke.json.data.items.find((item) => item.provider === "groq").reason ===
       "sponsorship_not_active",
     "revoked sponsorship must affect subsequent authorization",
   );
@@ -1024,7 +1052,7 @@ async function main() {
     jar: jarAdmin,
     body: {
       userId: ROWAN_ID,
-      provider: "exa",
+      provider: "groq",
       dailyUnits: 4,
       monthlyUnits: 40,
       concurrencyLimit: 1,
@@ -1038,7 +1066,7 @@ async function main() {
     jar: jarAdmin,
     body: {
       userId: ROWAN_ID,
-      provider: "exa",
+      provider: "groq",
       dailyUnits: 4,
       monthlyUnits: 40,
       concurrencyLimit: 1,
@@ -1054,8 +1082,8 @@ async function main() {
   statusOk(rowanUsage, 200, "user usage summary");
   safeAssert(
     rowanUsage.json.data.liveUsageAvailable === false &&
-      rowanUsage.json.data.limits.find((item) => item.provider === "exa").dailyUnits === 4 &&
-      rowanUsage.json.data.limits.find((item) => item.provider === "exa").enabled === false,
+      rowanUsage.json.data.limits.find((item) => item.provider === "groq").dailyUnits === 4 &&
+      rowanUsage.json.data.limits.find((item) => item.provider === "groq").enabled === false,
     "user usage summary should expose effective configured limits only",
   );
   statusOk(
@@ -1064,7 +1092,7 @@ async function main() {
       jar: jarAdmin,
       body: {
         userId: ROWAN_ID,
-        provider: "exa",
+        provider: "groq",
         dailyUnits: 5,
         monthlyUnits: 40,
         concurrencyLimit: 1,
@@ -1080,7 +1108,7 @@ async function main() {
     jar: jarAdmin,
     body: {
       userId: ROWAN_ID,
-      provider: "exa",
+      provider: "groq",
       dailyUnits: 4,
       monthlyUnits: 40,
       concurrencyLimit: 1,
@@ -1193,7 +1221,7 @@ async function main() {
   pass("audit logs are append-only in PostgreSQL");
 
   // Provider credential revocation lifecycle.
-  const providerDelete = await apiRequest("/api/v1/admin/providers/exa/credential", {
+  const providerDelete = await apiRequest("/api/v1/admin/providers/groq/credential", {
     method: "DELETE",
     jar: jarAdmin,
   });
@@ -1205,7 +1233,7 @@ async function main() {
   );
   const adminProvidersAfter = await apiRequest("/api/v1/admin/providers", { jar: jarAdmin });
   safeAssert(
-    adminProvidersAfter.json.data.items.find((item) => item.provider === "exa")
+    adminProvidersAfter.json.data.items.find((item) => item.provider === "groq")
       .credentialConfigured === false,
     "provider status should reflect revocation",
   );
@@ -1217,7 +1245,7 @@ async function main() {
   safeAssert(
     revokedAudit.json.data.items.some(
       (item) =>
-        item.metadata.provider === "exa" && !("ciphertext" in item.metadata),
+        item.metadata.provider === "groq" && !("ciphertext" in item.metadata),
     ),
     "provider credential revocation should be audited without secret material",
   );

@@ -243,20 +243,19 @@ describe("FE-12A HTTP account, settings, credential and usage adapters", () => {
 
   it("keeps credential submission write-only, maps metadata/availability, and performs stateless validation", async () => {
     const { backend, account } = setup();
-    const secret = "exa-super-secret-0001";
+    const secret = "groq-super-secret-0001";
 
     const initial = await account.listCredentials();
     expect(initial.map((item) => [item.provider, item.configured, item.enabled])).toEqual([
-      ["exa", false, false],
       ["groq", false, false],
     ]);
 
     const saved = await account.setCredential({
-      provider: "exa",
+      provider: "groq",
       apiKey: secret,
     });
     expect(saved).toMatchObject({
-      provider: "exa",
+      provider: "groq",
       configured: true,
       enabled: true,
       maskedSuffix: "…0001",
@@ -266,15 +265,15 @@ describe("FE-12A HTTP account, settings, credential and usage adapters", () => {
 
     const list = await account.listCredentials();
     expect(list[0]).toMatchObject({
-      provider: "exa",
+      provider: "groq",
       configured: true,
       enabled: true,
       maskedSuffix: "…0001",
     });
 
-    const testResult = await account.testCredential({ provider: "exa" });
+    const testResult = await account.testCredential({ provider: "groq" });
     expect(testResult).toMatchObject({
-      provider: "exa",
+      provider: "groq",
       simulated: false,
       formatValid: true,
       stored: true,
@@ -293,10 +292,10 @@ describe("FE-12A HTTP account, settings, credential and usage adapters", () => {
       JSON.stringify(Array.from(backend.credentials.get(TEST_IDS.regularUser) ?? [])),
     ).not.toContain(secret);
 
-    const removed = await account.removeCredential({ provider: "exa" });
-    expect(removed).toMatchObject({ provider: "exa", configured: false, enabled: false });
+    const removed = await account.removeCredential({ provider: "groq" });
+    expect(removed).toMatchObject({ provider: "groq", configured: false, enabled: false });
     expect((await account.listCredentials())[0]).toMatchObject({
-      provider: "exa",
+      provider: "groq",
       configured: false,
       enabled: false,
       maskedSuffix: null,
@@ -305,9 +304,9 @@ describe("FE-12A HTTP account, settings, credential and usage adapters", () => {
 
   it("maps configured limits and sponsorship without fabricating live usage or export data", async () => {
     const { backend, account } = setup();
-    backend.grants.set(`${TEST_IDS.regularUser}:exa`, {
+    backend.grants.set(`${TEST_IDS.regularUser}:groq`, {
       userId: TEST_IDS.regularUser,
-      provider: "exa",
+      provider: "groq",
       active: true,
       dailyUnits: 30,
       monthlyUnits: 300,
@@ -315,7 +314,7 @@ describe("FE-12A HTTP account, settings, credential and usage adapters", () => {
       version: 1,
       updatedAt: TEST_NOW,
     });
-    backend.adminCredentials.set("exa", {
+    backend.adminCredentials.set("groq", {
       maskedSuffix: "…9999",
       updatedAt: TEST_NOW,
       version: 1,
@@ -332,21 +331,14 @@ describe("FE-12A HTTP account, settings, credential and usage adapters", () => {
     if (usage.simulated === false) {
       expect(usage.limits).toEqual([
         {
-          provider: "exa",
+          provider: "groq",
           dailyUnits: 60,
           monthlyUnits: 1500,
           concurrencyLimit: 2,
           enabled: true,
         },
-        {
-          provider: "groq",
-          dailyUnits: 100,
-          monthlyUnits: 2000,
-          concurrencyLimit: 2,
-          enabled: true,
-        },
       ]);
-      expect(usage.providers.find((item) => item.provider === "exa")).toMatchObject({
+      expect(usage.providers.find((item) => item.provider === "groq")).toMatchObject({
         providerEnabled: true,
         providerAvailable: true,
         sponsoredStatus: "active",
@@ -354,10 +346,6 @@ describe("FE-12A HTTP account, settings, credential and usage adapters", () => {
         dailyUnits: 30,
         monthlyUnits: 300,
         concurrencyLimit: 1,
-      });
-      expect(usage.providers.find((item) => item.provider === "groq")).toMatchObject({
-        sponsoredStatus: "not_granted",
-        providerAvailable: false,
       });
       expect(usage.note).toMatch(/no usage numbers are fabricated/i);
     }
@@ -379,7 +367,7 @@ describe("FE-12A HTTP administration adapters", () => {
     });
     await expect(admin.setSponsorship({
       userId: TEST_IDS.regularUser,
-      provider: "exa",
+      provider: "groq",
       active: true,
       expectedVersion: 0,
       dailyUnits: 10,
@@ -391,9 +379,9 @@ describe("FE-12A HTTP administration adapters", () => {
   it("maps provider configuration, settings versions and write-only sponsored credentials", async () => {
     const { backend, admin } = setup(TEST_IDS.adminUser);
     const configs = await admin.getProviderConfigs();
-    expect(configs).toHaveLength(2);
-    expect(configs.find((item) => item.provider === "exa")).toMatchObject({
-      provider: "exa",
+    expect(configs).toHaveLength(1);
+    expect(configs.find((item) => item.provider === "groq")).toMatchObject({
+      provider: "groq",
       enabled: true,
       sponsoredEnabled: true,
       credentialConfigured: false,
@@ -411,43 +399,43 @@ describe("FE-12A HTTP administration adapters", () => {
     expect(settings.version).toBe(3);
     const updatedSettings = await admin.native!.updateSettings({
       expectedVersion: 3,
-      providers: { groq: { enabled: false } },
+      providers: { groq: { sponsoredEnabled: false } },
     });
     expect(updatedSettings.version).toBe(4);
-    expect(updatedSettings.providers.groq.enabled).toBe(false);
+    expect(updatedSettings.providers.groq.sponsoredEnabled).toBe(false);
 
     const toggled = await admin.setProviderEnabled({
-      provider: "exa",
+      provider: "groq",
       expectedVersion: 4,
       enabled: false,
     });
     expect(toggled).toMatchObject({
-      provider: "exa",
+      provider: "groq",
       enabled: false,
       version: 5,
       settingsVersion: 5,
     });
     await expect(
-      admin.setProviderEnabled({ provider: "exa", expectedVersion: 4, enabled: true }),
+      admin.setProviderEnabled({ provider: "groq", expectedVersion: 4, enabled: true }),
     ).rejects.toMatchObject({ code: "conflict" });
 
-    const secret = "admin-exa-secret-0001";
+    const secret = "admin-groq-secret-0001";
     const saved = await admin.setSponsoredCredential({
-      provider: "exa",
+      provider: "groq",
       expectedVersion: 3,
       apiKey: secret,
     });
     expect(saved).toMatchObject({
-      provider: "exa",
+      provider: "groq",
       credentialConfigured: true,
       maskedSuffix: "…0001",
       credentialVersion: 1,
       settingsVersion: 5,
     });
     const replaced = await admin.setSponsoredCredential({
-      provider: "exa",
+      provider: "groq",
       expectedVersion: 1,
-      apiKey: "admin-exa-secret-0002",
+      apiKey: "admin-groq-secret-0002",
     });
     expect(replaced).toMatchObject({
       credentialConfigured: true,
@@ -456,13 +444,13 @@ describe("FE-12A HTTP administration adapters", () => {
     });
     await expect(
       admin.setSponsoredCredential({
-        provider: "exa",
+        provider: "groq",
         expectedVersion: 1,
-        apiKey: "admin-exa-stale-0003",
+        apiKey: "admin-groq-stale-0003",
       }),
     ).rejects.toMatchObject({ code: "conflict" });
     const removed = await admin.removeSponsoredCredential({
-      provider: "exa",
+      provider: "groq",
       expectedVersion: 2,
     });
     expect(removed).toMatchObject({
@@ -472,11 +460,11 @@ describe("FE-12A HTTP administration adapters", () => {
     });
     for (const response of backend.responses) {
       expect(response.bodyText).not.toContain(secret);
-      expect(response.bodyText).not.toContain("admin-exa-stale");
+      expect(response.bodyText).not.toContain("admin-groq-stale");
     }
-    expect(backend.adminCredentials.has("exa")).toBe(false);
+    expect(backend.adminCredentials.has("groq")).toBe(false);
     await expect(
-      admin.testSponsoredCredential({ provider: "exa" }),
+      admin.testSponsoredCredential({ provider: "groq" }),
     ).rejects.toMatchObject({ code: "unsupported" });
   });
 
@@ -485,7 +473,7 @@ describe("FE-12A HTTP administration adapters", () => {
 
     const granted = await admin.setSponsorship({
       userId: TEST_IDS.regularUser,
-      provider: "exa",
+      provider: "groq",
       active: true,
       expectedVersion: 0,
       dailyUnits: 30,
@@ -494,7 +482,7 @@ describe("FE-12A HTTP administration adapters", () => {
     });
     expect(granted).toMatchObject({
       userId: TEST_IDS.regularUser,
-      provider: "exa",
+      provider: "groq",
       active: true,
       dailyUnits: 30,
       monthlyUnits: 300,
@@ -507,7 +495,7 @@ describe("FE-12A HTTP administration adapters", () => {
 
     const revoked = await admin.setSponsorship({
       userId: TEST_IDS.regularUser,
-      provider: "exa",
+      provider: "groq",
       active: false,
       expectedVersion: 1,
     });
@@ -515,7 +503,7 @@ describe("FE-12A HTTP administration adapters", () => {
     await expect(
       admin.setSponsorship({
         userId: TEST_IDS.regularUser,
-        provider: "exa",
+        provider: "groq",
         active: true,
         expectedVersion: 1,
         dailyUnits: 30,
@@ -543,8 +531,8 @@ describe("FE-12A HTTP administration adapters", () => {
     });
     expect(inheritedRevoke).toMatchObject({
       active: false,
-      dailyUnits: 100,
-      monthlyUnits: 2000,
+      dailyUnits: 60,
+      monthlyUnits: 1500,
       concurrencyLimit: 2,
       grantedBy: TEST_IDS.adminUser,
     });
@@ -598,7 +586,7 @@ describe("FE-12A HTTP administration adapters", () => {
       action: "admin.settings.updated",
       targetType: "admin_settings",
       targetId: null,
-      metadata: { providers: '["exa"]' },
+      metadata: { providers: '["groq"]' },
       createdAt: TEST_NOW,
     });
     expect(audit.nextCursor).toBeNull();
@@ -630,7 +618,7 @@ describe("FE-12A HTTP administration adapters", () => {
     });
     expect(sponsorPage.items).toEqual([]);
     expect(sponsorPage.nextCursor).toBeNull();
-    expect(await admin.native!.getSponsorGrant(TEST_IDS.regularUser, "exa")).toBeNull();
+    expect(await admin.native!.getSponsorGrant(TEST_IDS.regularUser, "groq")).toBeNull();
 
     const jobsRequestsBefore = backend.requests.filter(
       (request) => request.path === "/admin/jobs",

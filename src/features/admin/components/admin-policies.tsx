@@ -29,9 +29,6 @@ type FieldKey =
   | "sponsoredDailyUnits"
   | "sponsoredMonthlyUnits"
   | "defaultConcurrencyLimit"
-  | "exaDailyUnits"
-  | "exaMonthlyUnits"
-  | "exaMaxConcurrent"
   | "groqDailyUnits"
   | "groqMonthlyUnits"
   | "groqMaxConcurrent";
@@ -49,9 +46,6 @@ const FIELD_DEFS: readonly {
   { key: "sponsoredDailyUnits", label: "Sponsored daily ceiling", hint: "Maximum daily units a sponsored grant may receive.", max: 1_000_000 },
   { key: "sponsoredMonthlyUnits", label: "Sponsored monthly ceiling", hint: "Maximum monthly units a sponsored grant may receive.", max: 10_000_000 },
   { key: "defaultConcurrencyLimit", label: "Default concurrency", hint: "Whole-number concurrent job ceiling.", max: 100 },
-  { key: "exaDailyUnits", label: "Exa daily units", hint: "Provider-specific daily limit for Exa retrieval.", max: 1_000_000 },
-  { key: "exaMonthlyUnits", label: "Exa monthly units", hint: "Provider-specific monthly limit for Exa retrieval.", max: 10_000_000 },
-  { key: "exaMaxConcurrent", label: "Exa max concurrent", hint: "Provider-specific concurrent ceiling for Exa.", max: 100 },
   { key: "groqDailyUnits", label: "Groq daily units", hint: "Provider-specific daily limit for Groq generation.", max: 1_000_000 },
   { key: "groqMonthlyUnits", label: "Groq monthly units", hint: "Provider-specific monthly limit for Groq generation.", max: 10_000_000 },
   { key: "groqMaxConcurrent", label: "Groq max concurrent", hint: "Provider-specific concurrent ceiling for Groq.", max: 100 },
@@ -66,9 +60,6 @@ function draftFromPolicy(policy: UsagePolicy): Record<FieldKey, string> {
     sponsoredDailyUnits: String(policy.sponsoredDailyUnits),
     sponsoredMonthlyUnits: String(policy.sponsoredMonthlyUnits),
     defaultConcurrencyLimit: String(policy.defaultConcurrencyLimit),
-    exaDailyUnits: String(policy.providerLimits.exa.dailyUnits),
-    exaMonthlyUnits: String(policy.providerLimits.exa.monthlyUnits),
-    exaMaxConcurrent: String(policy.providerLimits.exa.maxConcurrent),
     groqDailyUnits: String(policy.providerLimits.groq.dailyUnits),
     groqMonthlyUnits: String(policy.providerLimits.groq.monthlyUnits),
     groqMaxConcurrent: String(policy.providerLimits.groq.maxConcurrent),
@@ -105,11 +96,6 @@ function buildPolicyValues(
     sponsoredMonthlyUnits: parsed.get("sponsoredMonthlyUnits")!,
     defaultConcurrencyLimit: parsed.get("defaultConcurrencyLimit")!,
     providerLimits: {
-      exa: {
-        dailyUnits: parsed.get("exaDailyUnits")!,
-        monthlyUnits: parsed.get("exaMonthlyUnits")!,
-        maxConcurrent: parsed.get("exaMaxConcurrent")!,
-      },
       groq: {
         dailyUnits: parsed.get("groqDailyUnits")!,
         monthlyUnits: parsed.get("groqMonthlyUnits")!,
@@ -124,19 +110,13 @@ function buildPolicyValues(
   if (!check.success) {
     for (const issue of check.error.issues) {
       const path = issue.path.join(".");
-      const key = path.includes("providerLimits.exa.dailyUnits")
-        ? "exaDailyUnits"
-        : path.includes("providerLimits.exa.monthlyUnits")
-          ? "exaMonthlyUnits"
-          : path.includes("providerLimits.groq.dailyUnits")
-            ? "groqDailyUnits"
-            : path.includes("providerLimits.groq.monthlyUnits")
-              ? "groqMonthlyUnits"
-              : path.includes("providerLimits.exa.maxConcurrent")
-                ? "exaMaxConcurrent"
-                : path.includes("providerLimits.groq.maxConcurrent")
-                  ? "groqMaxConcurrent"
-                  : issue.path[issue.path.length - 1];
+      const key = path.includes("providerLimits.groq.dailyUnits")
+        ? "groqDailyUnits"
+        : path.includes("providerLimits.groq.monthlyUnits")
+          ? "groqMonthlyUnits"
+          : path.includes("providerLimits.groq.maxConcurrent")
+            ? "groqMaxConcurrent"
+            : issue.path[issue.path.length - 1];
       const mapped = typeof key === "string" ? key : "form";
       errors[mapped] = issue.message;
     }

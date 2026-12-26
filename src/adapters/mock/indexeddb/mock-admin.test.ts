@@ -137,12 +137,12 @@ describe("FE-11 administrative authorization and functionality", () => {
       }),
       regular.getProviderConfigs(),
       regular.setProviderEnabled({
-        provider: "exa",
+        provider: "groq",
         expectedVersion: 1,
         enabled: false,
       }),
       regular.setSponsoredCredential({
-        provider: "exa",
+        provider: "groq",
         expectedVersion: 1,
         apiKey: "synthetic-valid-credential-0001",
       }),
@@ -200,11 +200,6 @@ describe("FE-11 administrative authorization and functionality", () => {
       sponsoredUsers: 1,
     });
     expect(overview.providers).toMatchObject([
-      {
-        provider: "exa",
-        enabled: true,
-        credentialConfigured: false,
-      },
       {
         provider: "groq",
         enabled: true,
@@ -368,24 +363,24 @@ describe("FE-11 administrative authorization and functionality", () => {
 
     const granted = await admin.setSponsorship({
       userId: B.userId,
-      provider: "exa",
+      provider: "groq",
       active: true,
-      expectedVersion: 0,
+      expectedVersion: 1,
       dailyUnits: 10,
       monthlyUnits: 100,
       concurrencyLimit: 2,
     });
     expect(granted).toMatchObject({
-      provider: "exa",
+      provider: "groq",
       active: true,
       dailyUnits: 10,
       monthlyUnits: 100,
       concurrencyLimit: 2,
-      version: 1,
+      version: 2,
       grantedBy: ADMIN_ACCOUNT.userId,
     });
     let usage = await rowan.getUsageSummary();
-    expect(usage.sponsorship.find((item) => item.provider === "exa")).toMatchObject({
+    expect(usage.sponsorship.find((item) => item.provider === "groq")).toMatchObject({
       sponsoredStatus: "active",
       grant: { dailyUnits: 10, monthlyUnits: 100, concurrencyLimit: 2 },
     });
@@ -393,9 +388,9 @@ describe("FE-11 administrative authorization and functionality", () => {
     // Invalid numeric limits are rejected without changing state.
     const base = {
       userId: B.userId,
-      provider: "exa" as const,
+      provider: "groq" as const,
       active: true,
-      expectedVersion: 1,
+      expectedVersion: 2,
       dailyUnits: 10,
       monthlyUnits: 100,
       concurrencyLimit: 2,
@@ -418,9 +413,9 @@ describe("FE-11 administrative authorization and functionality", () => {
     // The stale/negative/invalid attempts above must not change the grant.
     expect(
       (await rowan.getUsageSummary()).sponsorship.find(
-        (item) => item.provider === "exa",
+        (item) => item.provider === "groq",
       )?.grant?.version,
-    ).toBe(1);
+    ).toBe(2);
 
     // Sponsorship cannot be granted to an administrator account.
     await expect(
@@ -438,22 +433,22 @@ describe("FE-11 administrative authorization and functionality", () => {
     // Revocation is visible to the user-facing summary.
     const revoked = await admin.setSponsorship({
       userId: B.userId,
-      provider: "exa",
+      provider: "groq",
       active: false,
-      expectedVersion: 1,
+      expectedVersion: 2,
     });
-    expect(revoked).toMatchObject({ active: false, version: 2 });
+    expect(revoked).toMatchObject({ active: false, version: 3 });
     usage = await rowan.getUsageSummary();
-    expect(usage.sponsorship.find((item) => item.provider === "exa")).toMatchObject({
+    expect(usage.sponsorship.find((item) => item.provider === "groq")).toMatchObject({
       sponsoredStatus: "revoked",
       grant: { active: false },
     });
     await expect(
       admin.setSponsorship({
         userId: B.userId,
-        provider: "exa",
+        provider: "groq",
         active: true,
-        expectedVersion: 1,
+        expectedVersion: 2,
         dailyUnits: 10,
         monthlyUnits: 100,
         concurrencyLimit: 2,
@@ -480,20 +475,20 @@ describe("FE-11 administrative authorization and functionality", () => {
 
   it("manages sponsored provider configuration with write-only credentials and simulated checks", async () => {
     const admin = adminRepo(db);
-    const canary = "admin-exa-CANARY-5f4e3d2c1b0a";
+    const canary = "admin-groq-CANARY-5f4e3d2c1b0a";
     const rowan = userRepo(db, B);
 
-    const exa0 = (await admin.getProviderConfigs()).find(
-      (item) => item.provider === "exa",
+    const groq0 = (await admin.getProviderConfigs()).find(
+      (item) => item.provider === "groq",
     )!;
-    expect(exa0).toMatchObject({
+    expect(groq0).toMatchObject({
       enabled: true,
-      credentialConfigured: false,
+      credentialConfigured: true,
       version: 1,
     });
 
     const configured = await admin.setSponsoredCredential({
-      provider: "exa",
+      provider: "groq",
       expectedVersion: 1,
       apiKey: canary,
     });
@@ -507,13 +502,13 @@ describe("FE-11 administrative authorization and functionality", () => {
     // administrator's credential metadata is never exposed to them.
     let usage = await rowan.getUsageSummary();
     expect(
-      usage.sponsorship.find((item) => item.provider === "exa")?.providerAvailable,
+      usage.sponsorship.find((item) => item.provider === "groq")?.providerAvailable,
     ).toBe(true);
-    expect(JSON.stringify(usage)).not.toContain("EXA•");
+    expect(JSON.stringify(usage)).not.toContain("GROQ•");
     expect(JSON.stringify(usage)).not.toContain(canary);
     expect(JSON.stringify(await admin.listUsers())).not.toContain(canary);
 
-    const tested = await admin.testSponsoredCredential({ provider: "exa" });
+    const tested = await admin.testSponsoredCredential({ provider: "groq" });
     expect(tested).toMatchObject({ simulated: true, status: "simulated_pass" });
     expect(tested.message).toMatch(/No external request/i);
     expect(JSON.stringify(tested)).not.toContain(canary);
@@ -521,28 +516,28 @@ describe("FE-11 administrative authorization and functionality", () => {
     // Stale version conflict after the simulated check bumped config version.
     await expect(
       admin.setProviderEnabled({
-        provider: "exa",
+        provider: "groq",
         expectedVersion: 2,
         enabled: false,
       }),
     ).rejects.toMatchObject({ code: "conflict" });
 
     const current = (await admin.getProviderConfigs()).find(
-      (item) => item.provider === "exa",
+      (item) => item.provider === "groq",
     )!;
     const disabled = await admin.setProviderEnabled({
-      provider: "exa",
+      provider: "groq",
       expectedVersion: current.version,
       enabled: false,
     });
     expect(disabled).toMatchObject({ enabled: false });
     usage = await rowan.getUsageSummary();
     expect(
-      usage.sponsorship.find((item) => item.provider === "exa")?.providerAvailable,
+      usage.sponsorship.find((item) => item.provider === "groq")?.providerAvailable,
     ).toBe(false);
 
     const removed = await admin.removeSponsoredCredential({
-      provider: "exa",
+      provider: "groq",
       expectedVersion: disabled.version,
     });
     expect(removed).toMatchObject({
@@ -554,7 +549,7 @@ describe("FE-11 administrative authorization and functionality", () => {
 
     // Simulated check on an unconfigured provider is rejected.
     await expect(
-      admin.testSponsoredCredential({ provider: "exa" }),
+      admin.testSponsoredCredential({ provider: "groq" }),
     ).rejects.toMatchObject({ code: "validation" });
 
     const audit = await admin.listAudit();
@@ -586,7 +581,6 @@ describe("FE-11 administrative authorization and functionality", () => {
       sponsoredMonthlyUnits: 500,
       defaultConcurrencyLimit: 3,
       providerLimits: {
-        exa: { dailyUnits: 900, monthlyUnits: 20000, maxConcurrent: 3 },
         groq: { dailyUnits: 800, monthlyUnits: 18000, maxConcurrent: 4 },
       },
     };
@@ -611,7 +605,7 @@ describe("FE-11 administrative authorization and functionality", () => {
         providerLimits: {
           ...valid.providerLimits,
           exa: { dailyUnits: 500, monthlyUnits: 100, maxConcurrent: 2 },
-        },
+        } as unknown as UsagePolicyValues["providerLimits"],
       },
       {
         ...valid,
@@ -753,7 +747,7 @@ describe("FE-11 administrative authorization and functionality", () => {
       status: "disabled",
     });
     await admin.setProviderEnabled({
-      provider: "exa",
+      provider: "groq",
       expectedVersion: 1,
       enabled: false,
     });

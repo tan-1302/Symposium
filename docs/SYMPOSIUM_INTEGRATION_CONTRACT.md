@@ -20,7 +20,7 @@ React components -> feature hooks / TanStack Query -> application ports
                                      IndexedDB mock        HTTP /api/v1
                                                             -> server services
                                                             -> PostgreSQL/Auth/Storage
-                                                            -> durable worker -> Exa/Groq
+                                                            -> durable worker -> Groq structured generation (no external retrieval provider)
 ```
 
 Keep existing root Next.js app; expand `src/domain/` into domain/content/contracts as needed. `src/application/ports/` interfaces, services and policy-independent validation; `src/adapters/mock/` IndexedDB + deterministic fake job/auth services; `src/adapters/http/` browser-safe fetch adapter; `src/server/` server-only DB/auth/providers, never imported by browser; `src/features/` hooks and UI. Select adapters via explicit app composition, not conditionals in each screen. Mock-only build uses demo banner; production build must fail closed if mock mode or fixture imports are enabled. No credentials in NEXT_PUBLIC except public Supabase URL and publishable key (when needed). No personal payload in URLs or persistent query cache. Test mock and HTTP adapters against the same operation semantics. SQL migrations generate separate DB types; Zod schemas are canonical runtime DTO validation, inferred TS types, not generated database rows. Map allowlisted fields explicitly at boundary.
@@ -564,10 +564,11 @@ frontend source was modified.
     `language`, notification booleans; partial patch + `expectedVersion`; stale
     ? 409; protected fields rejected 422; direct `profiles.preferences` browser
     writes revoked.
-  - `GET /credentials`: metadata for both providers; unconfigured entries shown
-    with null masked suffix/updated time. `PUT /credentials/{provider}`
+  - `GET /credentials`: metadata for the supported provider (Groq); unconfigured
+    entries shown with null masked suffix/updated time. Legacy stored provider
+    rows from older deployments are filtered out of responses. `PUT /credentials/{provider}`
     write-only `{apiKey, expectedVersion?}` (strict printable-ASCII/no-whitespace;
-    Exa =256, Groq =512): returns masked metadata only, never plaintext or
+    Groq = 512): returns masked metadata only, never plaintext or
     ciphertext. `DELETE /credentials/{provider}` idempotent revocation.
     `POST /credentials/{provider}/test` validates supplied format or decrypts the
     stored credential locally; `connectivityTested` is always `false` (no paid
@@ -592,8 +593,10 @@ frontend source was modified.
     `(user, provider)` grant; omitted limits preserve existing values; explicit
     null clears; identical replay idempotent; `active:false` revokes.
   - `GET/PATCH /admin/settings` typed provider policy
-    `{schemaVersion:1, exa:{enabled,sponsoredEnabled}, groq:{...}}` with
+    `{schemaVersion:1, groq:{enabled,sponsoredEnabled}}` with
     `expectedVersion`; `PATCH /admin/providers/{provider}` updates one flag set.
+    Retired provider entries in an applied database migration are preserved
+    server-side for schema compatibility but are never exposed in the API.
   - `GET /admin/providers` safe status only; `PUT /admin/providers/{provider}/
     credential` write-only encrypted credential (same key ring, provider AAD),
     returns metadata with version; `DELETE .../credential` idempotent revocation.

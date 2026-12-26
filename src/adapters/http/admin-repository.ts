@@ -86,12 +86,11 @@ const adminSettingsPatchBodySchema = z
     expectedVersion: versionSchema,
     providers: z
       .object({
-        exa: providerFlagPatchSchema.optional(),
         groq: providerFlagPatchSchema.optional(),
       })
       .strict()
       .refine(
-        (value) => value.exa !== undefined || value.groq !== undefined,
+        (value) => value.groq !== undefined,
         { message: "At least one provider setting is required." },
       ),
   })
@@ -139,6 +138,29 @@ const limitSchema = z.number().int().min(1).max(100).optional();
 
 function encoded(value: string): string {
   return encodeURIComponent(value);
+}
+
+type RawSponsorGrant = z.infer<typeof backendAdminSponsorGrantSchema>;
+type RawUsagePolicyRow = z.infer<typeof backendAdminUsagePolicySchema>;
+type RawUserSummary = z.infer<typeof backendAdminUserListSchema>["items"][number];
+
+function toSponsorGrantRow(raw: RawSponsorGrant): BackendAdminSponsorGrant | null {
+  if (raw.provider !== "groq") return null;
+  return { ...raw, provider: "groq" };
+}
+
+function toUsagePolicyRow(raw: RawUsagePolicyRow): BackendAdminUsagePolicyRow | null {
+  if (raw.provider !== null && raw.provider !== "groq") return null;
+  return { ...raw, provider: raw.provider };
+}
+
+function toUserSummaryRow(raw: RawUserSummary): BackendAdminUserCursorPage["items"][number] {
+  return {
+    ...raw,
+    activeSponsorships: raw.activeSponsorships.filter(
+      (provider): provider is "groq" => provider === "groq",
+    ),
+  };
 }
 
 function compactQuery(
@@ -203,7 +225,7 @@ export class HttpAdminRepository implements AdminServiceApi {
     const byProvider = new Map(
       providers.items.map((provider) => [provider.provider, provider]),
     );
-    return (["exa", "groq"] as const).map((providerKey) => {
+    return (["groq"] as const).map((providerKey) => {
       const provider = byProvider.get(providerKey);
       if (!provider) {
         throw new SymposiumError(
@@ -376,7 +398,7 @@ export class HttpAdminRepository implements AdminServiceApi {
   }
 
   async testSponsoredCredential(input: {
-    readonly provider: "exa" | "groq";
+    readonly provider: "groq";
   }): Promise<AdminProviderTestResult> {
     void input;
     throw unsupportedOperation(
@@ -390,14 +412,17 @@ export class HttpAdminRepository implements AdminServiceApi {
     let cursor: string | null = null;
     for (let page = 0; page < MAX_POLICY_PAGES; page += 1) {
       const result: {
-        readonly items: readonly BackendAdminUsagePolicyRow[];
+        readonly items: readonly RawUsagePolicyRow[];
         readonly nextCursor: string | null;
       } = await this.client.get(
         "/admin/usage-policies",
         backendAdminUsagePolicyListSchema,
         { query: { limit: 100, cursor }, signal },
       );
-      items.push(...result.items);
+      for (const raw of result.items) {
+        const item = toUsagePolicyRow(raw);
+        if (item) items.push(item);
+      }
       if (!result.nextCursor) return items;
       cursor = result.nextCursor;
     }
@@ -433,7 +458,7 @@ export class HttpAdminRepository implements AdminServiceApi {
       },
       "sponsorship change",
     );
-    const grant = await this.client.request(
+    const rawGrant = await this.client.request(
       `/admin/sponsors/${encoded(parsed.userId)}`,
       {
         method: "PATCH",
@@ -442,6 +467,13 @@ export class HttpAdminRepository implements AdminServiceApi {
         responseSchema: backendAdminSponsorGrantSchema,
       },
     );
+    const grant = toSponsorGrantRow(rawGrant);
+    if (!grant) {
+      throw new SymposiumError(
+        "internal",
+        "The server returned an unexpected sponsorship provider.",
+      );
+    }
     let defaults: {
       dailyUnits: number;
       monthlyUnits: number;
@@ -540,7 +572,7 @@ export class HttpAdminRepository implements AdminServiceApi {
       signal,
     });
     return {
-      items: page.items,
+      items: page.items.map(toUserSummaryRow),
       nextCursor: page.nextCursor,
     };
   }
@@ -548,7 +580,7 @@ export class HttpAdminRepository implements AdminServiceApi {
   async listSponsorGrants(
     query: {
       readonly userId?: string;
-      readonly provider?: "exa" | "groq";
+      readonly provider?: "groq";
       readonly limit?: number;
       readonly cursor?: string | null;
     } = {},
@@ -571,15 +603,18 @@ export class HttpAdminRepository implements AdminServiceApi {
       backendAdminSponsorListSchema,
       { query: compactQuery({ userId, provider, limit, cursor }), signal },
     );
+    const items = page.items
+      .map(toSponsorGrantRow)
+      .filter((item): item is BackendAdminSponsorGrant => item !== null);
     return {
-      items: page.items,
+      items,
       nextCursor: page.nextCursor,
     };
   }
 
   async getSponsorGrant(
     userId: string,
-    provider: "exa" | "groq",
+    provider: "groq",
     signal?: AbortSignal,
   ): Promise<BackendAdminSponsorGrant | null> {
     const parsedUserId = parseContract(uuidSchema, userId, "sponsor user");
@@ -617,8 +652,11 @@ export class HttpAdminRepository implements AdminServiceApi {
       backendAdminUsagePolicyListSchema,
       { query: compactQuery({ limit, cursor }), signal },
     );
+    const items = page.items
+      .map(toUsagePolicyRow)
+      .filter((item): item is BackendAdminUsagePolicyRow => item !== null);
     return {
-      items: page.items,
+      items,
       nextCursor: page.nextCursor,
     };
   }
@@ -631,12 +669,20 @@ export class HttpAdminRepository implements AdminServiceApi {
       input,
       "usage policy",
     );
-    return this.client.request("/admin/usage-policies", {
+    const raw = await this.client.request("/admin/usage-policies", {
       method: "PUT",
       body,
       bodySchema: usagePolicyUpsertBodySchema,
       responseSchema: backendAdminUsagePolicySchema,
     });
+    const normalized = toUsagePolicyRow(raw);
+    if (!normalized) {
+      throw new SymposiumError(
+        "internal",
+        "The server returned an unexpected usage policy provider.",
+      );
+    }
+    return normalized;
   }
 
   async listAuditCursor(
@@ -728,7 +774,10 @@ export class HttpAdminRepository implements AdminServiceApi {
       { signal },
     );
     return {
-      providers: settings.providers,
+      providers: {
+        schemaVersion: settings.providers.schemaVersion,
+        groq: settings.providers.groq,
+      },
       version: settings.version,
       updatedAt: settings.updatedAt,
     };
@@ -749,7 +798,10 @@ export class HttpAdminRepository implements AdminServiceApi {
       responseSchema: backendAdminSettingsSchema,
     });
     return {
-      providers: updated.providers,
+      providers: {
+        schemaVersion: updated.providers.schemaVersion,
+        groq: updated.providers.groq,
+      },
       version: updated.version,
       updatedAt: updated.updatedAt,
     };

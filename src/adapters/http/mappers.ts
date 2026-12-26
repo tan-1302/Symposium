@@ -11,6 +11,7 @@
 import { z } from "zod";
 
 import {
+  PROVIDERS,
   accountSchema,
   apiUserUsageSummarySchema,
   credentialListSchema,
@@ -295,6 +296,10 @@ export function mapCredentialStatus(
   });
 }
 
+function isSupportedProvider(value: string): value is CredentialProvider {
+  return (PROVIDERS as readonly string[]).includes(value);
+}
+
 export function toCredentialList(
   items: readonly BackendCredentialItem[],
   availabilityItems: readonly BackendAvailabilityItem[],
@@ -303,7 +308,7 @@ export function toCredentialList(
     availabilityItems.map((item) => [item.provider, item]),
   );
   const statuses: CredentialStatus[] = [];
-  for (const provider of ["exa", "groq"] as const) {
+  for (const provider of PROVIDERS) {
     const item = items.find((candidate) => candidate.provider === provider) ?? {
       provider,
       configured: false,
@@ -353,8 +358,8 @@ export function toCredentialTestResult(
   const timestamp = isoDateSchema.parse(testedAt);
   const message = response.formatValid
     ? response.stored
-      ? "Stored credential format/decryption validated. Connectivity was not tested and no Exa or Groq request was made."
-      : "Credential format validated without storing it. Connectivity was not tested and no Exa or Groq request was made."
+      ? "Stored credential format/decryption validated. Connectivity was not tested and no provider request was made."
+      : "Credential format validated without storing it. Connectivity was not tested and no provider request was made."
     : "Credential format validation failed. No provider request was made.";
   return {
     provider,
@@ -380,7 +385,7 @@ export function toApiUsageSummary(input: {
   readonly sponsorship: BackendSponsorship;
   readonly availability: readonly BackendAvailabilityItem[];
 }): ApiUserUsageSummary {
-  const providers = (["exa", "groq"] as const).map((provider) => {
+  const providers = PROVIDERS.map((provider) => {
     const limit = input.usage.limits.find((item) => item.provider === provider);
     const availability = findAvailability(input.availability, provider);
     const credential = input.usage.personalCredentials.find(
@@ -417,7 +422,9 @@ export function toApiUsageSummary(input: {
     simulated: false,
     liveUsageAvailable: false,
     period: "utc_day",
-    limits: input.usage.limits.map((limit) => ({ ...limit })),
+    limits: input.usage.limits
+      .filter((limit) => isSupportedProvider(limit.provider))
+      .map((limit) => ({ ...limit })),
     providers,
     note: "Live provider usage and job accounting are not implemented by the backend yet. Configured limits, credentials and sponsorship status are shown; no usage numbers are fabricated.",
   });
@@ -651,7 +658,10 @@ export function toNativeAdminUserPage(
   },
 ): BackendAdminUserCursorPage {
   return {
-    items: page.items.map((item) => ({ ...item })),
+    items: page.items.map((item) => ({
+      ...item,
+      activeSponsorships: item.activeSponsorships.filter(isSupportedProvider),
+    })),
     nextCursor: page.nextCursor,
   };
 }

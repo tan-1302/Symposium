@@ -24,6 +24,13 @@ import {
   generationOperations,
 } from "@/domain/generation";
 
+/**
+ * Legacy stored provider identifier accepted from BE-06 reads so rows created
+ * before the Groq-only scope remain readable without deleting user data. Such
+ * rows are filtered out by mappers and are never accepted as request input.
+ */
+const legacyStoredProviderSchema = z.enum(["exa", "groq"]);
+
 /* ---------------------------------------------------------------------------
    Envelopes and shared fragments
    ------------------------------------------------------------------------- */
@@ -196,7 +203,7 @@ export const backendSettingsEnvelopeSchema = z
 
 export const backendCredentialItemSchema = z
   .object({
-    provider: credentialProviderSchema,
+    provider: legacyStoredProviderSchema,
     configured: z.boolean(),
     maskedSuffix: z.string().max(64).nullable(),
     updatedAt: nullableIso,
@@ -250,7 +257,7 @@ export const backendAvailabilityReasonSchema = z.enum(availabilityReasons);
 
 export const backendAvailabilityItemSchema = z
   .object({
-    provider: credentialProviderSchema,
+    provider: legacyStoredProviderSchema,
     available: z.boolean(),
     source: z.enum(["personal", "sponsored"]).nullable(),
     reason: backendAvailabilityReasonSchema.nullable(),
@@ -266,7 +273,7 @@ export const backendAvailabilityListSchema = z
 
 export const backendSponsorshipGrantSchema = z
   .object({
-    provider: credentialProviderSchema,
+    provider: legacyStoredProviderSchema,
     active: z.boolean(),
     dailyUnits: nonNegativeOrNullInt,
     monthlyUnits: nonNegativeOrNullInt,
@@ -277,7 +284,7 @@ export const backendSponsorshipGrantSchema = z
 
 export const backendSponsorshipProviderSchema = z
   .object({
-    provider: credentialProviderSchema,
+    provider: legacyStoredProviderSchema,
     sponsoredEligible: z.boolean(),
     reason: z.string().max(120).nullable(),
   })
@@ -293,7 +300,7 @@ export const backendSponsorshipSchema = z
 
 export const backendUsageLimitSchema = z
   .object({
-    provider: credentialProviderSchema,
+    provider: legacyStoredProviderSchema,
     dailyUnits: nonNegativeInt,
     monthlyUnits: nonNegativeInt,
     concurrencyLimit: nonNegativeInt,
@@ -303,7 +310,7 @@ export const backendUsageLimitSchema = z
 
 export const backendUsagePersonalCredentialSchema = z
   .object({
-    provider: credentialProviderSchema,
+    provider: legacyStoredProviderSchema,
     configured: z.boolean(),
     updatedAt: nullableIso,
   })
@@ -311,7 +318,7 @@ export const backendUsagePersonalCredentialSchema = z
 
 export const backendUsageSponsoredGrantSchema = z
   .object({
-    provider: credentialProviderSchema,
+    provider: legacyStoredProviderSchema,
     active: z.boolean(),
     dailyUnits: nonNegativeOrNullInt,
     monthlyUnits: nonNegativeOrNullInt,
@@ -342,7 +349,7 @@ export const backendAdminUserSummarySchema = z
     createdAt: isoDateSchema,
     updatedAt: isoDateSchema,
     isAdmin: z.boolean(),
-    activeSponsorships: z.array(credentialProviderSchema).max(2),
+    activeSponsorships: z.array(legacyStoredProviderSchema).max(2),
   })
   .strict();
 
@@ -357,7 +364,7 @@ export const backendAdminSponsorGrantSchema = z
   .object({
     userId: uuidSchema,
     username: z.string().min(1).max(64).nullable(),
-    provider: credentialProviderSchema,
+    provider: legacyStoredProviderSchema,
     active: z.boolean(),
     dailyUnits: nonNegativeOrNullInt,
     monthlyUnits: nonNegativeOrNullInt,
@@ -386,10 +393,9 @@ export const backendAdminSettingsSchema = z
     providers: z
       .object({
         schemaVersion: z.literal(1),
-        exa: providerPolicySchema,
         groq: providerPolicySchema,
       })
-      .strict(),
+      .loose(),
     version: versionSchema,
     updatedAt: isoDateSchema,
   })
@@ -397,7 +403,7 @@ export const backendAdminSettingsSchema = z
 
 export const backendAdminProviderSchema = z
   .object({
-    provider: credentialProviderSchema,
+    provider: legacyStoredProviderSchema,
     enabled: z.boolean(),
     sponsoredEnabled: z.boolean(),
     credentialConfigured: z.boolean(),
@@ -438,7 +444,7 @@ export const backendAdminUsagePolicySchema = z
   .object({
     id: uuidSchema,
     userId: uuidSchema.nullable(),
-    provider: credentialProviderSchema.nullable(),
+    provider: legacyStoredProviderSchema.nullable(),
     dailyUnits: nonNegativeInt,
     monthlyUnits: nonNegativeInt,
     concurrencyLimit: nonNegativeInt,

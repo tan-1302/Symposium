@@ -241,7 +241,7 @@ export function SponsorDialog({
             >
               {credentialProviders.map((item) => (
                 <option key={item} value={item}>
-                  {item === "exa" ? "Exa · research retrieval" : "Groq · generation"}
+                  Groq · generation
                 </option>
               ))}
             </select>

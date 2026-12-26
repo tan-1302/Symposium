@@ -20,8 +20,8 @@ for observations, relationships and research.
 > collections, versioned settings/preferences, write-only simulated BYOK
 > credential metadata, honest usage/sponsorship views and the mock
 > authentication/account experience. FE-11 delivers the protected `/admin`
-> area (overview, bounded/revision-consistent user management, sponsored Exa/
-> Groq provider metadata, sponsorship grants with confirmation and policy
+> area (overview, bounded/revision-consistent user management, sponsored Groq
+> provider metadata, sponsorship grants with confirmation and policy
 > ceilings, validated usage policies, redacted generation monitoring and
 > append-only safe audit) with repository/service authorization as well as
 > route guards. Both milestones preserve the accepted FE-08/FE-09 R3 dataset
@@ -347,8 +347,10 @@ browsers.
 
 ## Out of scope for FE-06 / FE-06-R1 / FE-06-R2
 
-Real AI providers (Groq/Exa), production persistence, authentication, hosted
-Supabase, real provider quotas/billing or production caching/workers, the notes
+Groq is the sole supported AI generation provider; external retrieval
+providers are not supported and model output is never presented as externally
+verified. Production persistence, authentication, hosted Supabase, real
+provider quotas/billing or production caching/workers, the notes
 application/checklist/collections (BE-05), clusters and graph intelligence
 (FE-07) and secondary features. IndexedDB is development-only demo persistence,
 not a security boundary or a production shadow database. FE-06 adds clearly

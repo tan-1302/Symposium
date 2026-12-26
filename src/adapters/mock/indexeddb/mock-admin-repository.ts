@@ -76,6 +76,7 @@ import {
   defaultUsagePolicy,
   getAllMetaValues,
   getMetaValue,
+  normalizeStoredUsagePolicy,
   parseStored,
   providerConfigKey,
   putMetaValue,
@@ -230,9 +231,16 @@ export class MockAdminRepository implements AdminServiceApi {
 
   private async readGrants(meta: MetaStoreLike): Promise<SponsorGrant[]> {
     const records = await getAllMetaValues(meta, sponsorGrantAllPrefix());
-    return records.map((record) =>
-      parseStored(sponsorGrantSchema, record.value, "sponsorship grant"),
-    );
+    return records
+      .filter(
+        (record) =>
+          record.value !== null &&
+          typeof record.value === "object" &&
+          (record.value as { provider?: unknown }).provider === "groq",
+      )
+      .map((record) =>
+        parseStored(sponsorGrantSchema, record.value, "sponsorship grant"),
+      );
   }
 
   private async readProviderConfig(
@@ -272,7 +280,11 @@ export class MockAdminRepository implements AdminServiceApi {
         defaultUsagePolicy(adminId, this.now()),
       );
     }
-    return parseStored(usagePolicySchema, raw, "usage policy");
+    return parseStored(
+      usagePolicySchema,
+      normalizeStoredUsagePolicy(raw),
+      "usage policy",
+    );
   }
 
   private async readAllAudit(meta: MetaStoreLike): Promise<AdminAuditEvent[]> {
@@ -390,7 +402,7 @@ export class MockAdminRepository implements AdminServiceApi {
             storage: "indexeddb-local-demo",
             liveProviderHealth: "unavailable",
             liveUsageBilling: "unavailable",
-            note: "The mock runtime and local IndexedDB store are operational. Live Exa/Groq health checks, queue workers, production usage accounting and billing are not connected.",
+            note: "The mock runtime and local IndexedDB store are operational. Live Groq provider health checks, queue workers, production usage accounting and billing are not connected.",
           },
           recentAudit: audits,
         },
@@ -765,7 +777,8 @@ export class MockAdminRepository implements AdminServiceApi {
           simulated: true,
           status: "simulated_pass",
           testedAt: now,
-          message: `Simulated ${parsed.provider === "exa" ? "Exa retrieval" : "Groq generation"} provider check only. No external request was sent and live connectivity was not verified.`,
+          message:
+            "Simulated Groq generation provider check only. No external request was sent and live connectivity was not verified.",
         },
         "provider test result",
       );
@@ -996,9 +1009,6 @@ export class MockAdminRepository implements AdminServiceApi {
           sponsoredDailyUnits: next.sponsoredDailyUnits,
           sponsoredMonthlyUnits: next.sponsoredMonthlyUnits,
           defaultConcurrencyLimit: next.defaultConcurrencyLimit,
-          exaDailyUnits: next.providerLimits.exa.dailyUnits,
-          exaMonthlyUnits: next.providerLimits.exa.monthlyUnits,
-          exaMaxConcurrent: next.providerLimits.exa.maxConcurrent,
           groqDailyUnits: next.providerLimits.groq.dailyUnits,
           groqMonthlyUnits: next.providerLimits.groq.monthlyUnits,
           groqMaxConcurrent: next.providerLimits.groq.maxConcurrent,

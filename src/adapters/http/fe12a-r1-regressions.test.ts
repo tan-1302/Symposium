@@ -698,7 +698,7 @@ describe("FE-12A-R1 P1-A session-bound protected operations", () => {
     const hold = f.hold("/admin/providers", { method: "GET" });
     const pending = settle(
       admin.setSponsoredCredential({
-        provider: "exa",
+        provider: "groq",
         expectedVersion: 3,
         apiKey: "admin-secret-key-0001",
       }),
@@ -713,11 +713,11 @@ describe("FE-12A-R1 P1-A session-bound protected operations", () => {
     expect(
       countRequests(
         f.backend,
-        "/admin/providers/exa/credential",
+        "/admin/providers/groq/credential",
         "PUT",
       ),
     ).toBe(0);
-    expect(f.backend.adminCredentials.has("exa")).toBe(false);
+    expect(f.backend.adminCredentials.has("groq")).toBe(false);
     expect(
       f.backend.requests.every(
         (request) => !JSON.stringify(request.body ?? "").includes("admin-secret-key-0001"),

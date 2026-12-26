@@ -48,7 +48,7 @@ export const accountSchema = z
   .strict();
 export type Account = z.infer<typeof accountSchema>;
 
-export const credentialProviderSchema = z.enum(["exa", "groq"]);
+export const credentialProviderSchema = z.enum(["groq"]);
 export type CredentialProvider = z.infer<typeof credentialProviderSchema>;
 export const credentialProviders = credentialProviderSchema.options;
 
@@ -429,13 +429,13 @@ export type PasswordResetResult = z.infer<typeof passwordResetResultSchema>;
    Providers
    ------------------------------------------------------------------------- */
 
-export const providerSchema = z.enum(["exa", "groq"]);
+export const providerSchema = z.enum(["groq"]);
 export type Provider = z.infer<typeof providerSchema>;
 
 export const providerModeSchema = z.enum(["byok", "sponsored"]);
 export type ProviderMode = z.infer<typeof providerModeSchema>;
 
-export const PROVIDERS: readonly Provider[] = ["exa", "groq"];
+export const PROVIDERS: readonly Provider[] = ["groq"];
 
 /* ---------------------------------------------------------------------------
    Settings (profiles.preferences)
@@ -959,7 +959,6 @@ export const providerPolicyEntrySchema = z
 export const providerPolicySchema = z
   .object({
     schemaVersion: z.literal(1),
-    exa: providerPolicyEntrySchema,
     groq: providerPolicyEntrySchema,
   })
   .strict();
@@ -979,13 +978,6 @@ export const adminSettingsPatchSchema = z
     expectedVersion: versionSchema,
     providers: z
       .object({
-        exa: z
-          .object({
-            enabled: z.boolean().optional(),
-            sponsoredEnabled: z.boolean().optional(),
-          })
-          .strict()
-          .optional(),
         groq: z
           .object({
             enabled: z.boolean().optional(),
@@ -998,12 +990,11 @@ export const adminSettingsPatchSchema = z
   })
   .strict()
   .refine((value) => {
-    const exa = value.providers.exa;
     const groq = value.providers.groq;
-    const defined = (entry?: { enabled?: boolean; sponsoredEnabled?: boolean }) =>
-      entry !== undefined &&
-      (entry.enabled !== undefined || entry.sponsoredEnabled !== undefined);
-    return defined(exa) || defined(groq);
+    return (
+      groq !== undefined &&
+      (groq.enabled !== undefined || groq.sponsoredEnabled !== undefined)
+    );
   }, { message: "At least one provider policy field is required." });
 export type AdminSettingsPatch = z.infer<typeof adminSettingsPatchSchema>;
 
@@ -1013,11 +1004,6 @@ export function applyProviderPolicyPatch(
 ): ProviderPolicy {
   return providerPolicySchema.parse({
     schemaVersion: 1,
-    exa: {
-      enabled: patch.providers.exa?.enabled ?? current.exa.enabled,
-      sponsoredEnabled:
-        patch.providers.exa?.sponsoredEnabled ?? current.exa.sponsoredEnabled,
-    },
     groq: {
       enabled: patch.providers.groq?.enabled ?? current.groq.enabled,
       sponsoredEnabled:

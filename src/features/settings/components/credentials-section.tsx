@@ -36,10 +36,6 @@ const PROVIDER_LABELS: Record<
   CredentialProvider,
   { readonly title: string; readonly role: string }
 > = {
-  exa: {
-    title: "Exa",
-    role: "Research retrieval provider",
-  },
   groq: {
     title: "Groq",
     role: "Generation provider",
@@ -182,8 +178,8 @@ export function CredentialsSection() {
           </h2>
           <p className="mt-1 max-w-3xl text-caption text-muted-foreground">
             {isApiMode
-              ? "Configure, replace, validate format/decryption or remove Exa and Groq credentials through the server. Inputs are write-only, cleared after success, and never cached in browser storage. Encryption, redaction and secret storage are server-managed."
-              : "Configure, replace, test or remove simulated Exa and Groq credential metadata. Inputs are write-only and never repopulated. In this demo the submitted value is discarded immediately: only a synthetic configured/disabled record and masked fixture suffix are stored."}
+              ? "Configure, replace, validate format/decryption or remove your Groq credential through the server. Inputs are write-only, cleared after success, and never cached in browser storage. Encryption, redaction and secret storage are server-managed."
+              : "Configure, replace, test or remove simulated Groq credential metadata. Inputs are write-only and never repopulated. In this demo the submitted value is discarded immediately: only a synthetic configured/disabled record and masked fixture suffix are stored."}
           </p>
         </div>
         <Button
@@ -207,21 +203,17 @@ export function CredentialsSection() {
             <strong className="font-medium text-foreground">
               Format/decryption validation only:
             </strong>{" "}
-            the accepted backend does not perform a live Exa or Groq
-            connectivity test, and validation results are not persisted. No
-            provider request is made when you run validation.
+            the accepted backend does not perform a live Groq connectivity
+            test, and validation results are not persisted. No provider
+            request is made when you run validation.
           </>
         ) : (
           <>
             <strong className="font-medium text-foreground">
               Simulated validation:
             </strong>{" "}
-            this local demo does not call Exa or Groq. Never enter a real API
-            key here; use synthetic test values such as{" "}
-            <code className="rounded bg-black/5 px-1 py-0.5">
-              demo-exa-test-0001
-            </code>{" "}
-            or{" "}
+            this local demo does not call Groq. Never enter a real API key here;
+            use synthetic test values such as{" "}
             <code className="rounded bg-black/5 px-1 py-0.5">
               demo-groq-test-0001
             </code>

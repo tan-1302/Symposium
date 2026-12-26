@@ -36,7 +36,6 @@ const PROVIDER_COPY: Record<
   CredentialProvider,
   { readonly title: string; readonly subtitle: string }
 > = {
-  exa: { title: "Exa", subtitle: "Research retrieval provider" },
   groq: { title: "Groq", subtitle: "Generation provider" },
 };
 
@@ -180,8 +179,8 @@ export function AdminProvidersPanel() {
           </h2>
           <p className="mt-1 max-w-3xl text-caption text-muted-foreground">
             {isApiMode
-              ? "Configure administrator-managed Exa and Groq credentials, replace or remove them, and enable or disable availability through server-authorized endpoints. Inputs are write-only and never repopulated; submitted values are cleared after success and never cached or logged."
-              : "Configure administrator-managed Exa and Groq credential metadata, replace or remove it, enable or disable availability and run a simulated check. Inputs are write-only and never repopulated; submitted values are discarded and never stored. Sponsored users never receive administrator credentials."}
+              ? "Configure the administrator-managed Groq credential, replace or remove it, and enable or disable availability through server-authorized endpoints. Inputs are write-only and never repopulated; submitted values are cleared after success and never cached or logged."
+              : "Configure administrator-managed Groq credential metadata, replace or remove it, enable or disable availability and run a simulated check. Inputs are write-only and never repopulated; submitted values are discarded and never stored. Sponsored users never receive administrator credentials."}
           </p>
         </div>
         <Button
@@ -215,11 +214,7 @@ export function AdminProvidersPanel() {
             <strong className="font-medium text-foreground">
               Simulated only:
             </strong>{" "}
-            no request is made to Exa or Groq. Use synthetic test values such as{" "}
-            <code className="rounded bg-tint px-1 py-0.5">
-              demo-admin-exa-0001
-            </code>{" "}
-            or{" "}
+            no request is made to Groq. Use synthetic test values such as{" "}
             <code className="rounded bg-tint px-1 py-0.5">
               demo-admin-groq-0001
             </code>

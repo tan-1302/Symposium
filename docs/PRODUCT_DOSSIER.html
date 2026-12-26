@@ -554,7 +554,7 @@
     <ul>
       <li>Node.js &amp; Next.js server routes (or equivalent)</li>
       <li>Supabase PostgreSQL, Supabase Authentication &amp; Supabase Row Level Security</li>
-      <li>Groq API &amp; Exa API</li>
+          <li>Groq API</li>
     </ul>
   </section>
   <!-- 11 -->
@@ -595,7 +595,7 @@
     <ol>
       <li>User requests an Observation.</li>
       <li>Normalize the topic and check the database cache.</li>
-      <li>If cached, return the existing result; otherwise retrieve research through Exa.</li>
+          <li>If cached, return the existing result; otherwise generate research through Groq using model knowledge and any user-added manual sources. No external retrieval provider is used, and generated explanations are never presented as externally verified.</li>
       <li>Pass retrieved information to Groq, generate Stage 1 and Stage 2, and validate structured output.</li>
       <li>Save both stages and source metadata, return the Observation, and suggest potential Connections (including optional bridges to existing Self-Observations).</li>
     </ol>
@@ -613,8 +613,9 @@
     </div>
     <ul>
       <li><strong>Groq (Primary LLM Provider):</strong> Heuristic generation, structured output, connection explanations, and research formatting.</li>
-      <li><strong>Exa (Research Retrieval Provider):</strong> Web search, relevant source retrieval, extracted highlights, and source metadata.</li>
-      <li><strong>Personal API Keys:</strong> Users may optionally provide their own encrypted Groq and Exa API keys.</li>
+          <li><strong>Groq (Generation Provider):</strong> Structured Stage 1 and Stage 2 explanations and connection research from user-submitted topics and manual sources.</li>
+          <li><strong>Manual Sources:</strong> Users add, edit and cite their own sources and references; no automated web retrieval is implied or performed.</li>
+          <li><strong>Personal API Keys:</strong> Users may optionally provide their own encrypted Groq API key.</li>
       <li><strong>Admin-Sponsored API Keys:</strong> Shared provider credentials restricted to explicitly authorized users with server-side authorization, usage limits, usage tracking, admin controls, and audit logs. Never expose API keys in frontend code or commit secrets to GitHub.</li>
     </ul>
   </section>
@@ -670,7 +671,7 @@
       <li><strong>PHASE 12 — Settings:</strong> Appearance, API credentials, preferences, privacy.</li>
       <li><strong>PHASE 13 — Authentication:</strong> Registration, login, sessions, authorization.</li>
       <li><strong>PHASE 14 — Database:</strong> PostgreSQL schema, persistence, caching, indexing.</li>
-      <li><strong>PHASE 15 — AI Integration:</strong> Exa, Groq, structured output, error handling, generation jobs.</li>
+          <li><strong>PHASE 15 — AI Integration:</strong> Groq generation, structured output, error handling, generation jobs.</li>
       <li><strong>PHASE 16 — Admin Dashboard:</strong> Sponsored users, provider usage, quotas, monitoring.</li>
       <li><strong>PHASE 17 — Testing and Security:</strong> Frontend testing, backend testing, security review, performance, accessibility.</li>
       <li><strong>PHASE 18 — Deployment:</strong> Production configuration, domain, database migrations, monitoring, final launch.</li>

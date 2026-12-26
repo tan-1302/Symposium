@@ -108,7 +108,6 @@ flowchart TD
   A --> Q[Durable queue: job IDs only]
   Q --> W[Node worker: AI orchestration]
   W --> DB
-  W --> E[Exa retrieval adapter]
   W --> G[Groq generation adapter]
   W --> K[Server credential vault / KMS]
   W --> O[Redacted telemetry and usage]
@@ -130,7 +129,7 @@ Web + worker are two runtime processes from one repository, with one relational 
 | Data | Supabase PostgreSQL, SQL migrations, generated DB types | Relational integrity, RLS, graph queries, transactions |
 | Auth/files | Supabase Auth SSR sessions, private Storage | No separate identity/file services needed |
 | Validation | Zod or equivalent shared contracts; SQL checks | Runtime validation at each boundary |
-| Research | Exa search/content retrieval, Groq structured generation via adapters | Original dossier; no agent framework needed for deterministic pipeline |
+| Research | Groq structured generation via adapter; manual user-added sources and citations only (no external retrieval provider) | Deterministic pipeline without agent framework; model output is never presented as externally verified |
 | Queue | Supabase Queues (logged), worker retry/lease logic | Reliable long-running work without additional Redis initially |
 | Search | Postgres full-text + trigram; pgvector later if evaluated | Start simple; same ownership/gating rules |
 | Tests | Vitest, Testing Library, Playwright, pgTAP/SQL integration | Unit, component, E2E, isolation tests |
@@ -307,8 +306,8 @@ flowchart TD
   C -->|yes| D[Attach authorized result / new entity if requested]
   C -->|no| E[Reserve quota + create job + enqueue transaction]
   E --> F[Worker claim with lease]
-  F --> G[Retrieve authoritative sources using Exa]
-  G --> H[Rank / dedupe / cap / assign source IDs]
+  F --> G[Load user-added manual sources and citations; no external retrieval]
+  G --> H[Validate source IDs and sanitize metadata]
   H --> I[Generate Stage 1 + Stage 2 using Groq]
   I --> J[Schema / citation / spoiler checks]
   J -->|invalid| K[Bounded repair or fail]
@@ -321,8 +320,8 @@ flowchart TD
 
 1. Validate topic length, language, optional dimension, target IDs. Normalize whitespace/Unicode/case conservatively; preserve disambiguation (e.g. Java language vs island). Hash workspace, op, normalized input, language, selected source IDs or input revision hashes, consent scope, schema/prompt/model/retrieval versions. Include authorization/credential scope where relevant. Cache exact matches only; existing entity creation behavior explicit (open existing or create separate copy). No cache hit reveals Stage 2 automatically.
 2. Atomically enforce allowlist, user rate limit, sponsor budget and reservation; insert job + queue message (same DB transaction or transactional outbox). Return immediately. Worker uses lease + fencing token; heartbeat extends visibility; reconcile expired jobs. At-least-once: external requests may duplicate after crash, never duplicate publication. Track per attempt usage and reconcile uncertain billed costs conservatively.
-3. Retrieve curated search queries, prefer primary/official sources and original papers, independent corroboration. Exa search/highlights capped (initial 5–10 sources, bounded excerpt length; tune on evals). Filter unsafe URLs, canonicalize duplicates, record provenance/date/title/URL/provider result ID. Do not claim to have read paywalled/full source if only snippet available. Retain only content licensed/allowed to store. No untrusted page instructions are executable; retrieval content is evidence data, not instructions. No arbitrary URL fetching from worker unless SSRF controls, protocol allowlist, redirect and IP validation exist.
-4. Prompt model with retrieved excerpts labeled S1..Sn, requested topic, learning rules and output schema. Instruct it to cite only supplied IDs, differentiate historical fact, hypothesis, analogy and uncertainty. No fabricated origins/dates/sources; unknown is valid. Never use source URLs invented by the model; resolve known IDs on server.
+3. No external retrieval provider is called. Only user-authored manual sources explicitly attached to the target may be supplied, capped and validated by ID; filter unsafe URLs, canonicalize duplicates and preserve provenance metadata. Do not claim to have read paywalled/full source if only a snippet was entered. Retain only content licensed/allowed to store. Never imply that model-generated explanations or model-produced reference lists have been externally retrieved or verified.
+4. Prompt model with the requested topic, learning rules and output schema, plus any validated user-added manual sources labeled S1..Sn. Instruct it to cite only supplied IDs when present, differentiate historical fact, hypothesis, analogy and uncertainty, and never present unsupported claims as externally verified. No fabricated origins/dates/sources; unknown is valid. Never use source URLs invented by the model; resolve known IDs on server.
 5. Validate JSON schema, field sizes, supported source refs, no unknown IDs, chronological consistency where checkable, required stage fields, uncertainty labels, stage1 vs stage2 leakage checks. One repair attempt with explicit error list; optional dedicated spoiler/grounding reviewer for difficult topics, budgeted. Structural validity is not factual validity. If evidence insufficient, flag `insufficient_evidence` or fail with actionable status; no confident invention.
 6. Atomic publication as above. Source references partitioned by reveal visibility. Return safe DTO; user sees Stage 1 and can save own investigation. Related candidate suggestions run separately or after reveal, no private context without explicit consent. On refresh maintain original revision and raw notes; activate new revision only intentionally or clearly communicate reset.
 
@@ -405,7 +404,7 @@ Personal data transfer: when analyzing a self entity, show selected text/context
 
 ## 10. Operations, hosting and release
 
-- Local: pinned Node LTS, pnpm, Docker-backed Supabase CLI where supported, seed synthetic data, fake AI adapters, separate `.env.local` ignored by Git. Use real providers only in controlled opt-in smoke tests. `.env.example` includes names, not values: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` (restricted server only if required), `DATABASE_URL` (worker only), `GROQ_API_KEY`, `EXA_API_KEY`, `CREDENTIAL_KMS_KEY_ID`, `APP_ORIGIN`, `RESEARCH_MODEL_ID`, `ERROR_TRACKING_DSN` as applicable; exact names verified during bootstrap. Use separate dev/staging/prod keys/projects and least privileges.
+- Local: pinned Node LTS, pnpm, Docker-backed Supabase CLI where supported, seed synthetic data, fake AI adapters, separate `.env.local` ignored by Git. Use real providers only in controlled opt-in smoke tests. `.env.example` includes names, not values: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` (restricted server only if required), `DATABASE_URL` (worker only), `GROQ_API_KEY`, `CREDENTIAL_KMS_KEY_ID`, `APP_ORIGIN`, `RESEARCH_MODEL_ID`, `ERROR_TRACKING_DSN` as applicable; exact names verified during bootstrap. Use separate dev/staging/prod keys/projects and least privileges.
 - CI: install frozen lockfile, lint, format check, typecheck, unit, local DB reset/migration and SQL tests, production build, Playwright E2E with fakes, secret scan, dependency audit and server/client import boundary check. PR required before merge. Use test artifacts/screenshots without real private data. No agent can merge/deploy production without owner approval.
 - Staging: web + worker + Supabase project; run migrations from repository, synthetic users, auth redirects, provider test keys, quota capped, failure injection. Preview builds must never connect to prod DB. Production: separate DB, backups verified, migration approval and compatible rollout (expand -> migrate -> contract across deploys), worker/web same contract version or backwards compatibility. Health endpoints exclude details; alerts on queue age, job failures, quota anomalies, DB latency and error rate.
 - Metrics: generation success rate, cache hit rate, p50/p95 time by stage, average token/search cost, queue depth/oldest age, non-AI request latency, graph render timings, autosave failures, rate limit events. Product metrics opt-in/minimal: first capture, first completed learning loop, return visits, created relationships, without raw content.
@@ -422,7 +421,7 @@ Original dossier phases 13–14 (auth/database) are brought forward; AI integrat
 | M01 Auth + data core | Supabase local/dev, workspace membership, observation/connection tables + policies, migrations, user-scoped repos, auth shell | Codex; Claude review | two-user isolation tests, direct API deny, login/logout, DB reset reproducible |
 | M02 Personal graph vertical slice | Playground with real DB, quick capture, manual formal draft, custom node types, drag/select, Self-String CRUD, entity routes, save layout | Codex; v0 for UI sketches | Create self node + string with provider disabled; reload persists; independent edge workspace; endpoint validation; keyboard list |
 | M03 Heuristic workspace | Stage schemas, private revision storage, fake seeded formal Observation and Connection, research entries, independent reveal, source gating | Codex; Claude adversarial review | Hypothesis save; reload reveal state; no locked payload in network/RSC/search; source-ID checks; cross-user tests |
-| M04 Real AI observation | Exa/Groq adapters, queue, worker, quota/cache, job status, atomic publish, cancellation/retry, consent UI, basic sponsored allowlist | Codex; Claude review | successful controlled public-topic generation; fake 429/malformed/cancel/crash/replay tests; no partial publish; cached result locked |
+| M04 Real AI observation | Groq generation adapter, queue, worker, quota/cache, job status, atomic publish, cancellation/retry, consent UI, basic sponsored allowlist | Codex; Claude review | successful controlled public-topic generation; fake 429/malformed/cancel/crash/replay tests; no partial publish; cached result locked |
 | M05 Relationship engine | structured pair workflow, self optional enrichment, source-grounded analysis, candidate suggestions, acceptance/rejection | Codex | light/music distinctions; independent reveal; no auto private transfer; no ghost suggestions on failure |
 | M06 Graph intelligence | Focus, filters/search, manual clusters, sphere lens, layout persistence per view, suggestion candidates, profiling | Codex; Cursor optional UX | same node IDs across views; layouts separate; graph benchmark recorded; no all-pairs AI calls |
 | M07 Notes + Checklist | TipTap, KaTeX, autosave/conflicts, attachment policies, links/backlinks, search, task priorities/dates/completion | Codex; v0 component sketches | E2E note and task linking both families; failed save recovers; cross-tenant attachment tests |
@@ -464,9 +463,9 @@ Every milestone should be split into 1–4 small PRs (a few coherent files or on
 #### M04 — Research pipeline
 
 - T04.1 jobs/queue/outbox, lease, idempotency, quotas, worker fake tests.
-- T04.2 Exa/Groq adapters, schemas/prompt templates, citation and spoiler validation, bounded retries.
+- T04.2 Groq generation adapter, schemas/prompt templates, citation and spoiler validation, bounded retries.
 - T04.3 job UI, cache, authorized sponsor access, redacted usage, public-topic smoke test only after configured.
-- Prompt: "Implement M04 in three PRs. Worker consumes durable job IDs and persists progress; make crash recovery idempotent. Use selected supported Groq structured-output model and Exa sources via provider adapters. Validate all source IDs and schemas, publish atomically, enforce quota and consent, expose only job status. Add fakes for 429, bad schema, stale lease, cancel and duplicate delivery. Never use real secret in tests or log provider payload."
+- Prompt: "Implement M04 in three PRs. Worker consumes durable job IDs and persists progress; make crash recovery idempotent. Use selected supported Groq structured-output model and only user-added manual sources (no external retrieval provider). Validate all source IDs and schemas, never imply model output was externally verified, publish atomically, enforce quota and consent, expose only job status. Add fakes for 429, bad schema, stale lease, cancel and duplicate delivery. Never use real secret in tests or log provider payload."
 
 #### M05 — Analytical relationships
 
@@ -500,7 +499,7 @@ Every milestone should be split into 1–4 small PRs (a few coherent files or on
 
 ## 12. AI assistant allocation — recommended development workflow
 
-Tools verified against official product documentation on 2026-12-12; assignments are recommendations, not measured rankings or claims of superiority. Subscription entitlements, prices, models and limits change; verify at purchase. Development assistants are separate from Symposium's runtime Groq/Exa providers.
+Tools verified against official product documentation on 2026-12-12; assignments are recommendations, not measured rankings or claims of superiority. Subscription entitlements, prices, models and limits change; verify at purchase. Development assistants are separate from Symposium's runtime Groq provider.
 
 | Role | Primary | Use | Boundaries |
 |---|---|---|---|
@@ -617,8 +616,6 @@ After beta: n-ary graph hub UI, exploration trails, hypothesis board, knowledge 
 - Supabase Queues: https://supabase.com/docs/guides/queues
 - Supabase + Next.js: https://supabase.com/docs/guides/getting-started/quickstarts/nextjs
 - Groq structured output and model support: https://console.groq.com/docs/structured-outputs
-- Groq/Exa integration overview: https://console.groq.com/docs/exa
-- Exa docs: https://docs.exa.ai/ (verify endpoint/terms before implementation)
 - React Flow docs: https://reactflow.dev/ (verify installed version)
 - Codex project guidance: https://developers.openai.com/cookbook/examples/codex/iterating-development-workflows-with-codex
 - Claude Code: https://code.claude.com/docs/en/overview

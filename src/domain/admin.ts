@@ -287,7 +287,6 @@ const usagePolicyValuesBaseSchema = z
     defaultConcurrencyLimit: limitConcurrencySchema,
     providerLimits: z
       .object({
-        exa: providerLimitSchema,
         groq: providerLimitSchema,
       })
       .strict(),
@@ -334,7 +333,7 @@ function validateUsagePolicy(
       [["sponsoredMonthlyUnits"], "Sponsored monthly units must be at least sponsored daily units."],
     );
   }
-  for (const provider of ["exa", "groq"] as const) {
+  for (const provider of ["groq"] as const) {
     const limit = value.providerLimits[provider];
     if (limit.dailyUnits > value.globalDailyUnits) {
       issues.push(
@@ -535,7 +534,7 @@ export interface BackendAdminUserSummary {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly isAdmin: boolean;
-  readonly activeSponsorships: readonly ("exa" | "groq")[];
+  readonly activeSponsorships: readonly ("groq")[];
 }
 
 export interface BackendAdminUserCursorPage {
@@ -554,7 +553,7 @@ export interface BackendAdminUserCursorQuery {
 export interface BackendAdminSponsorGrant {
   readonly userId: string;
   readonly username: string | null;
-  readonly provider: "exa" | "groq";
+  readonly provider: "groq";
   readonly active: boolean;
   readonly dailyUnits: number | null;
   readonly monthlyUnits: number | null;
@@ -571,7 +570,7 @@ export interface BackendAdminSponsorCursorPage {
 export interface BackendAdminUsagePolicyRow {
   readonly id: string;
   readonly userId: string | null;
-  readonly provider: "exa" | "groq" | null;
+  readonly provider: "groq" | null;
   readonly dailyUnits: number;
   readonly monthlyUnits: number;
   readonly concurrencyLimit: number;
@@ -615,7 +614,6 @@ export interface BackendAdminJobs {
 export interface BackendAdminProviderSettings {
   readonly providers: {
     readonly schemaVersion: 1;
-    readonly exa: { readonly enabled: boolean; readonly sponsoredEnabled: boolean };
     readonly groq: { readonly enabled: boolean; readonly sponsoredEnabled: boolean };
   };
   readonly version: number;
@@ -625,14 +623,13 @@ export interface BackendAdminProviderSettings {
 export type BackendAdminSettingsPatch = {
   readonly expectedVersion: number;
   readonly providers: {
-    readonly exa?: { readonly enabled?: boolean; readonly sponsoredEnabled?: boolean };
     readonly groq?: { readonly enabled?: boolean; readonly sponsoredEnabled?: boolean };
   };
 };
 
 export interface BackendAdminUsagePolicyUpsert {
   readonly userId?: string | null;
-  readonly provider?: "exa" | "groq" | null;
+  readonly provider?: "groq" | null;
   readonly dailyUnits: number;
   readonly monthlyUnits: number;
   readonly concurrencyLimit: number;

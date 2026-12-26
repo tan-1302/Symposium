@@ -940,7 +940,7 @@ describe("FE-10/FE-11 R1 — P1 Defect B: authoritative active-account authoriza
     const profileBefore = await account.getProfile();
     expect(profileBefore.displayName).toBe("Avery Chen");
     const configuredCredential = await account.setCredential({
-      provider: "exa",
+      provider: "groq",
       apiKey: "r1-active-synthetic-key-0001",
     });
     expect(configuredCredential.configured).toBe(true);
@@ -969,7 +969,7 @@ describe("FE-10/FE-11 R1 — P1 Defect B: authoritative active-account authoriza
       attachmentCleanup: await db.getAll("attachmentCleanup"),
     };
     const settingsBefore = await account.getSettings();
-    const credentialRawBefore = await db.get("meta", `fe10:credential:${A.userId}:exa`);
+    const credentialRawBefore = await db.get("meta", `fe10:credential:${A.userId}:groq`);
     const accountRawBefore = await db.get("meta", accountKey(A.userId));
 
     // ---- Disable from a separate authenticated administrator context ----
@@ -1271,11 +1271,11 @@ describe("FE-10/FE-11 R1 — P1 Defect B: authoritative active-account authoriza
       ),
       expectForbidden(account.listCredentials(), "account listCredentials"),
       expectForbidden(
-        account.setCredential({ provider: "exa", apiKey: "disabled-account-synthetic-key" }),
+        account.setCredential({ provider: "groq", apiKey: "disabled-account-synthetic-key" }),
         "account setCredential",
       ),
-      expectForbidden(account.removeCredential({ provider: "exa" }), "account removeCredential"),
-      expectForbidden(account.testCredential({ provider: "exa" }), "account testCredential"),
+      expectForbidden(account.removeCredential({ provider: "groq" }), "account removeCredential"),
+      expectForbidden(account.testCredential({ provider: "groq" }), "account testCredential"),
       expectForbidden(account.getUsageSummary(), "account getUsageSummary"),
       expectForbidden(account.getExportPreview(), "account getExportPreview"),
       expectForbidden(
@@ -1312,7 +1312,7 @@ describe("FE-10/FE-11 R1 — P1 Defect B: authoritative active-account authoriza
     const settingsValue = settingsRaw?.value as { version: number; preferences: { language: string } };
     expect(settingsValue.version).toBe(settingsBefore.version);
     expect(settingsValue.preferences.language).toBe(settingsBefore.preferences.language);
-    expect(await db.get("meta", `fe10:credential:${A.userId}:exa`)).toEqual(credentialRawBefore);
+    expect(await db.get("meta", `fe10:credential:${A.userId}:groq`)).toEqual(credentialRawBefore);
     expect(await db.get("meta", accountKey(A.userId))).toEqual(accountRawAfterDisable);
     expect(JSON.stringify(await accountRepo(database, B).listCredentials())).not.toContain("disabled-account-synthetic-key");
     expect(JSON.stringify(await accountRepo(database, B).listCredentials())).not.toContain("r1-active-synthetic-key");

@@ -616,12 +616,12 @@ async function runParity(): Promise<void> {
     CREDENTIAL_ENCRYPTION_KEYS: JSON.stringify({ "1": BE06_KEY_1 }),
     CREDENTIAL_ENCRYPTION_ACTIVE_KEY_VERSION: "1",
   });
-  const be06Secret = "exa-parity-secret-canary-9001";
+  const be06Secret = "groq-parity-secret-canary-9001";
   const be06Envelope = be06Vault.encrypt(
     be06Secret,
-    userCredentialAad(BE06_USER_ID, "exa"),
+    userCredentialAad(BE06_USER_ID, "groq"),
   );
-  const be06ProviderSecret = "exa-sponsored-parity-canary-7002";
+  const be06ProviderSecret = "groq-sponsored-parity-canary-7002";
 
   describe("BE-06 account and administration contracts: PostgreSQL", () => {
     const profileService = new ProfileService({ supabase: be06User.client });
@@ -689,7 +689,7 @@ async function runParity(): Promise<void> {
       const saved = psqlJson<unknown>(`
         set local role service_role;
         select account_api.save_credential(
-          ${lit(BE06_USER_ID)}, 'exa',
+          ${lit(BE06_USER_ID)}, 'groq',
           ${sqlBytea(be06Envelope.ciphertext)},
           ${sqlBytea(be06Envelope.nonce)},
           ${sqlBytea(be06Envelope.authTag)},
@@ -697,7 +697,7 @@ async function runParity(): Promise<void> {
         );
       `);
       expect(credentialMetadataSchema.parse(saved)).toMatchObject({
-        provider: "exa",
+        provider: "groq",
         configured: true,
         maskedSuffix: "9001",
       });
@@ -711,7 +711,7 @@ async function runParity(): Promise<void> {
       }>(`
         set local role service_role;
         select account_api.load_credential_ciphertext(
-          ${lit(BE06_USER_ID)}, 'exa'
+          ${lit(BE06_USER_ID)}, 'groq'
         );
       `);
       expect(stored.ciphertext.toLowerCase()).toBe(
@@ -726,7 +726,7 @@ async function runParity(): Promise<void> {
           keyVersion: stored.keyVersion,
           algorithm: stored.algorithm,
         },
-        userCredentialAad(BE06_USER_ID, "exa"),
+        userCredentialAad(BE06_USER_ID, "groq"),
       );
       expect(decrypted).toBe(be06Secret);
 
@@ -756,7 +756,7 @@ async function runParity(): Promise<void> {
         "save_credential",
         {
           p_actor_id: BE06_USER_ID,
-          p_provider: "exa",
+          p_provider: "groq",
           p_ciphertext: "\\x00",
           p_nonce: "\\x00",
           p_auth_tag: "\\x00",
@@ -773,15 +773,18 @@ async function runParity(): Promise<void> {
       const personal = await profileService.getUsage();
       expect(personal.liveUsageAvailable).toBe(false);
       expect(personal.personalCredentials[0]).toMatchObject({
-        provider: "exa",
+        provider: "groq",
         configured: true,
       });
       const availability = await be06User.client
         .schema("account_api")
         .rpc("get_credential_availability", {});
       expect(availability.error).toBeNull();
-      expect(availability.data[0]).toMatchObject({
-        provider: "exa",
+      const groqAvailability = (availability.data as { provider: string }[]).find(
+        (item) => item.provider === "groq",
+      );
+      expect(groqAvailability).toMatchObject({
+        provider: "groq",
         available: true,
         source: "personal",
       });
@@ -802,12 +805,12 @@ async function runParity(): Promise<void> {
         code: "forbidden",
       });
       await expect(
-        nonAdmin.upsertSponsorGrant(BE06_USER_ID, { provider: "exa", active: true }),
+        nonAdmin.upsertSponsorGrant(BE06_USER_ID, { provider: "groq", active: true }),
       ).rejects.toMatchObject({ code: "forbidden" });
       await expect(
         nonAdmin.updateSettings({
           expectedVersion: 1,
-          providers: { exa: { enabled: false } },
+          providers: { groq: { enabled: false } },
         }),
       ).rejects.toMatchObject({ code: "forbidden" });
       await expect(nonAdmin.listAudit({ limit: 10 })).rejects.toMatchObject({
@@ -829,18 +832,18 @@ async function runParity(): Promise<void> {
       const settings = await adminService.getSettings();
       const enabled = await adminService.updateSettings({
         expectedVersion: settings.version,
-        providers: { exa: { sponsoredEnabled: true } },
+        providers: { groq: { sponsoredEnabled: true } },
       });
-      expect(enabled.providers.exa.sponsoredEnabled).toBe(true);
+      expect(enabled.providers.groq.sponsoredEnabled).toBe(true);
 
       const providerEnvelope = be06Vault.encrypt(
         be06ProviderSecret,
-        providerCredentialAad("exa"),
+        providerCredentialAad("groq"),
       );
       psql(`
         set local role service_role;
         select admin_api.save_provider_credential(
-          ${lit(BE06_ADMIN_ID)}, 'exa',
+          ${lit(BE06_ADMIN_ID)}, 'groq',
           ${sqlBytea(providerEnvelope.ciphertext)},
           ${sqlBytea(providerEnvelope.nonce)},
           ${sqlBytea(providerEnvelope.authTag)},
@@ -852,20 +855,23 @@ async function runParity(): Promise<void> {
       // sponsored resolution path is exercised deterministically.
       psql(`
         set local role service_role;
-        select account_api.delete_credential(${lit(BE06_USER_ID)}, 'exa', null);
+        select account_api.delete_credential(${lit(BE06_USER_ID)}, 'groq', null);
       `);
 
       const beforeGrant = await be06User.client
         .schema("account_api")
         .rpc("get_credential_availability", {});
-      expect(beforeGrant.data[0]).toMatchObject({
-        provider: "exa",
+      const beforeGrantGroq = (beforeGrant.data as { provider: string }[]).find(
+        (item) => item.provider === "groq",
+      );
+      expect(beforeGrantGroq).toMatchObject({
+        provider: "groq",
         available: false,
         reason: "sponsorship_not_active",
       });
 
       const grant = await adminService.upsertSponsorGrant(BE06_USER_ID, {
-        provider: "exa",
+        provider: "groq",
         active: true,
         dailyUnits: 3,
         monthlyUnits: 50,
@@ -874,7 +880,7 @@ async function runParity(): Promise<void> {
       expect(grant.active).toBe(true);
       expect(grant.dailyUnits).toBe(3);
       const repeated = await adminService.upsertSponsorGrant(BE06_USER_ID, {
-        provider: "exa",
+        provider: "groq",
         active: true,
         dailyUnits: 3,
         monthlyUnits: 50,
@@ -885,8 +891,11 @@ async function runParity(): Promise<void> {
       const sponsored = await be06User.client
         .schema("account_api")
         .rpc("get_credential_availability", {});
-      expect(sponsored.data[0]).toMatchObject({
-        provider: "exa",
+      const sponsoredGroq = (sponsored.data as { provider: string }[]).find(
+        (item) => item.provider === "groq",
+      );
+      expect(sponsoredGroq).toMatchObject({
+        provider: "groq",
         available: true,
         source: "sponsored",
       });
@@ -894,23 +903,26 @@ async function runParity(): Promise<void> {
       expect(sponsorship.eligible).toBe(true);
 
       const providerStatus = await adminService.listProviders();
-      const exaStatus = adminProviderStatusSchema.parse(
-        providerStatus.items.find((item) => item.provider === "exa"),
+      const groqStatus = adminProviderStatusSchema.parse(
+        providerStatus.items.find((item) => item.provider === "groq"),
       );
-      expect(exaStatus.credentialConfigured).toBe(true);
-      expect(exaStatus.maskedSuffix).toBe("7002");
-      expect(JSON.stringify(exaStatus)).not.toContain(be06ProviderSecret);
+      expect(groqStatus.credentialConfigured).toBe(true);
+      expect(groqStatus.maskedSuffix).toBe("7002");
+      expect(JSON.stringify(groqStatus)).not.toContain(be06ProviderSecret);
 
       const revoked = await adminService.upsertSponsorGrant(BE06_USER_ID, {
-        provider: "exa",
+        provider: "groq",
         active: false,
       });
       expect(revoked.active).toBe(false);
       const afterRevoke = await be06User.client
         .schema("account_api")
         .rpc("get_credential_availability", {});
-      expect(afterRevoke.data[0]).toMatchObject({
-        provider: "exa",
+      const afterRevokeGroq = (afterRevoke.data as { provider: string }[]).find(
+        (item) => item.provider === "groq",
+      );
+      expect(afterRevokeGroq).toMatchObject({
+        provider: "groq",
         available: false,
         reason: "sponsorship_not_active",
       });
@@ -928,7 +940,7 @@ async function runParity(): Promise<void> {
 
       const policy = await adminService.upsertUsagePolicy({
         userId: BE06_USER_ID,
-        provider: "exa",
+        provider: "groq",
         dailyUnits: 5,
         monthlyUnits: 50,
         concurrencyLimit: 1,
@@ -938,7 +950,7 @@ async function runParity(): Promise<void> {
       expect(policy.version).toBe(1);
       const repeated = await adminService.upsertUsagePolicy({
         userId: BE06_USER_ID,
-        provider: "exa",
+        provider: "groq",
         dailyUnits: 5,
         monthlyUnits: 50,
         concurrencyLimit: 1,
@@ -949,8 +961,11 @@ async function runParity(): Promise<void> {
       const disabled = await be06User.client
         .schema("account_api")
         .rpc("get_credential_availability", {});
-      expect(disabled.data[0]).toMatchObject({
-        provider: "exa",
+      const disabledGroq = (disabled.data as { provider: string }[]).find(
+        (item) => item.provider === "groq",
+      );
+      expect(disabledGroq).toMatchObject({
+        provider: "groq",
         available: false,
         reason: "usage_policy_disabled",
       });

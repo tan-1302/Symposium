@@ -65,12 +65,12 @@ describe("FE-12B live generation HTTP adapter", () => {
     expect(availability.defaultProvider).toBe("groq");
     expect(availability.defaultModel).toBe("openai/gpt-oss-120b");
     expect(availability.supportedModels).toContain("openai/gpt-oss-120b");
-    expect(availability.exaRequired).toBe(false);
+    expect(availability.providers.map((item) => item.provider)).toEqual(["groq"]);
     expect(availability.usage.liveUsageAvailable).toBe(false);
     const groqLimit = availability.usage.limits.find(
       (limit) => limit.provider === "groq",
     );
-    expect(groqLimit).toMatchObject({ enabled: true, dailyUnits: 100 });
+    expect(groqLimit).toMatchObject({ enabled: true, dailyUnits: 60 });
     expect(availability.worker.observable).toBe(false);
     expect(
       backend.requests.some(

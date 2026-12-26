@@ -311,23 +311,23 @@ describe("FE-10 account repository", () => {
   });
 
   it("keeps credentials write-only: canaries are never persisted, cached or returned", async () => {
-    const canary = "sk-exa-CANARY-9f8e7d6c5b4a";
-    const replacement = "sk-exa-REPLACE-CANARY-1a2b3c4d";
+    const canary = "sk-groq-CANARY-9f8e7d6c5b4a";
+    const replacement = "sk-groq-REPLACE-CANARY-1a2b3c4d";
     const account = repo(db, A, () => "2026-12-21T12:00:00.000Z");
 
     const initial = await account.listCredentials();
-    expect(initial.find((item) => item.provider === "exa")).toMatchObject({
+    expect(initial.find((item) => item.provider === "groq")).toMatchObject({
       configured: false,
       enabled: false,
       maskedSuffix: null,
     });
 
     const configured = await account.setCredential({
-      provider: "exa",
+      provider: "groq",
       apiKey: canary,
     });
     expect(configured).toMatchObject({
-      provider: "exa",
+      provider: "groq",
       configured: true,
       enabled: true,
       version: 1,
@@ -336,14 +336,14 @@ describe("FE-10 account repository", () => {
     expect(JSON.stringify(configured)).not.toContain(canary);
 
     const replaced = await account.setCredential({
-      provider: "exa",
+      provider: "groq",
       apiKey: replacement,
     });
     expect(replaced.version).toBe(2);
     expect(replaced.maskedSuffix).not.toBe(configured.maskedSuffix);
     expect(JSON.stringify(replaced)).not.toContain(replacement);
 
-    const tested = await account.testCredential({ provider: "exa" });
+    const tested = await account.testCredential({ provider: "groq" });
     expect(tested.simulated).toBe(true);
     expect(tested.status).toBe("simulated_pass");
     expect(tested.message).toMatch(/No provider request was sent/i);
@@ -354,8 +354,7 @@ describe("FE-10 account repository", () => {
     expect(JSON.stringify(list)).not.toContain(canary);
     expect(JSON.stringify(list)).not.toContain(replacement);
     expect(await repo(db, A).listCredentials()).toMatchObject([
-      { provider: "exa", configured: true, lastTestStatus: "simulated_pass" },
-      { provider: "groq", configured: false },
+      { provider: "groq", configured: true, lastTestStatus: "simulated_pass" },
     ]);
 
     const allMeta = await db.getAll("meta");
@@ -375,11 +374,11 @@ describe("FE-10 account repository", () => {
     expect(String(shortError)).not.toContain(shortCanary);
 
     // Removing affects only the caller's own metadata.
-    const removed = await account.removeCredential({ provider: "exa" });
+    const removed = await account.removeCredential({ provider: "groq" });
     expect(removed).toMatchObject({ configured: false, enabled: false, maskedSuffix: null });
     const other = repo(db, B);
-    await other.setCredential({ provider: "exa", apiKey: "b-user-synthetic-key" });
-    expect((await account.listCredentials()).find((item) => item.provider === "exa")).toMatchObject({
+    await other.setCredential({ provider: "groq", apiKey: "b-user-synthetic-key" });
+    expect((await account.listCredentials()).find((item) => item.provider === "groq")).toMatchObject({
       configured: false,
     });
   });
@@ -516,14 +515,7 @@ describe("FE-10 account repository", () => {
       sponsoredStatus: "active",
       grant: { dailyUnits: 20, monthlyUnits: 200, concurrencyLimit: 2 },
     });
-    expect(
-      usage.sponsorship.find((item) => item.provider === "exa"),
-    ).toMatchObject({
-      providerEnabled: true,
-      providerAvailable: false,
-      sponsoredStatus: "not_granted",
-      grant: null,
-    });
+    expect(usage.sponsorship).toHaveLength(1);
     // The administrator's masked credential metadata is not exposed to users.
     expect(JSON.stringify(usage)).not.toContain("GROQ•7X2M");
 

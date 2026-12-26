@@ -80,16 +80,16 @@ export interface ProviderKeyValidationResult {
 const PRINTABLE_ASCII = /^[\x21-\x7e]+$/;
 
 /**
- * Provider-specific bounds (no network call, no prefix assumption that could
- * reject valid provider keys). Exa keys are bounded at 256 characters and Groq
- * keys at 512; both must be printable ASCII without whitespace.
+ * Provider key bounds (no network call, no prefix assumption that could reject
+ * valid provider keys). Keys are bounded at 512 characters and must be
+ * printable ASCII without whitespace.
  */
 export function validateApiKeyForProvider(
-  provider: Provider,
+  _provider: Provider,
   rawKey: string,
 ): ProviderKeyValidationResult {
   const key = rawKey.trim();
-  const max = provider === "exa" ? 256 : 512;
+  const max = 512;
   if (key.length < 8) {
     return { ok: false, message: "API key must be at least 8 characters." };
   }

@@ -286,10 +286,10 @@ async function setThemeCard(page, name) {
   // replacement and removal.
   const canary = "sk-fe10-browser-CANARY-9f8e7d6c5b4a";
   const replacement = "sk-fe10-browser-REPLACED-1a2b3c4d";
-  await page.locator("#credential-input-exa").fill(canary);
-  await page.getByTestId("credential-save-exa").click();
-  await waitForIncludes(page, '[data-testid="credential-card-exa"]', "Configured");
-  assert.equal(await page.locator("#credential-input-exa").inputValue(), "");
+  await page.locator("#credential-input-groq").fill(canary);
+  await page.getByTestId("credential-save-groq").click();
+  await waitForIncludes(page, '[data-testid="credential-card-groq"]', "Configured");
+  assert.equal(await page.locator("#credential-input-groq").inputValue(), "");
   const pageTextAfterSave = await page.locator("body").innerText();
   assert.ok(!pageTextAfterSave.includes(canary));
   const cacheText = JSON.stringify(await queryCacheEntries(page));
@@ -304,22 +304,22 @@ async function setThemeCard(page, name) {
   const storeDump = await dumpAllStores(page);
   assert.ok(!JSON.stringify(storeDump).includes(canary), "credential canary leaked into IndexedDB");
 
-  await page.getByTestId("credential-test-exa").click();
+  await page.getByTestId("credential-test-groq").click();
   await waitForIncludes(page, '[data-testid="credential-test-result"]', "No provider request was sent");
   assert.ok(
     (await page.getByTestId("credential-test-result").textContent()).includes("Simulated"),
   );
   assert.ok(!(await page.locator("body").innerText()).includes(canary));
 
-  await page.locator("#credential-input-exa").fill(replacement);
-  await page.getByTestId("credential-save-exa").click();
+  await page.locator("#credential-input-groq").fill(replacement);
+  await page.getByTestId("credential-save-groq").click();
   await page.waitForFunction(
-    () => document.querySelector("#credential-input-exa")?.value === "",
+    () => document.querySelector("#credential-input-groq")?.value === "",
     undefined,
     { timeout: 15_000 },
   );
-  await waitForIncludes(page, '[data-testid="credential-card-exa"]', "Configured");
-  assert.equal(await page.locator("#credential-input-exa").inputValue(), "");
+  await waitForIncludes(page, '[data-testid="credential-card-groq"]', "Configured");
+  assert.equal(await page.locator("#credential-input-groq").inputValue(), "");
   const replacedText = await page.locator("body").innerText();
   assert.ok(!replacedText.includes(canary));
   assert.ok(!replacedText.includes(replacement));
@@ -328,23 +328,21 @@ async function setThemeCard(page, name) {
   assert.ok(!JSON.stringify(secondDump).includes(replacement));
   assert.ok(!JSON.stringify(await queryCacheEntries(page)).includes(replacement));
 
-  await page.getByTestId("credential-remove-exa").click();
+  await page.getByTestId("credential-remove-groq").click();
   await page.getByRole("button", { name: "Remove credential" }).click();
-  await waitForIncludes(page, '[data-testid="credential-card-exa"]', "Not configured");
+  await waitForIncludes(page, '[data-testid="credential-card-groq"]', "Not configured");
   log("FE-10 BYOK credentials are write-only; canaries never leak into UI, cache, storage or IndexedDB");
 
   // Usage and sponsorship user-facing honesty.
   await waitForIncludes(page, '[data-testid="usage-quota-remaining"]', "5");
-  await waitForIncludes(page, '[data-testid="sponsorship-status-exa"]', "Not configured");
+  await waitForIncludes(page, '[data-testid="sponsorship-status-groq"]', "Not configured");
   const usageText = (await page.locator("section", { has: page.locator("#settings-usage-heading") }).innerText()).toLowerCase();
   assert.ok(usageText.includes("simulated demo generation allowance"));
   assert.ok(usageText.includes("not production usage") || usageText.includes("no live provider usage"));
-  const exaSponsor = (await page.getByTestId("sponsorship-status-exa").textContent()) ?? "";
-  assert.ok(exaSponsor.includes("Not sponsored"));
-  assert.ok(exaSponsor.includes("Not configured"));
   const groqSponsor = (await page.getByTestId("sponsorship-status-groq").textContent()) ?? "";
   assert.ok(groqSponsor.includes("Not sponsored"));
   assert.ok(groqSponsor.includes("Provider enabled"));
+  assert.ok(groqSponsor.includes("Not configured"));
   log("FE-10 usage and sponsorship distinguish simulated quota from live accounting");
 
   // Export preview and downloaded JSON apply the same authorized projection:
@@ -447,9 +445,9 @@ async function setThemeCard(page, name) {
     timeout: 20_000,
   });
   const canary = "sk-fe10-isolation-CANARY-abcdef012345";
-  await page.locator("#credential-input-exa").fill(canary);
-  await page.getByTestId("credential-save-exa").click();
-  await waitForIncludes(page, '[data-testid="credential-card-exa"]', "Configured");
+  await page.locator("#credential-input-groq").fill(canary);
+  await page.getByTestId("credential-save-groq").click();
+  await waitForIncludes(page, '[data-testid="credential-card-groq"]', "Configured");
   await page.locator("#settings-language").selectOption("hi");
   await page.getByTestId("settings-save-button").click();
   await waitForIncludes(page, '[data-testid="settings-save-feedback"]', "Preferences saved (version 2)");
@@ -494,8 +492,8 @@ async function setThemeCard(page, name) {
   await page.goto(`${baseUrl}/settings`, { waitUntil: "networkidle" });
   await waitForIncludes(page, '[data-testid="settings-version"]', "Version 1");
   assert.equal(await page.locator("#settings-language").inputValue(), "en");
-  await waitForIncludes(page, '[data-testid="credential-card-exa"]', "Not configured");
-  assert.equal(await page.locator("#credential-input-exa").inputValue(), "");
+  await waitForIncludes(page, '[data-testid="credential-card-groq"]', "Not configured");
+  assert.equal(await page.locator("#credential-input-groq").inputValue(), "");
   await waitForIncludes(page, '[data-testid="sponsorship-status-groq"]', "Sponsored");
   const groqSponsor = (await page.getByTestId("sponsorship-status-groq").textContent()) ?? "";
   assert.ok(groqSponsor.includes("20 units/day"));
@@ -509,7 +507,7 @@ async function setThemeCard(page, name) {
   await page.goto(`${baseUrl}/settings`, { waitUntil: "networkidle" });
   await waitForIncludes(page, '[data-testid="settings-version"]', "Version 2");
   assert.equal(await page.locator("#settings-language").inputValue(), "hi");
-  await waitForIncludes(page, '[data-testid="credential-card-exa"]', "Configured");
+  await waitForIncludes(page, '[data-testid="credential-card-groq"]', "Configured");
   assert.ok(!(await page.locator("body").innerText()).includes(canary));
 
   // Actor switch while an export preview is open: the old actor's export

@@ -25,7 +25,6 @@ const validPolicy = {
   sponsoredMonthlyUnits: 300,
   defaultConcurrencyLimit: 2,
   providerLimits: {
-    exa: { dailyUnits: 500, monthlyUnits: 10000, maxConcurrent: 2 },
     groq: { dailyUnits: 500, monthlyUnits: 10000, maxConcurrent: 2 },
   },
 };
@@ -111,10 +110,10 @@ describe("FE-10 contract validation", () => {
     ).toBe(false);
     expect(
       credentialStatusSchema.safeParse({
-        provider: "exa",
+        provider: "groq",
         configured: true,
         enabled: true,
-        maskedSuffix: "EXA•4K7Q",
+        maskedSuffix: "GROQ•4K7Q",
         lastTestStatus: "simulated_pass",
         lastTestedAt: null,
         version: 1,
@@ -126,17 +125,23 @@ describe("FE-10 contract validation", () => {
 
   it("validates write-only credential inputs and sponsorship grant limits", () => {
     expect(
-      setCredentialInputSchema.safeParse({ provider: "exa", apiKey: "demo-exa-test-0001" })
+      setCredentialInputSchema.safeParse({ provider: "groq", apiKey: "demo-groq-test-0001" })
         .success,
     ).toBe(true);
     expect(
-      setCredentialInputSchema.safeParse({ provider: "exa", apiKey: "short" }).success,
+      setCredentialInputSchema.safeParse({ provider: "groq", apiKey: "short" }).success,
+    ).toBe(false);
+    expect(
+      setCredentialInputSchema.safeParse({
+        provider: "groq",
+        apiKey: "demo-groq-test-0001",
+        persist: true,
+      }).success,
     ).toBe(false);
     expect(
       setCredentialInputSchema.safeParse({
         provider: "exa",
-        apiKey: "demo-exa-test-0001",
-        persist: true,
+        apiKey: "demo-retired-provider-0001",
       }).success,
     ).toBe(false);
     const grant = {
@@ -177,14 +182,19 @@ describe("FE-11 admin contract validation", () => {
       {
         ...validPolicy,
         providerLimits: {
-          exa: { dailyUnits: -1, monthlyUnits: 100, maxConcurrent: 2 },
-          groq: validPolicy.providerLimits.groq,
+          groq: { dailyUnits: -1, monthlyUnits: 100, maxConcurrent: 2 },
         },
       },
       {
         ...validPolicy,
         providerLimits: {
-          exa: { dailyUnits: 600, monthlyUnits: 500, maxConcurrent: 2 },
+          groq: { dailyUnits: 600, monthlyUnits: 500, maxConcurrent: 2 },
+        },
+      },
+      {
+        ...validPolicy,
+        providerLimits: {
+          exa: { dailyUnits: 500, monthlyUnits: 10000, maxConcurrent: 2 },
           groq: validPolicy.providerLimits.groq,
         },
       },
@@ -209,7 +219,7 @@ describe("FE-11 admin contract validation", () => {
   it("validates sponsorship change limits, periods and primitive-only audit metadata", () => {
     const base = {
       userId: "11111111-1111-4111-8111-111111111111",
-      provider: "exa",
+      provider: "groq",
       active: true,
       expectedVersion: 0,
       dailyUnits: 20,
@@ -217,6 +227,9 @@ describe("FE-11 admin contract validation", () => {
       concurrencyLimit: 2,
     };
     expect(sponsorshipChangeInputSchema.safeParse(base).success).toBe(true);
+    expect(
+      sponsorshipChangeInputSchema.safeParse({ ...base, provider: "exa" }).success,
+    ).toBe(false);
     expect(
       sponsorshipChangeInputSchema.safeParse({ ...base, dailyUnits: -1 }).success,
     ).toBe(false);
@@ -243,10 +256,10 @@ describe("FE-11 admin contract validation", () => {
 
     expect(
       adminAuditMetadataSchema.safeParse({
-        provider: "exa",
+        provider: "groq",
         active: true,
         dailyUnits: 20,
-        maskedSuffix: "EXA•4K7Q",
+        maskedSuffix: "GROQ•4K7Q",
       }).success,
     ).toBe(true);
     expect(

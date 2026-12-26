@@ -112,7 +112,7 @@ describe.runIf(shouldRun)("Live Groq verification", () => {
     expect(Array.isArray(result.stage2.timeline)).toBe(true);
     expect(Array.isArray(result.stage2.claims)).toBe(true);
 
-    // Sources must be empty (no Exa)
+    // Sources must be empty: generation does not perform external retrieval.
     expect(result.sources).toEqual([]);
     expect(result.stage1.sourceIds).toEqual([]);
     expect(result.stage2.sourceIds).toEqual([]);

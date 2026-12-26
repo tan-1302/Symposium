@@ -391,6 +391,14 @@ export function GenerationPanel({
               ? "Requests are queued server-side and processed by a separate durable worker. Prompts, generated content and Stage 2 are never returned by job-status endpoints."
               : "Nothing leaves this browser and no external AI provider is called. Fixtures exist only for curated demonstration topics and relationships; unsupported entities report an accurate failure state instead of inventing research."}
           </p>
+          <p
+            data-testid="generation-honesty-note"
+            className="mt-2 max-w-[70ch] text-ui-sm leading-relaxed text-subtle-foreground"
+          >
+            Generated explanations are model output, not externally verified
+            facts. No external retrieval provider is used; source references and
+            citations resolve only to manual sources you add yourself.
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {archived ? (

@@ -434,6 +434,19 @@ export function Stage1ResearchView({
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-40 bg-[radial-gradient(70%_100%_at_20%_0%,var(--atmosphere-glow),transparent_75%)]"
       />
+      <div
+        role="note"
+        data-testid="stage1-generated-note"
+        className="glass-inset mb-6 rounded-[10px] px-4 py-3 text-caption leading-relaxed text-muted-foreground"
+      >
+        <strong className="font-medium text-foreground">
+          Model-generated explanation:
+        </strong>{" "}
+        Stage 1 is Groq model output, not externally verified. No external
+        retrieval provider is used; source references resolve only to manual
+        sources added by users.
+      </div>
+
       {stage1.historicalPeriod ? (
         <p className="glass-inset mb-6 inline-flex flex-wrap items-center gap-2 rounded-[8px] px-3 py-1.5 text-ui-sm text-foreground">
           <span className="label-mono text-subtle-foreground">
@@ -519,9 +532,9 @@ const evidenceLabels = {
 } as const;
 
 const verificationLabels = {
-  supported: "Supported",
-  partial: "Partial",
-  uncertain: "Uncertain",
+  supported: "Model assessment: supported",
+  partial: "Model assessment: partial",
+  uncertain: "Model assessment: uncertain",
 } as const;
 
 function Stage2RevealedContent({
@@ -533,6 +546,20 @@ function Stage2RevealedContent({
 }) {
   return (
     <div className="pl-1">
+      <div
+        role="note"
+        data-testid="stage2-generated-note"
+        className="glass-inset mb-6 rounded-[10px] px-4 py-3 text-caption leading-relaxed text-muted-foreground"
+      >
+        <strong className="font-medium text-foreground">
+          Model-generated explanation:
+        </strong>{" "}
+        This Stage 2 content is Groq model output and has not been externally
+        verified. No external retrieval provider was used. Claim labels such as
+        &ldquo;model assessment&rdquo; are the model&rsquo;s own judgments, not
+        external fact-checking; source references resolve only to manual sources
+        added by users.
+      </div>
       <ResearchSubsection title="Core solution">
         <ContentRenderer content={content.coreSolution} sources={sources} />
       </ResearchSubsection>
@@ -835,8 +862,9 @@ export function Stage2ResearchView({
                 {revisionNo !== null ? ` · Revision ${revisionNo}` : ""}
               </p>
               <p className="mt-2 max-w-[62ch] text-ui leading-relaxed text-muted-foreground">
-                The researched solution and subsequent developments are withheld
-                until you explicitly reveal this revision. Your hypotheses and
+                Model-generated solution and subsequent developments are withheld
+                until you explicitly reveal this revision. They are not
+                externally verified. Your hypotheses and
                 personal research entries stay independent and are never
                 overwritten.
               </p>

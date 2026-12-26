@@ -158,13 +158,11 @@ describe("credential input validation", () => {
     ).toBe(false);
   });
 
-  it("applies provider-specific bounds without paid provider calls", () => {
-    expect(validateApiKeyForProvider("exa", "a".repeat(256)).ok).toBe(true);
-    expect(validateApiKeyForProvider("exa", "a".repeat(257)).ok).toBe(false);
+  it("applies provider bounds without paid provider calls", () => {
     expect(validateApiKeyForProvider("groq", "a".repeat(512)).ok).toBe(true);
     expect(validateApiKeyForProvider("groq", "a".repeat(513)).ok).toBe(false);
     expect(validateApiKeyForProvider("groq", "short").ok).toBe(false);
-    expect(validateApiKeyForProvider("exa", "bad key whitespace").ok).toBe(false);
+    expect(validateApiKeyForProvider("groq", "bad key whitespace").ok).toBe(false);
   });
 });
 
@@ -261,7 +259,7 @@ describe("administration and usage-policy input validation", () => {
   it("validates sponsor grants and rejects negative/invalid limits", () => {
     expect(
       sponsorGrantInputSchema.safeParse({
-        provider: "exa",
+        provider: "groq",
         active: true,
         dailyUnits: 0,
         monthlyUnits: null,
@@ -271,7 +269,7 @@ describe("administration and usage-policy input validation", () => {
     ).toBe(true);
     expect(
       sponsorGrantInputSchema.safeParse({
-        provider: "exa",
+        provider: "groq",
         active: true,
         dailyUnits: -1,
       }).success,
@@ -285,12 +283,18 @@ describe("administration and usage-policy input validation", () => {
     expect(
       sponsorGrantInputSchema.safeParse({
         provider: "exa",
+        active: true,
+      }).success,
+    ).toBe(false);
+    expect(
+      sponsorGrantInputSchema.safeParse({
+        provider: "groq",
         active: "yes",
       }).success,
     ).toBe(false);
     expect(
       sponsorGrantInputSchema.safeParse({
-        provider: "exa",
+        provider: "groq",
         active: true,
         role: "admin",
       }).success,
@@ -336,28 +340,32 @@ describe("administration and usage-policy input validation", () => {
   it("validates provider policy patches and merges partial changes", () => {
     const current = {
       schemaVersion: 1 as const,
-      exa: { enabled: true, sponsoredEnabled: false },
       groq: { enabled: true, sponsoredEnabled: false },
     };
     const patch = adminSettingsPatchSchema.parse({
       expectedVersion: 1,
-      providers: { exa: { sponsoredEnabled: true } },
+      providers: { groq: { sponsoredEnabled: true } },
     });
     expect(applyProviderPolicyPatch(current, patch)).toEqual({
       schemaVersion: 1,
-      exa: { enabled: true, sponsoredEnabled: true },
-      groq: { enabled: true, sponsoredEnabled: false },
+      groq: { enabled: true, sponsoredEnabled: true },
     });
     expect(
       adminSettingsPatchSchema.safeParse({
         expectedVersion: 1,
-        providers: { exa: {} },
+        providers: { groq: {} },
       }).success,
     ).toBe(false);
     expect(
       adminSettingsPatchSchema.safeParse({
         expectedVersion: 1,
-        providers: { exa: { enabled: "yes" } },
+        providers: { groq: { enabled: "yes" } },
+      }).success,
+    ).toBe(false);
+    expect(
+      adminSettingsPatchSchema.safeParse({
+        expectedVersion: 1,
+        providers: { exa: { enabled: true } },
       }).success,
     ).toBe(false);
     expect(

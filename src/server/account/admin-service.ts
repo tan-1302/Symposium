@@ -77,10 +77,39 @@ import { createServerServiceRoleClient } from "./service-client";
 const hasMoreListSchema = <T extends z.ZodTypeAny>(item: T) =>
   z.object({ items: z.array(item), hasMore: z.boolean() }).strict();
 
-const userListRawSchema = hasMoreListSchema(adminUserSummarySchema);
-const sponsorListRawSchema = hasMoreListSchema(adminSponsorGrantSchema);
-const usagePolicyListRawSchema = hasMoreListSchema(usagePolicySchema);
+const legacyStoredProviderSchema = z.enum(["exa", "groq"]);
+
+const userListRawSchema = hasMoreListSchema(
+  adminUserSummarySchema.extend({
+    activeSponsorships: z.array(legacyStoredProviderSchema),
+  }),
+);
+const sponsorListRawSchema = hasMoreListSchema(
+  adminSponsorGrantSchema.extend({
+    provider: legacyStoredProviderSchema,
+  }),
+);
+const usagePolicyListRawSchema = hasMoreListSchema(
+  usagePolicySchema.extend({
+    provider: legacyStoredProviderSchema.nullable(),
+  }),
+);
 const auditListRawSchema = hasMoreListSchema(auditEventSchema);
+
+const providerPolicyEntryRawSchema = z
+  .object({
+    enabled: z.boolean(),
+    sponsoredEnabled: z.boolean(),
+  })
+  .strict();
+
+/** Legacy stored provider policy may include retired provider keys. */
+const providerPolicyRowConfigSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    groq: providerPolicyEntryRawSchema,
+  })
+  .loose();
 
 const adminSettingRowSchema = z
   .object({
@@ -95,12 +124,18 @@ const adminSettingsListRawSchema = z
   .strict();
 
 const providerStatusRawSchema = z
-  .object({ items: adminProviderStatusSchema.array() })
+  .object({
+    items: z.array(
+      adminProviderStatusSchema.extend({
+        provider: legacyStoredProviderSchema,
+      }),
+    ),
+  })
   .strict();
 
 const providerCiphertextSchema = z
   .object({
-    provider: z.enum(["exa", "groq"]),
+    provider: z.string().min(1).max(64),
     ciphertext: z.string().min(1),
     nonce: z.string().min(1),
     authTag: z.string().min(1),
@@ -116,7 +151,7 @@ const userCursorSchema = z
   .object({ createdAt: isoDateSchema, userId: uuidSchema })
   .strict();
 const sponsorCursorSchema = z
-  .object({ userId: uuidSchema, provider: z.enum(["exa", "groq"]) })
+  .object({ userId: uuidSchema, provider: legacyStoredProviderSchema })
   .strict();
 const auditCursorSchema = z
   .object({ createdAt: isoDateSchema, id: uuidSchema })
@@ -179,7 +214,13 @@ export class AdminService {
       raw.hasMore && last
         ? encodeCursor({ createdAt: last.createdAt, userId: last.userId })
         : null;
-    return adminUserListSchema.parse({ items: raw.items, nextCursor });
+    const items = raw.items.map((item) => ({
+      ...item,
+      activeSponsorships: item.activeSponsorships.filter(
+        (provider) => provider === "groq",
+      ),
+    }));
+    return adminUserListSchema.parse({ items, nextCursor });
   }
 
   async listSponsors(query: {
@@ -201,14 +242,16 @@ export class AdminService {
       sponsorListRawSchema,
       "sponsorship grants",
     );
-    const filtered = query.provider
-      ? raw.items.filter((item) => item.provider === query.provider)
-      : raw.items;
-    const last = filtered[filtered.length - 1];
+    const last = raw.items[raw.items.length - 1];
     const nextCursor =
       raw.hasMore && last
         ? encodeCursor({ userId: last.userId, provider: last.provider })
         : null;
+    const filtered = raw.items
+      .filter((item) => item.provider === "groq")
+      .filter((item) =>
+        query.provider ? item.provider === query.provider : true,
+      );
     return adminSponsorGrantListSchema.parse({
       items: filtered,
       nextCursor,
@@ -244,6 +287,7 @@ export class AdminService {
     readonly policy: z.infer<typeof providerPolicySchema>;
     readonly version: number;
     readonly updatedAt: string;
+    readonly rawConfig: unknown;
   }> {
     const raw = await callAdminRpc(
       this.options.supabase,
@@ -256,8 +300,22 @@ export class AdminService {
     if (!row) {
       throw new SymposiumError("internal", "Administrative settings are missing.");
     }
-    const policy = parseContract(providerPolicySchema, row.config, "provider policy");
-    return { policy, version: row.version, updatedAt: row.updatedAt };
+    const config = parseContract(
+      providerPolicyRowConfigSchema,
+      row.config,
+      "provider policy",
+    );
+    const policy = parseContract(
+      providerPolicySchema,
+      { schemaVersion: config.schemaVersion, groq: config.groq },
+      "provider policy",
+    );
+    return {
+      policy,
+      version: row.version,
+      updatedAt: row.updatedAt,
+      rawConfig: row.config,
+    };
   }
 
   async getSettings(): Promise<AdminSettings> {
@@ -272,20 +330,37 @@ export class AdminService {
   private async writeProviderPolicy(
     expectedVersion: number,
     policy: z.infer<typeof providerPolicySchema>,
+    legacyConfig: unknown,
   ): Promise<AdminSettings> {
+    // The applied BE-06 database migration validates both legacy provider keys;
+    // preserve any retired provider entry untouched while updating Groq only.
+    const base =
+      legacyConfig && typeof legacyConfig === "object"
+        ? { ...(legacyConfig as Record<string, unknown>) }
+        : {};
+    delete base.schemaVersion;
+    delete base.groq;
     const row = await callAdminRpc(
       this.options.supabase,
       "update_admin_settings",
       {
         p_key: "providers",
         p_expected_version: expectedVersion,
-        p_config: policy,
+        p_config: { ...base, ...policy },
       },
       adminSettingRowSchema,
       "admin settings",
     );
+    const config = parseContract(
+      providerPolicyRowConfigSchema,
+      row.config,
+      "provider policy",
+    );
     return adminSettingsSchema.parse({
-      providers: parseContract(providerPolicySchema, row.config, "provider policy"),
+      providers: {
+        schemaVersion: config.schemaVersion,
+        groq: config.groq,
+      },
       version: row.version,
       updatedAt: row.updatedAt,
     });
@@ -294,25 +369,34 @@ export class AdminService {
   async updateSettings(patch: AdminSettingsPatch): Promise<AdminSettings> {
     const current = await this.currentProviderPolicy();
     const merged = applyProviderPolicyPatch(current.policy, patch);
-    return this.writeProviderPolicy(patch.expectedVersion, merged);
+    return this.writeProviderPolicy(
+      patch.expectedVersion,
+      merged,
+      current.rawConfig,
+    );
   }
 
   async patchProvider(
     provider: Provider,
     patch: AdminProviderPatch,
   ): Promise<AdminSettings> {
+    if (provider !== "groq") {
+      throw new SymposiumError("validation", "The requested provider is not supported.");
+    }
     const current = await this.currentProviderPolicy();
     const merged = providerPolicySchema.parse({
       schemaVersion: 1,
-      exa: current.policy.exa,
-      groq: current.policy.groq,
-      [provider]: {
-        enabled: patch.enabled ?? current.policy[provider].enabled,
+      groq: {
+        enabled: patch.enabled ?? current.policy.groq.enabled,
         sponsoredEnabled:
-          patch.sponsoredEnabled ?? current.policy[provider].sponsoredEnabled,
+          patch.sponsoredEnabled ?? current.policy.groq.sponsoredEnabled,
       },
     });
-    return this.writeProviderPolicy(patch.expectedVersion, merged);
+    return this.writeProviderPolicy(
+      patch.expectedVersion,
+      merged,
+      current.rawConfig,
+    );
   }
 
   async listProviders(): Promise<AdminProviderStatusList> {
@@ -323,9 +407,10 @@ export class AdminService {
       providerStatusRawSchema,
       "provider status",
     );
+    const items = raw.items.filter((item) => item.provider === "groq");
     return adminProviderStatusListSchema.parse({
-      items: raw.items,
-      total: raw.items.length,
+      items,
+      total: items.length,
     });
   }
 
@@ -401,8 +486,9 @@ export class AdminService {
       raw.hasMore && last
         ? encodeCursor({ createdAt: last.createdAt, id: last.id })
         : null;
+    const items = raw.items.filter((item) => item.provider === "groq");
     return usagePolicyListSchema.parse({
-      items: raw.items,
+      items,
       nextCursor,
     });
   }

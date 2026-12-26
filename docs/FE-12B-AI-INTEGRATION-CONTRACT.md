@@ -50,14 +50,14 @@ which providers are configured.
     "llama-3.2-11b-preview",
     "mixtral-8x7b-32768",
     "gemma-7b-it"
-  ],
-  "exaRequired": false
+  ]
 }
 ```
 
-**Exa:** `exaRequired` is `false`. Exa is not required for Groq-only
-generation. Exa credential infrastructure is preserved for optional
-future use.
+**Provider scope:** Groq is the sole supported AI generation provider.
+External research retrieval is not part of the application, and generated
+explanations are never presented as externally verified. Manual sources added
+by users remain user-authored.
 
 ---
 
@@ -70,7 +70,7 @@ through the existing BE-06 credential UI/API:
 - `GET /api/v1/account/credentials/availability` — check availability
 - `GET /api/v1/account/credentials` — list credential metadata
 
-No Exa API key is required.
+No external retrieval provider or API key is required.
 
 ---
 
@@ -277,14 +277,14 @@ as a locked revision. To access Stage 2:
 
 ## 11. No-Source Generation Behavior
 
-When no external sources are retrieved (Groq-only generation without
-Exa):
+Generation is Groq-only and does not perform external source retrieval:
 
 - `sources` array is empty `[]`
 - `sourceIds` array is empty `[]`
-- No claim is made that model-generated references were independently
-  retrieved
+- No claim is made that model-generated explanations or references were
+  externally retrieved or verified
 - No unverified content is labeled as verified evidence
+- Manual sources and citations remain explicit user-authored records
 - Generation succeeds with model knowledge only
 
 ---

@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     ]);
 
     const providers = availability.items
-      .filter((item) => item.provider === "exa" || item.provider === "groq")
+      .filter((item) => item.provider === "groq")
       .map((item) => {
         const personal = usage.personalCredentials.find(
           (entry) => entry.provider === item.provider,
@@ -54,7 +54,6 @@ export async function GET(request: Request) {
         defaultProvider: "groq",
         defaultModel: DEFAULT_GROQ_MODEL,
         supportedModels: [...SUPPORTED_GROQ_MODELS],
-        exaRequired: false,
         usage: {
           liveUsageAvailable: usage.liveUsageAvailable,
           period: usage.period,

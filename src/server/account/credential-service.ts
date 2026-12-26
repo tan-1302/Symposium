@@ -18,7 +18,6 @@ import {
   credentialMetadataSchema,
   providerCredentialTestResultSchema,
   PROVIDERS,
-  providerSchema,
   type CredentialAvailability,
   type CredentialAvailabilityList,
   type CredentialInput,
@@ -51,12 +50,19 @@ import {
 import { callAccountRpc, callAccountRpcNullable } from "./rpc";
 import { createServerServiceRoleClient } from "./service-client";
 
-const rawMetadataListSchema = credentialMetadataSchema.array();
+const rawMetadataListSchema = z.array(
+  credentialMetadataSchema.extend({
+    provider: z.string().min(1).max(64),
+  }),
+);
+const rawSavedCredentialSchema = credentialMetadataSchema.extend({
+  provider: z.string().min(1).max(64),
+});
 
 const storedCredentialSchema = z
   .object({
     userId: uuidSchema.optional(),
-    provider: providerSchema,
+    provider: z.string().min(1).max(64),
     ciphertext: z.string().min(1),
     nonce: z.string().min(1),
     authTag: z.string().min(1),
@@ -128,11 +134,11 @@ function toStoredCiphertext(
 
 function metadataFor(
   provider: Provider,
-  configured: readonly CredentialMetadata[],
+  configured: readonly { provider: string; configured: boolean; maskedSuffix: string | null; updatedAt: string | null }[],
 ): CredentialMetadata {
   const found = configured.find((item) => item.provider === provider);
   return found
-    ? credentialMetadataSchema.parse(found)
+    ? credentialMetadataSchema.parse({ ...found, provider })
     : { provider, configured: false, maskedSuffix: null, updatedAt: null };
 }
 
@@ -193,7 +199,7 @@ export class CredentialService {
       z.array(
         z
           .object({
-            provider: providerSchema,
+            provider: z.string().min(1).max(64),
             available: z.boolean(),
             source: z.enum(["personal", "sponsored"]).nullable(),
             reason: availabilityReasonSchema.nullable(),
@@ -207,7 +213,7 @@ export class CredentialService {
       if (!found) {
         throw new SymposiumError("internal", "Credential availability is incomplete.");
       }
-      return found;
+      return credentialAvailabilitySchema.parse({ ...found, provider });
     });
     return credentialAvailabilityListSchema.parse({
       items,
@@ -426,7 +432,7 @@ export class CredentialService {
             p_masked_suffix: item.maskedSuffix,
             p_expected_version: item.version,
           },
-          credentialMetadataSchema,
+          rawSavedCredentialSchema,
           "credential metadata",
         );
         rotated += 1;

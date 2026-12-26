@@ -273,7 +273,6 @@ export async function appendAdminAudit(
 
 /** Synthetic masked suffixes: never derived from a submitted credential. */
 const SYNTHETIC_MASKED_SUFFIXES: Record<CredentialProvider, readonly string[]> = {
-  exa: ["EXA•4K7Q", "EXA•9M2V"],
   groq: ["GROQ•7X2M", "GROQ•3F8R"],
 };
 
@@ -335,13 +334,32 @@ export function defaultUsagePolicy(
     sponsoredMonthlyUnits: 300,
     defaultConcurrencyLimit: 2,
     providerLimits: {
-      exa: { dailyUnits: 500, monthlyUnits: 10000, maxConcurrent: 2 },
       groq: { dailyUnits: 500, monthlyUnits: 10000, maxConcurrent: 2 },
     },
     version: 1,
     updatedAt,
     updatedBy,
   };
+}
+
+/**
+ * Legacy IndexedDB usage policies may contain retired provider limit entries.
+ * Drop only unsupported provider keys for the in-memory projection; the stored
+ * record is left untouched until an authorized admin saves a new version.
+ */
+export function normalizeStoredUsagePolicy(value: unknown): unknown {
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    !("providerLimits" in value)
+  ) {
+    return value;
+  }
+  const limits = (value as { providerLimits: unknown }).providerLimits;
+  if (limits === null || typeof limits !== "object") return value;
+  const groq = (limits as { groq?: unknown }).groq;
+  if (groq === undefined) return value;
+  return { ...(value as Record<string, unknown>), providerLimits: { groq } };
 }
 
 export function defaultProfile(

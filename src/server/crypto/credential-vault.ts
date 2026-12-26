@@ -28,7 +28,6 @@ import {
   randomBytes,
 } from "node:crypto";
 
-import type { Provider } from "@/domain/account";
 import { SymposiumError } from "@/domain/contracts";
 import { assertServerOnly } from "@/server/config";
 
@@ -210,11 +209,11 @@ export function credentialEncryptionEnvironmentFromProcess(
   };
 }
 
-export function userCredentialAad(userId: string, provider: Provider): string {
+export function userCredentialAad(userId: string, provider: string): string {
   return `symposium:v1:user_credential:${CREDENTIAL_ALGORITHM}:${userId}:${provider}`;
 }
 
-export function providerCredentialAad(provider: Provider): string {
+export function providerCredentialAad(provider: string): string {
   return `symposium:v1:provider_credential:${CREDENTIAL_ALGORITHM}:${provider}`;
 }
 

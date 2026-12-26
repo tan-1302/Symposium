@@ -136,15 +136,12 @@ export const SEEDED_GROQ_GRANT: SponsorGrant = {
 };
 
 export function seedProviderConfigs(): ProviderConfig[] {
-  const exa = providerConfigSchema.parse(
-    defaultProviderConfig("exa", ADMIN_ACCOUNT.userId, FE10_SEEDED_AT),
-  );
   const groq = providerConfigSchema.parse({
     ...defaultProviderConfig("groq", ADMIN_ACCOUNT.userId, FE10_SEEDED_AT),
     credentialConfigured: true,
     maskedSuffix: "GROQ•7X2M",
   });
-  return [exa, groq];
+  return [groq];
 }
 
 export function seedUsagePolicy(): UsagePolicy {

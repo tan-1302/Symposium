@@ -166,9 +166,7 @@ function SimulatedUsageDetails({ data }: { data: UserUsageSummary }) {
                     {item.provider}
                   </h4>
                   <p className="text-caption text-subtle-foreground">
-                    {item.provider === "exa"
-                      ? "Research retrieval"
-                      : "Generation"}
+                    Generation
                   </p>
                 </div>
                 <div className="flex flex-wrap justify-end gap-1.5">
@@ -356,9 +354,7 @@ function ApiUsageDetails({ data }: { data: ApiUserUsageSummary }) {
                     {item.provider}
                   </h4>
                   <p className="text-caption text-subtle-foreground">
-                    {item.provider === "exa"
-                      ? "Research retrieval"
-                      : "Generation"}
+                    Generation
                   </p>
                 </div>
                 <div className="flex flex-wrap justify-end gap-1.5">

@@ -118,14 +118,14 @@ describe("CredentialVault AES-256-GCM behaviour", () => {
   const vault = CredentialVault.fromEnvironment(env({ "1": KEY_1 }, "1"));
 
   it("round-trips a credential with AAD and key-version metadata", () => {
-    const aad = userCredentialAad("11111111-1111-4111-8111-111111111111", "exa");
-    const envelope = vault.encrypt("exa-secret-key-123456", aad);
+    const aad = userCredentialAad("11111111-1111-4111-8111-111111111111", "groq");
+    const envelope = vault.encrypt("groq-secret-key-123456", aad);
     expect(envelope.algorithm).toBe("aes-256-gcm");
     expect(envelope.keyVersion).toBe(1);
     expect(envelope.nonce).toHaveLength(12);
     expect(envelope.authTag).toHaveLength(16);
-    expect(envelope.ciphertext.toString("utf8")).not.toContain("exa-secret-key");
-    expect(vault.decrypt(envelope, aad)).toBe("exa-secret-key-123456");
+    expect(envelope.ciphertext.toString("utf8")).not.toContain("groq-secret-key");
+    expect(vault.decrypt(envelope, aad)).toBe("groq-secret-key-123456");
   });
 
   it("uses a unique cryptographically random nonce for every encryption", () => {
@@ -142,21 +142,21 @@ describe("CredentialVault AES-256-GCM behaviour", () => {
   });
 
   it("rejects ciphertext substitution between users and providers via AAD", () => {
-    const aadA = userCredentialAad("11111111-1111-4111-8111-111111111111", "exa");
-    const aadB = userCredentialAad("22222222-2222-4222-8222-222222222222", "exa");
-    const aadProvider = userCredentialAad(
+    const aadA = userCredentialAad("11111111-1111-4111-8111-111111111111", "groq");
+    const aadB = userCredentialAad("22222222-2222-4222-8222-222222222222", "groq");
+    const storedProviderAad = userCredentialAad(
       "11111111-1111-4111-8111-111111111111",
-      "groq",
+      "legacy-provider",
     );
-    const aadSponsored = providerCredentialAad("exa");
+    const aadSponsored = providerCredentialAad("groq");
     const envelope = vault.encrypt("secret-value-0001", aadA);
     expect(() => vault.decrypt(envelope, aadB)).toThrowError(SymposiumError);
-    expect(() => vault.decrypt(envelope, aadProvider)).toThrowError(SymposiumError);
+    expect(() => vault.decrypt(envelope, storedProviderAad)).toThrowError(SymposiumError);
     expect(() => vault.decrypt(envelope, aadSponsored)).toThrowError(SymposiumError);
   });
 
   it("rejects tampered ciphertext, tag, nonce, algorithm and truncated envelopes", () => {
-    const aad = userCredentialAad("11111111-1111-4111-8111-111111111111", "exa");
+    const aad = userCredentialAad("11111111-1111-4111-8111-111111111111", "groq");
     const envelope = vault.encrypt("tamper-me-secret", aad);
 
     const tamperedCiphertext = Buffer.from(envelope.ciphertext);
@@ -190,7 +190,7 @@ describe("CredentialVault AES-256-GCM behaviour", () => {
   });
 
   it("supports versioned rotation: old ciphertext stays readable after a new active key", () => {
-    const aad = userCredentialAad("11111111-1111-4111-8111-111111111111", "exa");
+    const aad = userCredentialAad("11111111-1111-4111-8111-111111111111", "groq");
     const vaultV1 = CredentialVault.fromEnvironment(env({ "1": KEY_1 }, "1"));
     const legacy = vaultV1.encrypt("rotate-me-secret", aad);
     expect(legacy.keyVersion).toBe(1);
@@ -220,15 +220,15 @@ describe("CredentialVault AES-256-GCM behaviour", () => {
   });
 
   it("binds sponsored provider credentials to the provider context", () => {
-    const aadExa = providerCredentialAad("exa");
     const aadGroq = providerCredentialAad("groq");
-    const envelope = vault.encrypt("sponsored-secret", aadExa);
-    expect(vault.decrypt(envelope, aadExa)).toBe("sponsored-secret");
-    expect(() => vault.decrypt(envelope, aadGroq)).toThrowError(SymposiumError);
+    const aadOtherProvider = providerCredentialAad("legacy-provider");
+    const envelope = vault.encrypt("sponsored-secret", aadGroq);
+    expect(vault.decrypt(envelope, aadGroq)).toBe("sponsored-secret");
+    expect(() => vault.decrypt(envelope, aadOtherProvider)).toThrowError(SymposiumError);
   });
 
   it("refuses empty plaintext and never leaks the plaintext in errors", () => {
-    const aad = userCredentialAad("11111111-1111-4111-8111-111111111111", "exa");
+    const aad = userCredentialAad("11111111-1111-4111-8111-111111111111", "groq");
     expect(() => vault.encrypt("", aad)).toThrowError(SymposiumError);
   });
 });

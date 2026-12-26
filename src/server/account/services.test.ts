@@ -152,11 +152,17 @@ describe("ProfileService", () => {
 });
 
 describe("CredentialService", () => {
-  it("lists metadata for both providers, filling unconfigured entries", async () => {
+  it("lists metadata for the supported provider, filtering retired stored rows", async () => {
     const { client } = fakeSupabase(() => ({
       data: [
         {
           provider: "exa",
+          configured: true,
+          maskedSuffix: "retired",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        },
+        {
+          provider: "groq",
           configured: true,
           maskedSuffix: "wxyz",
           updatedAt: "2026-01-01T00:00:00.000Z",
@@ -166,18 +172,12 @@ describe("CredentialService", () => {
     }));
     const service = new CredentialService({ supabase: client, userId: USER_A });
     const list = await service.list();
-    expect(list.total).toBe(2);
+    expect(list.total).toBe(1);
     expect(list.items[0]).toEqual({
-      provider: "exa",
+      provider: "groq",
       configured: true,
       maskedSuffix: "wxyz",
       updatedAt: "2026-01-01T00:00:00.000Z",
-    });
-    expect(list.items[1]).toEqual({
-      provider: "groq",
-      configured: false,
-      maskedSuffix: null,
-      updatedAt: null,
     });
   });
 
@@ -185,7 +185,7 @@ describe("CredentialService", () => {
     const vault = vaultWith({ "1": KEY_1 }, 1);
     const serviceClient = fakeSupabase(() => ({
       data: {
-        provider: "exa",
+        provider: "groq",
         configured: true,
         maskedSuffix: "4567",
         updatedAt: "2026-01-01T00:00:00.000Z",
@@ -198,8 +198,8 @@ describe("CredentialService", () => {
       vault,
       serviceClient: serviceClient.client,
     });
-    const secret = "exa-super-secret-key-4567";
-    const metadata = await service.put("exa", { apiKey: secret });
+    const secret = "groq-super-secret-key-4567";
+    const metadata = await service.put("groq", { apiKey: secret });
     expect(metadata.configured).toBe(true);
     expect(metadata.maskedSuffix).toBe("4567");
     expect(JSON.stringify(metadata)).not.toContain(secret);
@@ -207,7 +207,7 @@ describe("CredentialService", () => {
     const call = serviceClient.calls.find((item) => item.name === "save_credential");
     expect(call?.schema).toBe("account_api");
     expect(call?.args.p_actor_id).toBe(USER_A);
-    expect(call?.args.p_provider).toBe("exa");
+    expect(call?.args.p_provider).toBe("groq");
     expect(call?.args.p_masked_suffix).toBe("4567");
     expect(JSON.stringify(call?.args)).not.toContain(secret);
 
@@ -223,7 +223,7 @@ describe("CredentialService", () => {
         keyVersion: Number(call?.args.p_key_version),
         algorithm: String(call?.args.p_algorithm),
       },
-      userCredentialAad(USER_A, "exa"),
+      userCredentialAad(USER_A, "groq"),
     )).toBe(secret);
   });
 
@@ -236,7 +236,7 @@ describe("CredentialService", () => {
       serviceClient: serviceClient.client,
     });
     await expect(
-      service.put("exa", { apiKey: "a".repeat(257) }),
+      service.put("groq", { apiKey: "a".repeat(513) }),
     ).rejects.toMatchObject({ code: "validation" });
     await expect(
       service.put("groq", { apiKey: "short" }),
@@ -249,7 +249,7 @@ describe("CredentialService", () => {
     vi.stubEnv(CREDENTIAL_ENCRYPTION_ENV.activeVersion, "");
     const serviceClient = fakeSupabase(() => ({
       data: {
-        provider: "exa",
+        provider: "groq",
         configured: true,
         maskedSuffix: "1234",
         updatedAt: "2026-01-01T00:00:00.000Z",
@@ -262,17 +262,17 @@ describe("CredentialService", () => {
       serviceClient: serviceClient.client,
     });
     await expect(
-      service.put("exa", { apiKey: "exa-secret-12345678" }),
+      service.put("groq", { apiKey: "groq-secret-12345678" }),
     ).rejects.toMatchObject({ code: "transient" });
     expect(serviceClient.calls).toHaveLength(0);
   });
 
   it("tests a stored credential by decrypting with owner/provider AAD and rejects tampering", async () => {
     const vault = vaultWith({ "1": KEY_1 }, 1);
-    const secret = "exa-stored-secret-9876";
-    const envelope = vault.encrypt(secret, userCredentialAad(USER_A, "exa"));
+    const secret = "groq-stored-secret-9876";
+    const envelope = vault.encrypt(secret, userCredentialAad(USER_A, "groq"));
     const tampered = {
-      provider: "exa",
+      provider: "groq",
       ciphertext: toByteaHex(Buffer.from(envelope.ciphertext)),
       nonce: toByteaHex(envelope.nonce),
       authTag: toByteaHex(envelope.authTag),
@@ -292,8 +292,8 @@ describe("CredentialService", () => {
       vault,
       serviceClient: serviceClient.client,
     });
-    await expect(service.test("exa", {})).resolves.toEqual({
-      provider: "exa",
+    await expect(service.test("groq", {})).resolves.toEqual({
+      provider: "groq",
       formatValid: true,
       stored: true,
       connectivityTested: false,
@@ -305,7 +305,7 @@ describe("CredentialService", () => {
       vault,
       serviceClient: fakeSupabase(() => ({ data: tampered, error: null })).client,
     });
-    await expect(tamperedService.test("exa", {})).rejects.toMatchObject({
+    await expect(tamperedService.test("groq", {})).rejects.toMatchObject({
       code: "internal",
     });
   });
@@ -332,10 +332,10 @@ describe("CredentialService", () => {
   it("rotates old-key ciphertext to the active key version using optimistic version checks", async () => {
     const vaultOld = vaultWith({ "1": KEY_1 }, 1);
     const secret = "rotation-secret-key";
-    const legacy = vaultOld.encrypt(secret, userCredentialAad(USER_A, "exa"));
+    const legacy = vaultOld.encrypt(secret, userCredentialAad(USER_A, "groq"));
     const row = {
       userId: USER_A,
-      provider: "exa",
+      provider: "groq",
       ciphertext: toByteaHex(Buffer.from(legacy.ciphertext)),
       nonce: toByteaHex(legacy.nonce),
       authTag: toByteaHex(legacy.authTag),
@@ -353,7 +353,7 @@ describe("CredentialService", () => {
       savedArgs.push(args);
       return {
         data: {
-          provider: "exa",
+          provider: "groq",
           configured: true,
           maskedSuffix: "key1",
           updatedAt: "2026-01-01T00:00:00.000Z",
@@ -382,7 +382,7 @@ describe("CredentialService", () => {
         keyVersion: 2,
         algorithm: "aes-256-gcm",
       },
-      userCredentialAad(USER_A, "exa"),
+      userCredentialAad(USER_A, "groq"),
     );
     expect(decrypted).toBe(secret);
   });
@@ -433,7 +433,7 @@ describe("AdminService", () => {
       data: {
         userId: USER_B,
         username: "rowan",
-        provider: "exa",
+        provider: "groq",
         active: true,
         dailyUnits: 3,
         monthlyUnits: null,
@@ -445,20 +445,20 @@ describe("AdminService", () => {
     }));
     const admin = new AdminService({ supabase: client, userId: ADMIN });
     const result = await admin.upsertSponsorGrant(USER_B, {
-      provider: "exa",
+      provider: "groq",
       active: true,
       dailyUnits: 3,
     });
     expect(result.active).toBe(true);
     expect(calls[0]?.schema).toBe("admin_api");
     expect(calls[0]?.args.p_input).toEqual({
-      provider: "exa",
+      provider: "groq",
       active: true,
       dailyUnits: 3,
     });
   });
 
-  it("reads and patches provider policy with optimistic expectedVersion", async () => {
+  it("reads and patches provider policy with optimistic expectedVersion while preserving legacy DB config", async () => {
     const currentConfig = {
       schemaVersion: 1,
       exa: { enabled: true, sponsoredEnabled: false },
@@ -492,21 +492,30 @@ describe("AdminService", () => {
     });
     const admin = new AdminService({ supabase: client, userId: ADMIN });
     const settings = await admin.getSettings();
-    expect(settings.providers.exa.sponsoredEnabled).toBe(false);
+    expect(settings.providers).toEqual({
+      schemaVersion: 1,
+      groq: { enabled: true, sponsoredEnabled: false },
+    });
+    expect(settings.providers).not.toHaveProperty("exa");
 
     const updated = await admin.updateSettings({
       expectedVersion: 2,
-      providers: { exa: { sponsoredEnabled: true } },
+      providers: { groq: { sponsoredEnabled: true } },
     });
-    expect(updated.providers.exa).toEqual({
+    expect(updated.providers.groq).toEqual({
       enabled: true,
       sponsoredEnabled: true,
     });
-    expect(updated.providers.groq.sponsoredEnabled).toBe(false);
+    expect(updated.providers).not.toHaveProperty("exa");
     const updateCall = calls.find((call) => call.name === "update_admin_settings");
     expect(updateCall?.args).toMatchObject({
       p_key: "providers",
       p_expected_version: 2,
+    });
+    expect(updateCall?.args.p_config).toEqual({
+      schemaVersion: 1,
+      exa: { enabled: true, sponsoredEnabled: false },
+      groq: { enabled: true, sponsoredEnabled: true },
     });
   });
 

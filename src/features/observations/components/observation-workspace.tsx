@@ -773,7 +773,7 @@ export function ObservationWorkspace({ id }: { id: string }) {
                 id="overview"
                 eyebrow="Overview"
                 title="Workspace orientation"
-                description="Historical framing, personal investigation and researched solutions live in distinct layers. Stage 2 is withheld until you explicitly reveal it."
+                description="Historical framing, personal investigation and model-generated explanations live in distinct layers; generated content is not externally verified. Stage 2 is withheld until you explicitly reveal it."
               >
                 <dl className="divide-y divide-hairline border-y border-hairline">
                   <MetadataRow label="Kind">{kindLabel}</MetadataRow>
@@ -1063,8 +1063,8 @@ export function ObservationWorkspace({ id }: { id: string }) {
               <WorkspaceSection
                 id="stage-2"
                 eyebrow="Stage 2"
-                title="Researched solution"
-                description="The solution and subsequent developments for the current revision. Locked content is never sent to the browser until you reveal it."
+                title="Generated solution"
+                description="The model-generated solution and subsequent developments for the current revision; not externally verified. Locked content is never sent to the browser until you reveal it."
                 actions={
                   simulatedResearch ? (
                     <Badge tone="neutral">Simulated demo research</Badge>

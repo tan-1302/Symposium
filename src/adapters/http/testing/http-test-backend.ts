@@ -33,7 +33,7 @@ export const TEST_IDS = {
   sourceLink: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee2",
   activity: "ffffffff-ffff-4fff-8fff-fffffffffff1",
   policyGlobal: "12121212-1212-4121-8121-121212121211",
-  policyExa: "12121212-1212-4121-8121-121212121212",
+  policyGroq: "12121212-1212-4121-8121-121212121212",
   audit: "13131313-1313-4131-8131-131313131311",
 } as const;
 
@@ -171,7 +171,7 @@ interface TestUser {
 
 interface TestGrant {
   userId: string;
-  provider: "exa" | "groq";
+  provider: "groq";
   active: boolean;
   dailyUnits: number | null;
   monthlyUnits: number | null;
@@ -183,7 +183,7 @@ interface TestGrant {
 interface TestPolicyRow {
   id: string;
   userId: string | null;
-  provider: "exa" | "groq" | null;
+  provider: "groq" | null;
   dailyUnits: number;
   monthlyUnits: number;
   concurrencyLimit: number;
@@ -277,16 +277,15 @@ export class HttpTestBackend implements HttpMediaOptions {
   readonly idempotency = new Map<string, unknown>();
 
   readonly users = new Map<string, TestUser>();
-  readonly credentials = new Map<string, Map<"exa" | "groq", TestCredential>>();
+  readonly credentials = new Map<string, Map<"groq", TestCredential>>();
   readonly grants = new Map<string, TestGrant>();
   readonly policies: TestPolicyRow[] = [];
   readonly adminCredentials = new Map<
-    "exa" | "groq",
+    "groq",
     { maskedSuffix: string; updatedAt: string; version: number }
   >();
   adminSettingsVersion = 3;
   adminProviders = {
-    exa: { enabled: true, sponsoredEnabled: true },
     groq: { enabled: true, sponsoredEnabled: true },
   };
 
@@ -437,9 +436,9 @@ export class HttpTestBackend implements HttpMediaOptions {
         updatedAt: TEST_NOW,
       },
       {
-        id: TEST_IDS.policyExa,
+        id: TEST_IDS.policyGroq,
         userId: null,
-        provider: "exa",
+        provider: "groq",
         dailyUnits: 60,
         monthlyUnits: 1500,
         concurrencyLimit: 2,
@@ -584,7 +583,7 @@ export class HttpTestBackend implements HttpMediaOptions {
     return `…${apiKey.slice(-4)}`;
   }
 
-  private effectivePolicy(userId: string, provider: "exa" | "groq"): TestPolicyRow | null {
+  private effectivePolicy(userId: string, provider: "groq"): TestPolicyRow | null {
     return (
       this.policies.find((row) => row.userId === userId && row.provider === provider) ??
       this.policies.find((row) => row.userId === userId && row.provider === null) ??
@@ -594,7 +593,7 @@ export class HttpTestBackend implements HttpMediaOptions {
     );
   }
 
-  private availability(user: TestUser, provider: "exa" | "groq") {
+  private availability(user: TestUser, provider: "groq") {
     const providerState = this.adminProviders[provider];
     const policy = this.effectivePolicy(user.userId, provider);
     const personal = this.credentials.get(user.userId)?.get(provider) ?? null;
@@ -887,7 +886,7 @@ export class HttpTestBackend implements HttpMediaOptions {
     }
     if (method === "GET" && path === "/credentials") {
       const map = this.credentials.get(user.userId) ?? new Map();
-      const items = (["exa", "groq"] as const).map((provider) => {
+      const items = (["groq"] as const).map((provider) => {
         const credential = map.get(provider);
         return {
           provider,
@@ -899,16 +898,16 @@ export class HttpTestBackend implements HttpMediaOptions {
       return this.data(200, { items, total: items.length });
     }
     if (method === "GET" && path === "/credentials/availability") {
-      const items = (["exa", "groq"] as const).map((provider) =>
+      const items = (["groq"] as const).map((provider) =>
         this.availability(user, provider),
       );
       return this.data(200, { items, total: items.length });
     }
     if (
       method === "PUT" &&
-      /^\/credentials\/(exa|groq)$/.test(path)
+      /^\/credentials\/groq$/.test(path)
     ) {
-      const provider = segments[1] as "exa" | "groq";
+      const provider = segments[1] as "groq";
       const apiKey = String(body.apiKey ?? "");
       if (apiKey.length < 8 || apiKey.length > 512) {
         return this.error(422, "validation", "Credential format is invalid.", {
@@ -929,8 +928,8 @@ export class HttpTestBackend implements HttpMediaOptions {
         updatedAt: saved.updatedAt,
       });
     }
-    if (method === "DELETE" && /^\/credentials\/(exa|groq)$/.test(path)) {
-      const provider = segments[1] as "exa" | "groq";
+    if (method === "DELETE" && /^\/credentials\/groq$/.test(path)) {
+      const provider = segments[1] as "groq";
       this.credentials.get(user.userId)?.delete(provider);
       return this.data(200, {
         provider,
@@ -941,9 +940,9 @@ export class HttpTestBackend implements HttpMediaOptions {
     }
     if (
       method === "POST" &&
-      /^\/credentials\/(exa|groq)\/test$/.test(path)
+      /^\/credentials\/groq\/test$/.test(path)
     ) {
-      const provider = segments[1] as "exa" | "groq";
+      const provider = segments[1] as "groq";
       const stored = Boolean(this.credentials.get(user.userId)?.get(provider));
       return this.data(200, {
         provider,
@@ -953,14 +952,14 @@ export class HttpTestBackend implements HttpMediaOptions {
       });
     }
     if (method === "GET" && path === "/usage") {
-      const grants = (["exa", "groq"] as const)
+      const grants = (["groq"] as const)
         .map((provider) => this.grants.get(`${user.userId}:${provider}`))
         .filter((grant): grant is TestGrant => Boolean(grant && grant.active));
       const map = this.credentials.get(user.userId) ?? new Map();
       return this.data(200, {
         liveUsageAvailable: false,
         period: "utc_day",
-        limits: (["exa", "groq"] as const).map((provider) => {
+        limits: (["groq"] as const).map((provider) => {
           const row = this.effectivePolicy(user.userId, provider);
           return {
             provider,
@@ -970,7 +969,7 @@ export class HttpTestBackend implements HttpMediaOptions {
             enabled: row?.enabled ?? false,
           };
         }),
-        personalCredentials: (["exa", "groq"] as const).map((provider) => ({
+        personalCredentials: (["groq"] as const).map((provider) => ({
           provider,
           configured: map.has(provider),
           updatedAt: map.get(provider)?.updatedAt ?? null,
@@ -985,7 +984,7 @@ export class HttpTestBackend implements HttpMediaOptions {
       });
     }
     if (method === "GET" && path === "/sponsorship") {
-      const grants = (["exa", "groq"] as const)
+      const grants = (["groq"] as const)
         .map((provider) => this.grants.get(`${user.userId}:${provider}`))
         .filter((grant): grant is TestGrant => Boolean(grant));
       return this.data(200, {
@@ -998,7 +997,7 @@ export class HttpTestBackend implements HttpMediaOptions {
           concurrencyLimit: grant.concurrencyLimit,
           updatedAt: grant.updatedAt,
         })),
-        providers: (["exa", "groq"] as const).map((provider) => ({
+        providers: (["groq"] as const).map((provider) => ({
           provider,
           sponsoredEligible: true,
           reason: null,
@@ -1202,7 +1201,7 @@ export class HttpTestBackend implements HttpMediaOptions {
     /* --------------------------- AI availability / generation jobs --------------------------- */
     if (method === "GET" && path === "/ai/availability") {
       const map = this.credentials.get(user.userId) ?? new Map();
-      const providers = (["exa", "groq"] as const).map((provider) => {
+      const providers = (["groq"] as const).map((provider) => {
         const item = this.availability(user, provider);
         const personalConfigured = map.has(provider);
         const generationAvailable =
@@ -1228,11 +1227,10 @@ export class HttpTestBackend implements HttpMediaOptions {
           "openai/gpt-oss-20b",
           "llama-3.3-70b-versatile",
         ],
-        exaRequired: false,
         usage: {
           liveUsageAvailable: false,
           period: "utc_day",
-          limits: (["exa", "groq"] as const).map((provider) => {
+          limits: (["groq"] as const).map((provider) => {
             const row = this.effectivePolicy(user.userId, provider);
             return {
               provider,
@@ -1895,7 +1893,7 @@ export class HttpTestBackend implements HttpMediaOptions {
       const providers = body.providers as
         | Record<string, { enabled?: boolean; sponsoredEnabled?: boolean }>
         | undefined;
-      for (const provider of ["exa", "groq"] as const) {
+      for (const provider of ["groq"] as const) {
         const patch = providers?.[provider];
         if (!patch) continue;
         if (typeof patch.enabled === "boolean") {
@@ -1909,7 +1907,7 @@ export class HttpTestBackend implements HttpMediaOptions {
       return this.data(200, this.adminSettingsDto());
     }
     if (method === "GET" && segments.join("/") === "admin/providers") {
-      const items = (["exa", "groq"] as const).map((provider) => {
+      const items = (["groq"] as const).map((provider) => {
         const credential = this.adminCredentials.get(provider);
         return {
           provider,
@@ -1925,9 +1923,9 @@ export class HttpTestBackend implements HttpMediaOptions {
     }
     if (
       method === "PATCH" &&
-      /^admin\/providers\/(exa|groq)$/.test(segments.join("/"))
+      /^admin\/providers\/groq$/.test(segments.join("/"))
     ) {
-      const provider = segments[2] as "exa" | "groq";
+      const provider = segments[2] as "groq";
       if (body.expectedVersion !== this.adminSettingsVersion) return this.conflict();
       if (typeof body.enabled === "boolean") {
         this.adminProviders[provider].enabled = body.enabled;
@@ -1940,9 +1938,9 @@ export class HttpTestBackend implements HttpMediaOptions {
     }
     if (
       method === "PUT" &&
-      /^admin\/providers\/(exa|groq)\/credential$/.test(segments.join("/"))
+      /^admin\/providers\/groq\/credential$/.test(segments.join("/"))
     ) {
-      const provider = segments[2] as "exa" | "groq";
+      const provider = segments[2] as "groq";
       const current = this.adminCredentials.get(provider);
       if (
         current &&
@@ -1975,9 +1973,9 @@ export class HttpTestBackend implements HttpMediaOptions {
     }
     if (
       method === "DELETE" &&
-      /^admin\/providers\/(exa|groq)\/credential$/.test(segments.join("/"))
+      /^admin\/providers\/groq\/credential$/.test(segments.join("/"))
     ) {
-      const provider = segments[2] as "exa" | "groq";
+      const provider = segments[2] as "groq";
       const current = this.adminCredentials.get(provider);
       if (!current) {
         return this.error(404, "not_found", "Provider credential not found.");
@@ -2000,7 +1998,7 @@ export class HttpTestBackend implements HttpMediaOptions {
         createdAt: user.createdAt,
         updatedAt: TEST_NOW,
         isAdmin: user.isAdmin,
-        activeSponsorships: (["exa", "groq"] as const).filter(
+        activeSponsorships: (["groq"] as const).filter(
           (provider) => this.grants.get(`${user.userId}:${provider}`)?.active,
         ),
       }));
@@ -2017,7 +2015,7 @@ export class HttpTestBackend implements HttpMediaOptions {
           action: "admin.settings.updated",
           targetType: "admin_settings",
           targetId: null,
-          metadata: { providers: ["exa"] },
+          metadata: { providers: ["groq"] },
           createdAt: TEST_NOW,
         },
       ].filter((event) => !action || event.action === action);
@@ -2075,7 +2073,7 @@ export class HttpTestBackend implements HttpMediaOptions {
       const created: TestPolicyRow = {
         id: TEST_IDS.policyGlobal,
         userId: (body.userId as string | null | undefined) ?? null,
-        provider: (body.provider as "exa" | "groq" | null | undefined) ?? null,
+        provider: (body.provider as "groq" | null | undefined) ?? null,
         dailyUnits: Number(body.dailyUnits),
         monthlyUnits: Number(body.monthlyUnits),
         concurrencyLimit: Number(body.concurrencyLimit),
@@ -2121,7 +2119,7 @@ export class HttpTestBackend implements HttpMediaOptions {
       if (!Array.from(this.users.values()).some((user) => user.userId === userId)) {
         return this.error(404, "not_found", "User not found.");
       }
-      const provider = body.provider as "exa" | "groq";
+      const provider = body.provider as "groq";
       const key = `${userId}:${provider}`;
       const current = this.grants.get(key);
       if (
@@ -2195,7 +2193,6 @@ export class HttpTestBackend implements HttpMediaOptions {
     return {
       providers: {
         schemaVersion: 1 as const,
-        exa: { ...this.adminProviders.exa },
         groq: { ...this.adminProviders.groq },
       },
       version: this.adminSettingsVersion,

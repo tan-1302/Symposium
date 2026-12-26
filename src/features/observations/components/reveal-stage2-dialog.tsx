@@ -44,8 +44,9 @@ export function RevealStage2Dialog({
           Reveal Stage 2?
         </DialogTitle>
         <DialogDescription id="reveal-stage2-description">
-          Stage 2 contains the researched solution and subsequent developments
-          for this revision. Revealing is explicit, tied to this revision and
+          Stage 2 contains the model-generated solution and subsequent
+          developments for this revision. It is model output, not externally
+          verified research. Revealing is explicit, tied to this revision and
           persisted for your account. Your hypotheses and personal research
           entries are never modified.
         </DialogDescription>

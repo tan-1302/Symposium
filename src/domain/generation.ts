@@ -180,7 +180,7 @@ export type AiGenerationReason = z.infer<typeof aiGenerationReasonSchema>;
 
 export const aiProviderAvailabilitySchema = z
   .object({
-    provider: z.enum(["exa", "groq"]),
+    provider: z.enum(["groq"]),
     available: z.boolean(),
     source: z.enum(["personal", "sponsored"]).nullable(),
     reason: aiGenerationReasonSchema.nullable(),
@@ -195,11 +195,10 @@ export type AiProviderAvailability = z.infer<
 
 export const aiAvailabilitySchema = z
   .object({
-    providers: z.array(aiProviderAvailabilitySchema).max(2),
+    providers: z.array(aiProviderAvailabilitySchema).max(1),
     defaultProvider: z.literal("groq"),
     defaultModel: z.string().min(1).max(100),
     supportedModels: z.array(z.string().min(1).max(100)).min(1).max(20),
-    exaRequired: z.literal(false),
     usage: z
       .object({
         liveUsageAvailable: z.literal(false),
@@ -208,7 +207,7 @@ export const aiAvailabilitySchema = z
           .array(
             z
               .object({
-                provider: z.enum(["exa", "groq"]),
+                provider: z.enum(["groq"]),
                 dailyUnits: z.number().int().nonnegative(),
                 monthlyUnits: z.number().int().nonnegative(),
                 concurrencyLimit: z.number().int().nonnegative(),
@@ -216,7 +215,7 @@ export const aiAvailabilitySchema = z
               })
               .strict(),
           )
-          .max(2),
+          .max(1),
       })
       .strict(),
     worker: z

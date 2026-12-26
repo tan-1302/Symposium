@@ -560,7 +560,8 @@ export class MockAccountRepository implements AccountServiceApi {
           simulated: true,
           status: "simulated_pass",
           testedAt: now,
-          message: `Simulated ${parsed.provider === "exa" ? "Exa retrieval" : "Groq generation"} credential check only. No provider request was sent and real connectivity was not verified.`,
+          message:
+            "Simulated Groq generation credential check only. No provider request was sent and real connectivity was not verified.",
         },
         "credential test result",
       );

@@ -268,7 +268,7 @@ async function seedAudits(page, count) {
         action: "provider.enabled",
         targetType: "provider",
         targetId: `seeded-provider-${index}`,
-        metadata: { provider: "exa", enabled: true, seeded: true },
+        metadata: { provider: "groq", enabled: true, seeded: true },
         createdAt,
       };
       await requestValue(
@@ -389,9 +389,8 @@ async function setPersistedAccountStatus(page, userId, status, broadcast) {
   assert.ok(overviewText.includes("1"));
   assert.ok(overviewText.includes("groq: 1 active / 1 user"));
   const providersText = await page.getByTestId("admin-overview-providers").textContent();
-  assert.ok(providersText.includes("exa"));
   assert.ok(providersText.includes("groq"));
-  assert.ok(providersText.includes("Unavailable"));
+  assert.ok(!providersText.toLowerCase().includes("exa"));
   assert.ok(providersText.includes("Available"));
   const healthText = await page.locator("body").textContent();
   assert.ok(healthText.includes("liveProviderHealth") || healthText.includes("Live Provider Health") || /Live Provider Health/i.test(healthText));
@@ -473,15 +472,15 @@ async function setPersistedAccountStatus(page, userId, status, broadcast) {
   await page.getByTestId("admin-user-search").fill("rowan.diaz");
   await waitForIncludes(page, '[data-testid="admin-users-count"]', "Showing 1 of 1");
   await page.getByTestId("admin-user-manage-rowan.diaz").click();
-  await page.getByTestId("sponsor-provider").selectOption("exa");
+  await page.getByTestId("sponsor-provider").selectOption("groq");
   await page.getByTestId("sponsor-daily").fill("10");
   await page.getByTestId("sponsor-monthly").fill("100");
   await page.getByTestId("sponsor-concurrency").fill("2");
   await page.getByTestId("sponsor-grant-button").click();
   await page.getByTestId("sponsor-confirm-panel").waitFor();
   await page.getByTestId("sponsor-confirm-button").click();
-  await waitForIncludes(page, '[data-testid="admin-user-feedback"]', "Granted exa sponsorship");
-  await waitForIncludes(page, '[data-testid="admin-user-row-rowan.diaz"]', "exa: active");
+  await waitForIncludes(page, '[data-testid="admin-user-feedback"]', "Granted groq sponsorship");
+  await waitForIncludes(page, '[data-testid="admin-user-row-rowan.diaz"]', "groq: active");
   assert.ok(
     (await page.getByTestId("admin-user-feedback").textContent()).includes(
       "No administrator privileges were granted",
@@ -489,30 +488,30 @@ async function setPersistedAccountStatus(page, userId, status, broadcast) {
   );
 
   await page.getByTestId("admin-user-manage-rowan.diaz").click();
-  await page.getByTestId("sponsor-provider").selectOption("exa");
+  await page.getByTestId("sponsor-provider").selectOption("groq");
   await page.getByTestId("sponsor-revoke-button").click();
   await page.getByTestId("sponsor-confirm-panel").waitFor();
   await page.getByTestId("sponsor-confirm-button").click();
-  await waitForIncludes(page, '[data-testid="admin-user-feedback"]', "Revoked exa sponsorship");
-  await waitForIncludes(page, '[data-testid="admin-user-row-rowan.diaz"]', "exa: revoked");
+  await waitForIncludes(page, '[data-testid="admin-user-feedback"]', "Revoked groq sponsorship");
+  await waitForIncludes(page, '[data-testid="admin-user-row-rowan.diaz"]', "groq: revoked");
   log("FE-11 sponsorship validation, grant/revoke confirmation and audit state persist");
 
   // Provider configuration: write-only admin canary, simulated check, toggle,
   // two-tab conflict recovery, removal.
   await page.getByTestId("admin-tab-providers").click();
-  await page.getByTestId("admin-provider-card-exa").waitFor();
-  await waitForIncludes(page, '[data-testid="admin-provider-card-exa"]', "No credential");
+  await page.getByTestId("admin-provider-card-groq").waitFor();
+  await waitForIncludes(page, '[data-testid="admin-provider-card-groq"]', "Available");
   const adminCanary = "admin-fe11-browser-CANARY-7c1d2e3f4a5b";
-  await page.getByTestId("admin-provider-credential-input-exa").fill(adminCanary);
-  await page.getByTestId("admin-provider-credential-save-exa").click();
+  await page.getByTestId("admin-provider-credential-input-groq").fill(adminCanary);
+  await page.getByTestId("admin-provider-credential-save-groq").click();
   await waitForIncludes(page, '[data-testid="admin-provider-feedback"]', "discarded");
   assert.equal(
-    await page.getByTestId("admin-provider-credential-input-exa").inputValue(),
+    await page.getByTestId("admin-provider-credential-input-groq").inputValue(),
     "",
   );
-  await waitForIncludes(page, '[data-testid="admin-provider-card-exa"]', "Available");
+  await waitForIncludes(page, '[data-testid="admin-provider-card-groq"]', "Available");
   assert.ok(
-    (await page.getByTestId("admin-provider-masked-exa").textContent()).startsWith("EXA•"),
+    (await page.getByTestId("admin-provider-masked-groq").textContent()).startsWith("GROQ•"),
   );
   assert.ok(!(await page.locator("body").innerText()).includes(adminCanary));
   const providerCache = JSON.stringify(await queryCacheEntries(page));
@@ -523,7 +522,7 @@ async function setPersistedAccountStatus(page, userId, status, broadcast) {
     JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }),
   );
   assert.ok(!webStorage.includes(adminCanary));
-  await page.getByTestId("admin-provider-test-exa").click();
+  await page.getByTestId("admin-provider-test-groq").click();
   await waitForIncludes(
     page,
     '[data-testid="admin-provider-test-result"]',
@@ -561,12 +560,12 @@ async function setPersistedAccountStatus(page, userId, status, broadcast) {
   await waitForIncludes(page, '[data-testid="admin-provider-card-groq"]', "Available");
   log("FE-11 concurrent provider changes surface conflict and recover from latest config");
 
-  // Remove Exa credential with confirmation.
-  await page.getByTestId("admin-provider-credential-remove-exa").click();
+  // Remove Groq credential with confirmation.
+  await page.getByTestId("admin-provider-credential-remove-groq").click();
   await page.getByTestId("admin-provider-remove-confirm").click();
   await waitForIncludes(page, '[data-testid="admin-provider-feedback"]', "removed");
-  await waitForIncludes(page, '[data-testid="admin-provider-card-exa"]', "No credential");
-  assert.equal(await page.getByTestId("admin-provider-masked-exa").textContent(), "—");
+  await waitForIncludes(page, '[data-testid="admin-provider-card-groq"]', "No credential");
+  assert.equal(await page.getByTestId("admin-provider-masked-groq").textContent(), "—");
   assert.ok(!JSON.stringify(await dumpAllStores(page)).includes(adminCanary));
 
   // Usage policy validation, persistence and two-tab conflict.
@@ -597,9 +596,6 @@ async function setPersistedAccountStatus(page, userId, status, broadcast) {
     "policy-sponsoredDailyUnits": "30",
     "policy-sponsoredMonthlyUnits": "400",
     "policy-defaultConcurrencyLimit": "3",
-    "policy-exaDailyUnits": "700",
-    "policy-exaMonthlyUnits": "15000",
-    "policy-exaMaxConcurrent": "3",
     "policy-groqDailyUnits": "800",
     "policy-groqMonthlyUnits": "16000",
     "policy-groqMaxConcurrent": "4",
@@ -808,32 +804,32 @@ async function setPersistedAccountStatus(page, userId, status, broadcast) {
   await signInQuick(page, "morgan.admin");
   await goAdmin(page, "providers");
   const adminCanary = "admin-fe11-sponsor-CANARY-4d5e6f7a8b9c";
-  await page.getByTestId("admin-provider-credential-input-exa").fill(adminCanary);
-  await page.getByTestId("admin-provider-credential-save-exa").click();
+  await page.getByTestId("admin-provider-credential-input-groq").fill(adminCanary);
+  await page.getByTestId("admin-provider-credential-save-groq").click();
   await waitForIncludes(page, '[data-testid="admin-provider-feedback"]', "discarded");
 
   await page.getByTestId("admin-tab-users").click();
   await page.getByTestId("admin-user-search").fill("rowan.diaz");
   await waitForIncludes(page, '[data-testid="admin-users-count"]', "Showing 1 of 1");
   await page.getByTestId("admin-user-manage-rowan.diaz").click();
-  await page.getByTestId("sponsor-provider").selectOption("exa");
+  await page.getByTestId("sponsor-provider").selectOption("groq");
   await page.getByTestId("sponsor-daily").fill("10");
   await page.getByTestId("sponsor-monthly").fill("100");
   await page.getByTestId("sponsor-concurrency").fill("2");
   await page.getByTestId("sponsor-grant-button").click();
   await page.getByTestId("sponsor-confirm-button").click();
-  await waitForIncludes(page, '[data-testid="admin-user-feedback"]', "Granted exa sponsorship");
+  await waitForIncludes(page, '[data-testid="admin-user-feedback"]', "Granted groq sponsorship");
 
   await signInQuick(page, "rowan.diaz");
   await page.goto(`${baseUrl}/settings`, { waitUntil: "networkidle" });
-  await waitForIncludes(page, '[data-testid="sponsorship-status-exa"]', "Sponsored");
-  const exaText = await page.getByTestId("sponsorship-status-exa").textContent();
-  assert.ok(exaText.includes("10 units/day"));
-  assert.ok(exaText.includes("100 units/month"));
-  assert.ok(exaText.includes("2 concurrent jobs"));
+  await waitForIncludes(page, '[data-testid="sponsorship-status-groq"]', "Sponsored");
+  const groqText = await page.getByTestId("sponsorship-status-groq").textContent();
+  assert.ok(groqText.includes("10 units/day"));
+  assert.ok(groqText.includes("100 units/month"));
+  assert.ok(groqText.includes("2 concurrent jobs"));
   const rowanBody = await page.locator("body").innerText();
   assert.ok(!rowanBody.includes(adminCanary));
-  assert.ok(!rowanBody.includes("EXA•"));
+  assert.ok(!rowanBody.includes("GROQ•"));
   log("FE-11 sponsorship grant is reflected in sponsored user's settings; admin credential metadata is not exposed");
 
   await page.goto(`${baseUrl}/admin`, { waitUntil: "networkidle" });
@@ -851,15 +847,15 @@ async function setPersistedAccountStatus(page, userId, status, broadcast) {
   await page.getByTestId("admin-user-search").fill("rowan.diaz");
   await waitForIncludes(page, '[data-testid="admin-users-count"]', "Showing 1 of 1");
   await page.getByTestId("admin-user-manage-rowan.diaz").click();
-  await page.getByTestId("sponsor-provider").selectOption("exa");
+  await page.getByTestId("sponsor-provider").selectOption("groq");
   await page.getByTestId("sponsor-revoke-button").click();
   await page.getByTestId("sponsor-confirm-panel").waitFor();
   await page.getByTestId("sponsor-confirm-button").click();
-  await waitForIncludes(page, '[data-testid="admin-user-feedback"]', "Revoked exa sponsorship");
+  await waitForIncludes(page, '[data-testid="admin-user-feedback"]', "Revoked groq sponsorship");
 
   await signInQuick(page, "rowan.diaz");
   await page.goto(`${baseUrl}/settings`, { waitUntil: "networkidle" });
-  await waitForIncludes(page, '[data-testid="sponsorship-status-exa"]', "Sponsorship revoked");
+  await waitForIncludes(page, '[data-testid="sponsorship-status-groq"]', "Sponsorship revoked");
   log("FE-11 sponsorship revocation is reflected in user-facing settings");
   await context.close();
 }
