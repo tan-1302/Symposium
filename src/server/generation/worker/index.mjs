@@ -252,30 +252,27 @@ async function publishResult(supabase, job, response) {
 
   // Determine entity type from job request
   const entityType = job.request.targetEntityType ?? "observation";
-  const entityId = job.request.targetEntityId;
+  const entityId = job.request.targetEntityId ?? crypto.randomUUID();
 
   // Stage 1 is always publishable; Stage 2 is locked until reveal
   const stage1 = parsed.stage1;
 
   // Publish research entry through research_api RPC
   // This creates an immutable revision with active revision pointer
-  const { error: publishError } = await supabase.schema('research_api').rpc("publish_research_revision", {
+  const { error: publishError } = await supabase.schema('research_api').rpc('publish_research_revision', {
+    p_workspace_id: job.workspace_id,
     p_entity_type: entityType,
     p_entity_id: entityId,
-    p_type: "investigation",
-    p_content: {
-      stage1,
-      stage2: null, // Stage 2 locked until reveal
-      sources: parsed.sources ?? [],
-      title: parsed.title,
-      safeSummary: parsed.safeSummary,
-    },
-    p_source_metadata: {
-      provider: "groq",
-      model: response.model,
-      usage: response.usage,
-      generatedAt: new Date().toISOString(),
-    },
+    p_stage1: parsed.stage1,
+    p_stage2: null, // Stage 2 locked until reveal
+    p_provenance: {},
+    p_provider: 'groq',
+    p_model: response.model,
+    p_prompt_version: '1',
+    p_schema_version: 1,
+    p_created_by: job.requested_by,
+    p_source_links: [],
+    p_activate: true,
   });
 
   if (publishError) {
