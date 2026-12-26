@@ -72,6 +72,9 @@ import { flowElementsSignature } from "@/features/playground/adapters/flow-sync"
 import { GraphControls } from "@/features/playground/components/graph-controls";
 import { PlaygroundBackground } from "@/features/playground/components/playground-background";
 import { PlaygroundBackgroundSelector } from "@/features/playground/components/playground-background-selector";
+import { Sphere3DSurface } from "@/features/playground/components/sphere-3d-surface";
+import { SphereExperienceSwitch } from "@/features/playground/components/sphere-experience-switch";
+import { useSphereExperience } from "@/features/playground/state/sphere-3d-store";
 import {
   edgeTypes,
   nodeTypes,
@@ -620,15 +623,18 @@ function PlaygroundSurface({
   const webRef = React.useRef<WebGraphSurfaceHandle>(null);
 
   const isWeb = view === "web";
+  const isSphere = view === "sphere";
+  const [sphereExperience] = useSphereExperience();
+  const sphere3D = isSphere && sphereExperience === "three-d";
   const persistedView = toPersistedViewKey(view);
 
   React.useEffect(() => {
     return useGraphViewStore.subscribe((state, previous) => {
       if (state.arrangeRequest === previous.arrangeRequest) return;
       if (isWeb) webRef.current?.resetLayout();
-      else setArrangeOpen(true);
+      else if (!sphere3D) setArrangeOpen(true);
     });
-  }, [isWeb]);
+  }, [isWeb, sphere3D]);
 
   // Web focus request: centre and zoom the requested node once it exists.
   React.useEffect(() => {
@@ -659,12 +665,27 @@ function PlaygroundSurface({
       if (event.key === "f" || event.key === "F") {
         event.preventDefault();
         if (isWeb) webRef.current?.fit();
-        else canvasRef.current?.fit();
+        else if (!sphere3D) canvasRef.current?.fit();
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [clearSelection, isWeb]);
+  }, [clearSelection, isWeb, sphere3D]);
+
+  const selectSphere3DNode = React.useCallback(
+    (node: GraphNode | null) => {
+      if (!node) {
+        clearSelection();
+        return;
+      }
+      setSelection({
+        type: "node",
+        entityId: node.id,
+        entityKind: node.entityKind,
+      });
+    },
+    [clearSelection, setSelection],
+  );
 
   const selectWebNode = React.useCallback(
     (node: GraphNode) => {
@@ -710,6 +731,13 @@ function PlaygroundSurface({
           onSelectEdge={selectWebEdge}
           onClearSelection={clearSelection}
         />
+      ) : sphere3D ? (
+        <Sphere3DSurface
+          nodes={webNodes}
+          edges={webEdges}
+          selection={selection}
+          onSelectNode={selectSphere3DNode}
+        />
       ) : (
         <CanvasFlowSurface
           ref={canvasRef}
@@ -725,8 +753,8 @@ function PlaygroundSurface({
 
       <div
         className={cn(
-          "pointer-events-none absolute right-3 z-30 flex items-center gap-2 sm:right-4",
-          view === "sphere"
+          "pointer-events-none absolute right-3 z-30 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-end gap-2 sm:right-4",
+          isSphere
             ? "top-[12.25rem] min-[1400px]:top-[9rem]"
             : "top-3 sm:top-4",
         )}
@@ -753,6 +781,7 @@ function PlaygroundSurface({
             </Button>
           </div>
         ) : null}
+        {isSphere ? <SphereExperienceSwitch /> : null}
         <PlaygroundBackgroundSelector className="pointer-events-auto" />
       </div>
 
@@ -852,7 +881,7 @@ function PlaygroundSurface({
           className="graph-hud-actions pointer-events-auto flex w-full flex-wrap items-center gap-1.5 sm:w-auto"
           data-testid="graph-hud-actions"
         >
-          {isWeb ? null : <GraphControls className="w-fit" />}
+          {isWeb || sphere3D ? null : <GraphControls className="w-fit" />}
           <Button
             type="button"
             variant="secondary"
@@ -866,23 +895,25 @@ function PlaygroundSurface({
             <Feather className="size-4" strokeWidth={1.7} aria-hidden="true" />
             Capture
           </Button>
-          <Button
-            type="button"
-            variant={drawingActive ? "default" : "secondary"}
-            size="sm"
-            className="h-10 shrink-0 gap-1.5 px-3.5"
-            data-testid="draw-self-string-button"
-            aria-pressed={drawingActive}
-            onClick={() => {
-              const current = useGraphSelectionStore.getState().selection;
-              startDrawing(current?.type === "node" ? current.entityId : null);
-            }}
-            aria-label="Draw a Self-String between two nodes"
-            title="Draw a Self-String between two nodes"
-          >
-            <Link2 className="size-4" strokeWidth={1.7} aria-hidden="true" />
-            Self-String
-          </Button>
+          {sphere3D ? null : (
+            <Button
+              type="button"
+              variant={drawingActive ? "default" : "secondary"}
+              size="sm"
+              className="h-10 shrink-0 gap-1.5 px-3.5"
+              data-testid="draw-self-string-button"
+              aria-pressed={drawingActive}
+              onClick={() => {
+                const current = useGraphSelectionStore.getState().selection;
+                startDrawing(current?.type === "node" ? current.entityId : null);
+              }}
+              aria-label="Draw a Self-String between two nodes"
+              title="Draw a Self-String between two nodes"
+            >
+              <Link2 className="size-4" strokeWidth={1.7} aria-hidden="true" />
+              Self-String
+            </Button>
+          )}
           <Button
             type="button"
             variant="secondary"
@@ -940,7 +971,7 @@ function PlaygroundSurface({
             <List className="size-4" strokeWidth={1.7} aria-hidden="true" />
             List
           </Button>
-          {isWeb ? null : (
+          {isWeb || sphere3D ? null : (
             <Button
               type="button"
               variant="secondary"
@@ -1151,6 +1182,8 @@ function PlaygroundQueryView() {
   const shell = useShell();
   const view: GraphView = shell.view;
   const setView = shell.setView;
+  const [sphereExperience] = useSphereExperience();
+  const sphere3D = view === "sphere" && sphereExperience === "three-d";
   const { query, data, raw, clusters, view: projectedView } =
     usePlaygroundProjection(view);
   const {
@@ -1484,7 +1517,7 @@ function PlaygroundQueryView() {
         ) : null}
       </div>
 
-      {data && view !== "web" ? (
+      {data && view !== "web" && !sphere3D ? (
         <SelfStringDrawLayer nodes={data.projection.nodes} />
       ) : null}
 

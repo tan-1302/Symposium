@@ -4038,6 +4038,52 @@ select,
   text-transform: uppercase;
 }
 
+/* ============================================================================
+   Experimental genuine 3D Sphere — DOM overlay anchors and container focus
+   ========================================================================== */
+
+.sphere3d-root:focus-visible {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--focus-ring) 62%, transparent);
+}
+
+.sphere3d-canvas {
+  display: block;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sphere3d-anchor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 24;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 130ms var(--ease-out-soft);
+  will-change: transform;
+}
+
+.sphere3d-anchor[data-visible="true"] {
+  opacity: 1;
+}
+
+.sphere3d-anchor .sphere3d-label-chip {
+  position: absolute;
+  top: 0;
+  left: 14px;
+  width: max-content;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.sphere3d-anchor[data-flip="true"] .sphere3d-label-chip {
+  left: auto;
+  right: 14px;
+}
+
 /* Theme-specific atmosphere restraint: Ember stays predominantly black with
    neutral orbital/grid detail; light themes soften the vignette slightly. */
 [data-theme="ember"] .playground-background-ambient {
@@ -4088,6 +4134,7 @@ select,
 @media (prefers-reduced-motion: reduce) {
   [data-pointer]::after,
   [data-slot="button"]::before,
+  .sphere3d-anchor,
   .web-graph-edge,
   .web-graph-node,
   .web-graph-node-body,
