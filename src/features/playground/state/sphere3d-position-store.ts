@@ -60,6 +60,29 @@ export function readSphere3DPositions(scopeKey: string | null): Sphere3DPosition
   }
 }
 
+/**
+ * Removes stored manual 3D positions for permanently deleted observations so
+ * stale layout overrides never survive a refresh.
+ */
+export function pruneSphere3DPositions(
+  scopeKey: string | null,
+  removedIds: readonly string[],
+): void {
+  if (!scopeKey || removedIds.length === 0 || typeof window === "undefined") {
+    return;
+  }
+  const current = readSphere3DPositions(scopeKey);
+  const next: Record<string, Sphere3DPoint> = { ...current };
+  let changed = false;
+  for (const id of removedIds) {
+    if (id in next) {
+      delete next[id];
+      changed = true;
+    }
+  }
+  if (changed) writeSphere3DPositions(scopeKey, next);
+}
+
 export function writeSphere3DPositions(
   scopeKey: string | null,
   positions: Sphere3DPositionMap,

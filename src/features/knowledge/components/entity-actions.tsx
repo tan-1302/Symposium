@@ -9,6 +9,7 @@ import {
   ArrowRight,
   ArrowUp,
   Pencil,
+  Trash2,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -30,14 +31,19 @@ export function selectionEntityRef(details: SelectionDetails): EntityRef {
     : { type: "connection", id: details.link.id };
 }
 
-/** Edit/archive actions shared by the desktop and mobile inspector. */
+/** Edit/archive/delete actions shared by the desktop and mobile inspector. */
 export function SelectionActions({ details }: { details: SelectionDetails }) {
+  const runtime = useApplicationRuntime();
   const openEdit = useKnowledgeEditorStore((state) => state.openEdit);
   const openArchive = useKnowledgeEditorStore((state) => state.openArchive);
+  const openDelete = useKnowledgeEditorStore((state) => state.openDelete);
   const entityRef = selectionEntityRef(details);
+  const canDeleteObservation =
+    details.type === "node" &&
+    runtime.knowledge.permanentDeletion.observations;
 
   return (
-    <div className="mt-4 flex gap-2">
+    <div className="mt-4 flex flex-wrap gap-2">
       <Button
         type="button"
         variant="secondary"
@@ -58,6 +64,19 @@ export function SelectionActions({ details }: { details: SelectionDetails }) {
         <Archive className="size-4" strokeWidth={1.75} aria-hidden="true" />
         Archive
       </Button>
+      {canDeleteObservation ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="w-full text-danger hover:text-danger"
+          data-testid="inspector-delete-observation"
+          onClick={() => openDelete(entityRef)}
+        >
+          <Trash2 className="size-4" strokeWidth={1.75} aria-hidden="true" />
+          Delete permanently
+        </Button>
+      ) : null}
     </div>
   );
 }

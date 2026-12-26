@@ -7,6 +7,7 @@ import {
   normalizeTags,
   parseContract,
   SymposiumError,
+  uuidSchema,
   versionedDeleteInputSchema,
   type IdempotencyOperation,
   type IdempotencyRecord,
@@ -15,6 +16,7 @@ import {
   type VersionedDeleteOptions,
 } from "@/domain/contracts";
 import { firstLineOfRichDoc, parseRichDoc } from "@/domain/content";
+import { isGenerationJobActive } from "@/domain/generation";
 import {
   GRAPH_PAGE_DEFAULT_LIMIT,
   KNOWLEDGE_SEARCH_LIMIT,
@@ -28,6 +30,8 @@ import {
   knowledgeSearchQuerySchema,
   knowledgeSearchResultSchema,
   layoutPatchInputSchema,
+  observationDeletePreviewSchema,
+  observationDeleteResultSchema,
   observationSchema,
   relationshipFallbackLabel,
   updateConnectionInputSchema,
@@ -46,6 +50,8 @@ import {
   type KnowledgeSearchResult,
   type LayoutPatchInput,
   type Observation,
+  type ObservationDeletePreview,
+  type ObservationDeleteResult,
   type SearchMatchField,
   type UpdateConnectionInput,
   type UpdateObservationInput,
@@ -1649,6 +1655,443 @@ export class MockGraphRepository implements GraphManagementRepository {
           archivedRelationshipIds: [],
         },
         "archive result",
+      );
+    } catch (error) {
+      await this.settleFailedTransaction(tx);
+      throw error;
+    }
+  }
+
+  /**
+   * Preview for permanent Observation / Self-Observation deletion. Lists every
+   * connected relationship (active and archived) that would be removed and
+   * counts the associated research, learning history, reference links,
+   * memberships, saved positions and blocking active generation jobs.
+   */
+  async previewObservationDelete(
+    id: UUID,
+    signal?: AbortSignal,
+  ): Promise<ObservationDeletePreview> {
+    abortIfNeeded(signal);
+    const obsId = parseContract(uuidSchema, id, "observation id");
+    const db = await this.open();
+    const record = await db.get("observations", obsId);
+    if (!record || record.workspaceId !== this.options.workspaceId) {
+      throw new SymposiumError("not_found", "Observation was not found.");
+    }
+
+    const memberRows = await db.getAllFromIndex(
+      "connectionMembers",
+      "by-observation",
+      [this.options.workspaceId, obsId],
+    );
+    const connectionIds = [
+      ...new Set(memberRows.map((row) => row.connectionId)),
+    ].sort((a, b) => a.localeCompare(b));
+    const connections: ConnectionRecord[] = [];
+    for (const connectionId of connectionIds) {
+      const connection = await db.get("connections", connectionId);
+      if (
+        connection &&
+        connection.workspaceId === this.options.workspaceId
+      ) {
+        connections.push(connection);
+      }
+    }
+
+    const scopes: Array<["observation" | "connection", UUID]> = [
+      ["observation", obsId],
+      ...connections.map(
+        (connection) =>
+          ["connection", connection.id] as ["connection", UUID],
+      ),
+    ];
+    let deletedResearchEntries = 0;
+    let deletedRevisions = 0;
+    let removedSourceLinks = 0;
+    let removedAttachments = 0;
+    let removedNoteLinks = 0;
+    let removedChecklistLinks = 0;
+    let removedCollectionLinks = 0;
+    let activeGenerationJobs = 0;
+    for (const [entityType, entityId] of scopes) {
+      const entries = await db.getAllFromIndex("researchEntries", "by-entity", [
+        this.options.workspaceId,
+        entityType,
+        entityId,
+      ]);
+      deletedResearchEntries += entries.length;
+      for (const entry of entries) {
+        removedAttachments += await db.countFromIndex(
+          "attachments",
+          "by-entity",
+          [this.options.workspaceId, "research_entry", entry.id],
+        );
+      }
+      deletedRevisions += await db.countFromIndex("revisions", "by-entity", [
+        this.options.workspaceId,
+        entityType,
+        entityId,
+      ]);
+      removedSourceLinks += await db.countFromIndex(
+        "sourceLinks",
+        "by-entity",
+        [this.options.workspaceId, entityType, entityId],
+      );
+      removedAttachments += await db.countFromIndex("attachments", "by-entity", [
+        this.options.workspaceId,
+        entityType,
+        entityId,
+      ]);
+      removedNoteLinks += await db.countFromIndex("noteEntities", "by-entity", [
+        this.options.workspaceId,
+        entityType,
+        entityId,
+      ]);
+      removedChecklistLinks += await db.countFromIndex(
+        "checklistItemEntities",
+        "by-entity",
+        [this.options.workspaceId, entityType, entityId],
+      );
+      removedCollectionLinks += await db.countFromIndex(
+        "collectionMembers",
+        "by-entity",
+        [this.options.workspaceId, entityType, entityId],
+      );
+      const jobs = await db.getAllFromIndex("generationJobs", "by-target", [
+        this.options.workspaceId,
+        entityType,
+        entityId,
+      ]);
+      activeGenerationJobs += jobs.filter((job) =>
+        isGenerationJobActive(job.state),
+      ).length;
+    }
+
+    const removedClusterMemberships = await db.countFromIndex(
+      "clusterMembers",
+      "by-observation",
+      [this.options.workspaceId, obsId],
+    );
+    const removedLayoutPositions = await db.countFromIndex(
+      "layoutPositions",
+      "by-observation",
+      [this.options.workspaceId, obsId],
+    );
+    const suggestions = await db.getAllFromIndex(
+      "suggestions",
+      "by-workspace",
+      this.options.workspaceId,
+    );
+    const connectionIdSet = new Set(connections.map((item) => item.id));
+    const removedSuggestions = suggestions.filter(
+      (suggestion) =>
+        suggestion.sourceObservationId === obsId ||
+        suggestion.targetObservationId === obsId ||
+        (suggestion.acceptedConnectionId !== null &&
+          connectionIdSet.has(suggestion.acceptedConnectionId)),
+    ).length;
+
+    return parseContract(
+      observationDeletePreviewSchema,
+      {
+        entityType: "observation",
+        entityId: record.id,
+        kind: record.kind,
+        title: record.title ?? null,
+        version: record.version,
+        affectedRelationships: connections.map((connection) => ({
+          id: connection.id,
+          kind: connection.kind,
+          title: connection.title ?? null,
+          memberIds: [...connection.memberIds],
+        })),
+        counts: {
+          affectedRelationships: connections.length,
+          deletedResearchEntries,
+          deletedRevisions,
+          removedSourceLinks,
+          removedAttachments,
+          removedNoteLinks,
+          removedChecklistLinks,
+          removedCollectionLinks,
+          removedClusterMemberships,
+          removedLayoutPositions,
+          removedSuggestions,
+          activeGenerationJobs,
+        },
+      },
+      "observation delete preview",
+    );
+  }
+
+  /**
+   * Permanently deletes an Observation or Self-Observation and everything
+   * structurally owned by it: incident Connections/Self-Strings (active and
+   * archived), their research entries, revisions, reveals, source links,
+   * attachments, association rows (notes, checklist items, collections,
+   * clusters), saved layout positions, suggestions and stale activity events.
+   * Other observations, notes, checklist items, collections, clusters, source
+   * library entries and workspace data are preserved. Active AI generation
+   * jobs block deletion until they are cancelled so no worker can publish into
+   * a deleted entity.
+   */
+  async deleteObservation(
+    id: UUID,
+    options: VersionedDeleteOptions,
+  ): Promise<ObservationDeleteResult> {
+    this.options.beforeWrite?.();
+    const obsId = parseContract(uuidSchema, id, "observation id");
+    const parsed = parseContract(
+      versionedDeleteInputSchema,
+      {
+        expectedVersion: options.expectedVersion,
+        idempotencyKey: options.idempotencyKey,
+      },
+      "observation delete",
+    );
+    const workspaceId = this.options.workspaceId;
+    const db = await this.open();
+    const tx = db.transaction(
+      [
+        "observations",
+        "connections",
+        "connectionMembers",
+        "researchEntries",
+        "revisions",
+        "reveals",
+        "sourceLinks",
+        "attachments",
+        "attachmentCleanup",
+        "noteEntities",
+        "checklistItemEntities",
+        "collectionMembers",
+        "clusterMembers",
+        "layoutPositions",
+        "suggestions",
+        "generationJobs",
+        "idempotency",
+        "activityEvents",
+      ],
+      "readwrite",
+    );
+    try {
+      const observationStore = tx.objectStore("observations");
+      const record = await observationStore.get(obsId);
+      if (!record || record.workspaceId !== workspaceId) {
+        throw new SymposiumError("not_found", "Observation was not found.");
+      }
+      if (record.version !== parsed.expectedVersion) {
+        throw new SymposiumError(
+          "conflict",
+          "The observation changed since the preview was loaded. Reload and try again.",
+        );
+      }
+
+      const memberStore = tx.objectStore("connectionMembers");
+      const memberRows = await memberStore
+        .index("by-observation")
+        .getAll([workspaceId, obsId]);
+      const connectionIds = [
+        ...new Set(memberRows.map((row) => row.connectionId)),
+      ].sort((a, b) => a.localeCompare(b));
+      const connectionStore = tx.objectStore("connections");
+      const connections: ConnectionRecord[] = [];
+      for (const connectionId of connectionIds) {
+        const connection = await connectionStore.get(connectionId);
+        if (connection && connection.workspaceId === workspaceId) {
+          connections.push(connection);
+        }
+      }
+      const deletedConnectionIds = connections.map((item) => item.id);
+      const deletedConnectionSet = new Set<UUID>(deletedConnectionIds);
+      const scopes: Array<["observation" | "connection", UUID]> = [
+        ["observation", obsId],
+        ...deletedConnectionIds.map(
+          (connectionId) =>
+            ["connection", connectionId] as ["connection", UUID],
+        ),
+      ];
+
+      const generationStore = tx.objectStore("generationJobs");
+      let activeGenerationJobs = 0;
+      for (const [entityType, entityId] of scopes) {
+        const jobs = await generationStore
+          .index("by-target")
+          .getAll([workspaceId, entityType, entityId]);
+        activeGenerationJobs += jobs.filter((job) =>
+          isGenerationJobActive(job.state),
+        ).length;
+      }
+      if (activeGenerationJobs > 0) {
+        throw new SymposiumError(
+          "conflict",
+          `This observation has ${activeGenerationJobs} active AI generation ${activeGenerationJobs === 1 ? "job" : "jobs"} for it or its connected relationships. Cancel them before deleting.`,
+        );
+      }
+
+      const removedIds = new Set<UUID>([obsId, ...deletedConnectionIds]);
+      const removedResearchIds = new Set<UUID>();
+      const attachmentStore = tx.objectStore("attachments");
+      const cleanupStore = tx.objectStore("attachmentCleanup");
+      const deleteAttachments = async (
+        entityType: string,
+        entityId: UUID,
+      ): Promise<void> => {
+        const attachments = await attachmentStore
+          .index("by-entity")
+          .getAll([workspaceId, entityType, entityId]);
+        for (const attachment of attachments) {
+          const cleanupKeys = await cleanupStore
+            .index("by-attachment")
+            .getAllKeys([workspaceId, attachment.id]);
+          for (const key of cleanupKeys) {
+            await cleanupStore.delete(key);
+          }
+          await attachmentStore.delete(attachment.id);
+        }
+      };
+
+      const researchStore = tx.objectStore("researchEntries");
+      for (const [entityType, entityId] of scopes) {
+        const entries = await researchStore
+          .index("by-entity")
+          .getAll([workspaceId, entityType, entityId]);
+        for (const entry of entries) {
+          await deleteAttachments("research_entry", entry.id);
+          await researchStore.delete(entry.id);
+          removedResearchIds.add(entry.id);
+        }
+      }
+
+      const revisionStore = tx.objectStore("revisions");
+      const revealStore = tx.objectStore("reveals");
+      const sourceLinkStore = tx.objectStore("sourceLinks");
+      const noteEntityStore = tx.objectStore("noteEntities");
+      const checklistEntityStore = tx.objectStore("checklistItemEntities");
+      const collectionMemberStore = tx.objectStore("collectionMembers");
+      for (const [entityType, entityId] of scopes) {
+        const scope: [UUID, string, UUID] = [workspaceId, entityType, entityId];
+        for (const key of await revisionStore
+          .index("by-entity")
+          .getAllKeys(scope)) {
+          await revisionStore.delete(key);
+        }
+        for (const key of await sourceLinkStore
+          .index("by-entity")
+          .getAllKeys(scope)) {
+          await sourceLinkStore.delete(key);
+        }
+        for (const key of await noteEntityStore
+          .index("by-entity")
+          .getAllKeys(scope)) {
+          await noteEntityStore.delete(key);
+        }
+        for (const key of await checklistEntityStore
+          .index("by-entity")
+          .getAllKeys(scope)) {
+          await checklistEntityStore.delete(key);
+        }
+        for (const key of await collectionMemberStore
+          .index("by-entity")
+          .getAllKeys(scope)) {
+          await collectionMemberStore.delete(key);
+        }
+        await deleteAttachments(entityType, entityId);
+      }
+
+      const revealRecords = await revealStore.getAll();
+      for (const reveal of revealRecords) {
+        if (
+          reveal.workspaceId === workspaceId &&
+          scopes.some(
+            ([entityType, entityId]) =>
+              reveal.entityType === entityType && reveal.entityId === entityId,
+          )
+        ) {
+          await revealStore.delete(reveal.key);
+        }
+      }
+
+      const clusterMemberStore = tx.objectStore("clusterMembers");
+      for (const key of await clusterMemberStore
+        .index("by-observation")
+        .getAllKeys([workspaceId, obsId])) {
+        await clusterMemberStore.delete(key);
+      }
+      const layoutPositionStore = tx.objectStore("layoutPositions");
+      for (const key of await layoutPositionStore
+        .index("by-observation")
+        .getAllKeys([workspaceId, obsId])) {
+        await layoutPositionStore.delete(key);
+      }
+
+      const suggestionStore = tx.objectStore("suggestions");
+      const suggestions = await suggestionStore
+        .index("by-workspace")
+        .getAll(workspaceId);
+      for (const suggestion of suggestions) {
+        if (
+          suggestion.sourceObservationId === obsId ||
+          suggestion.targetObservationId === obsId ||
+          (suggestion.acceptedConnectionId !== null &&
+            deletedConnectionSet.has(suggestion.acceptedConnectionId))
+        ) {
+          await suggestionStore.delete(suggestion.id);
+        }
+      }
+
+      for (const connectionId of deletedConnectionIds) {
+        for (const key of await memberStore
+          .index("by-connection")
+          .getAllKeys([workspaceId, connectionId])) {
+          await memberStore.delete(key);
+        }
+        await connectionStore.delete(connectionId);
+      }
+      for (const key of await memberStore
+        .index("by-observation")
+        .getAllKeys([workspaceId, obsId])) {
+        await memberStore.delete(key);
+      }
+
+      const idempotencyStore = tx.objectStore("idempotency");
+      const idempotencyRecords = await idempotencyStore
+        .index("by-workspace")
+        .getAll(workspaceId);
+      for (const idempotencyRecord of idempotencyRecords) {
+        if (
+          removedIds.has(idempotencyRecord.resultId) ||
+          removedResearchIds.has(idempotencyRecord.resultId)
+        ) {
+          await idempotencyStore.delete(idempotencyRecord.scopeKey);
+        }
+      }
+
+      const activityStore = tx.objectStore("activityEvents");
+      const activityRecords = await activityStore
+        .index("by-workspace")
+        .getAll(workspaceId);
+      for (const event of activityRecords) {
+        if (
+          removedIds.has(event.entityId) ||
+          removedResearchIds.has(event.entityId)
+        ) {
+          await activityStore.delete(event.id);
+        }
+      }
+
+      await observationStore.delete(obsId);
+      await tx.done;
+
+      return parseContract(
+        observationDeleteResultSchema,
+        {
+          entityType: "observation",
+          entityId: obsId,
+          deletedRelationshipIds: deletedConnectionIds,
+        },
+        "observation delete result",
       );
     } catch (error) {
       await this.settleFailedTransaction(tx);

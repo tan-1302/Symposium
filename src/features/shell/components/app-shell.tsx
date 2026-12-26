@@ -2,6 +2,7 @@
 
 import { GlassPointer } from "@/components/ui/glass-pointer";
 import { KnowledgeEditorSheet } from "@/features/knowledge/components/knowledge-editor-sheet";
+import { KnowledgeStatusToast } from "@/features/knowledge/components/knowledge-status-toast";
 import { AppSidebar } from "@/features/shell/components/app-sidebar";
 import { AppToolbar } from "@/features/shell/components/app-toolbar";
 import { InspectorPanel } from "@/features/shell/components/inspector-panel";
@@ -47,6 +48,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <MobileInspectorSheet />
       <KnowledgeEditorSheet />
+      <KnowledgeStatusToast />
     </div>
   );
 }

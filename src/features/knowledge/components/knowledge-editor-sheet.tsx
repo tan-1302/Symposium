@@ -12,6 +12,7 @@ import {
 
 import { ArchiveEntityPanel } from "@/features/knowledge/components/archive-entity-panel";
 import { CreateEntityPanel } from "@/features/knowledge/components/create-entity-panel";
+import { DeleteObservationPanel } from "@/features/knowledge/components/delete-observation-panel";
 import { EditEntityPanel } from "@/features/knowledge/components/edit-entity-panel";
 import { useKnowledgeEditorStore } from "@/features/knowledge/state/knowledge-editor-store";
 
@@ -22,20 +23,24 @@ import { useKnowledgeEditorStore } from "@/features/knowledge/state/knowledge-ed
 export function KnowledgeEditorSheet() {
   const intent = useKnowledgeEditorStore((state) => state.intent);
   const archiveRef = useKnowledgeEditorStore((state) => state.archiveRef);
+  const deleteRef = useKnowledgeEditorStore((state) => state.deleteRef);
   const close = useKnowledgeEditorStore((state) => state.close);
   const closeArchive = useKnowledgeEditorStore((state) => state.closeArchive);
+  const closeDelete = useKnowledgeEditorStore((state) => state.closeDelete);
 
   const guard = React.useRef<(() => boolean) | null>(null);
-  const intentKey = archiveRef
-    ? `archive:${archiveRef.type}:${archiveRef.id}`
-    : intent
-      ? intent.mode === "create"
-        ? `create:${intent.kind}:${intent.seedTitle ?? ""}`
-        : `edit:${intent.entityRef.type}:${intent.entityRef.id}`
-      : "closed";
+  const intentKey = deleteRef
+    ? `delete:${deleteRef.type}:${deleteRef.id}`
+    : archiveRef
+      ? `archive:${archiveRef.type}:${archiveRef.id}`
+      : intent
+        ? intent.mode === "create"
+          ? `create:${intent.kind}:${intent.seedTitle ?? ""}`
+          : `edit:${intent.entityRef.type}:${intent.entityRef.id}`
+        : "closed";
   const [promptFor, setPromptFor] = React.useState<string | null>(null);
 
-  const open = intent !== null || archiveRef !== null;
+  const open = intent !== null || archiveRef !== null || deleteRef !== null;
   const discardPrompt = promptFor === intentKey;
 
   const registerDirtyGuard = React.useCallback(
@@ -50,7 +55,8 @@ export function KnowledgeEditorSheet() {
     guard.current = null;
     close();
     closeArchive();
-  }, [close, closeArchive]);
+    closeDelete();
+  }, [close, closeArchive, closeDelete]);
 
   const requestClose = React.useCallback(() => {
     if (guard.current?.()) {
@@ -60,17 +66,21 @@ export function KnowledgeEditorSheet() {
     dismiss();
   }, [dismiss, intentKey]);
 
-  const title = archiveRef
-    ? "Archive preview"
-    : intent?.mode === "edit"
-      ? "Edit knowledge"
-      : "Create knowledge";
+  const title = deleteRef
+    ? "Delete knowledge permanently"
+    : archiveRef
+      ? "Archive preview"
+      : intent?.mode === "edit"
+        ? "Edit knowledge"
+        : "Create knowledge";
 
-  const description = archiveRef
-    ? "Review affected relationships and preserved records before archiving."
-    : intent?.mode === "edit"
-      ? "Manual edits reuse the shared validation schemas and expected-version checks."
-      : "Manual knowledge capture. No AI provider is called in this milestone.";
+  const description = deleteRef
+    ? "Review exactly what will be permanently deleted, then confirm."
+    : archiveRef
+      ? "Review affected relationships and preserved records before archiving."
+      : intent?.mode === "edit"
+        ? "Manual edits reuse the shared validation schemas and expected-version checks."
+        : "Manual knowledge capture. No AI provider is called in this milestone.";
 
   return (
     <Sheet
@@ -97,9 +107,11 @@ export function KnowledgeEditorSheet() {
             <p className="label-mono truncate text-subtle-foreground">
               {intent?.mode === "create"
                 ? "Manual · no provider"
-                : archiveRef
-                  ? "Preserved history"
-                  : "Expected-version edit"}
+                : deleteRef
+                  ? "Permanent · irreversible"
+                  : archiveRef
+                    ? "Preserved history"
+                    : "Expected-version edit"}
             </p>
           </div>
         </div>
@@ -134,7 +146,13 @@ export function KnowledgeEditorSheet() {
           </div>
         ) : null}
 
-        {archiveRef ? (
+        {deleteRef ? (
+          <DeleteObservationPanel
+            key={`delete:${deleteRef.type}:${deleteRef.id}`}
+            entityRef={deleteRef}
+            onClose={dismiss}
+          />
+        ) : archiveRef ? (
           <ArchiveEntityPanel
             key={`${archiveRef.type}:${archiveRef.id}`}
             entityRef={archiveRef}

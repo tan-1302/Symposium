@@ -27,6 +27,7 @@ interface KnowledgeEditorState {
     | { readonly mode: "edit"; readonly entityRef: EntityRef }
     | null;
   archiveRef: EntityRef | null;
+  deleteRef: EntityRef | null;
   focusRequest: FocusRequest | null;
   openCreate: (
     kind?: KnowledgeEntityKind,
@@ -36,8 +37,10 @@ interface KnowledgeEditorState {
   setCreateKind: (kind: KnowledgeEntityKind) => void;
   openEdit: (entityRef: EntityRef) => void;
   openArchive: (entityRef: EntityRef) => void;
+  openDelete: (entityRef: EntityRef) => void;
   close: () => void;
   closeArchive: () => void;
+  closeDelete: () => void;
   requestFocus: (entityId: string) => void;
   clearFocusRequest: (token: number) => void;
 }
@@ -47,6 +50,7 @@ let focusToken = 0;
 export const useKnowledgeEditorStore = create<KnowledgeEditorState>()((set) => ({
   intent: null,
   archiveRef: null,
+  deleteRef: null,
   focusRequest: null,
   openCreate: (kind = "observation", seedMemberIds = [], seedTitle) =>
     set({
@@ -58,16 +62,27 @@ export const useKnowledgeEditorStore = create<KnowledgeEditorState>()((set) => (
           ? { seedTitle: seedTitle.trim().slice(0, 180) }
           : {}),
       },
+      archiveRef: null,
+      deleteRef: null,
     }),
   setCreateKind: (kind) =>
     set((state) => {
       if (state.intent?.mode !== "create") return state;
       return { intent: { ...state.intent, kind } };
     }),
-  openEdit: (entityRef) => set({ intent: { mode: "edit", entityRef } }),
-  openArchive: (archiveRef) => set({ archiveRef }),
+  openEdit: (entityRef) =>
+    set({
+      intent: { mode: "edit", entityRef },
+      archiveRef: null,
+      deleteRef: null,
+    }),
+  openArchive: (archiveRef) =>
+    set({ archiveRef, deleteRef: null, intent: null }),
+  openDelete: (deleteRef) =>
+    set({ deleteRef, archiveRef: null, intent: null }),
   close: () => set({ intent: null }),
   closeArchive: () => set({ archiveRef: null }),
+  closeDelete: () => set({ deleteRef: null }),
   requestFocus: (entityId) =>
     set({ focusRequest: { entityId, token: ++focusToken } }),
   clearFocusRequest: (token) =>

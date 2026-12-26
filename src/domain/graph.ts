@@ -374,6 +374,59 @@ export const archiveResultSchema = z
 
 export type ArchiveResult = z.infer<typeof archiveResultSchema>;
 
+/**
+ * Permanent observation deletion preview/result (demo adapters only; the
+ * accepted HTTP backend exposes archive only). Counts describe exactly what
+ * is removed when an Observation or Self-Observation is permanently deleted.
+ */
+export const observationDeleteCountsSchema = z
+  .object({
+    affectedRelationships: z.number().int().nonnegative(),
+    deletedResearchEntries: z.number().int().nonnegative(),
+    deletedRevisions: z.number().int().nonnegative(),
+    removedSourceLinks: z.number().int().nonnegative(),
+    removedAttachments: z.number().int().nonnegative(),
+    removedNoteLinks: z.number().int().nonnegative(),
+    removedChecklistLinks: z.number().int().nonnegative(),
+    removedCollectionLinks: z.number().int().nonnegative(),
+    removedClusterMemberships: z.number().int().nonnegative(),
+    removedLayoutPositions: z.number().int().nonnegative(),
+    removedSuggestions: z.number().int().nonnegative(),
+    activeGenerationJobs: z.number().int().nonnegative(),
+  })
+  .strict();
+export type ObservationDeleteCounts = z.infer<
+  typeof observationDeleteCountsSchema
+>;
+
+export const observationDeletePreviewSchema = z
+  .object({
+    entityType: z.literal("observation"),
+    entityId: uuidSchema,
+    kind: z.enum(observationKinds),
+    title: titleSchema.nullable(),
+    version: versionSchema,
+    affectedRelationships: z
+      .array(archiveRelationshipSummarySchema)
+      .max(200),
+    counts: observationDeleteCountsSchema,
+  })
+  .strict();
+export type ObservationDeletePreview = z.infer<
+  typeof observationDeletePreviewSchema
+>;
+
+export const observationDeleteResultSchema = z
+  .object({
+    entityType: z.literal("observation"),
+    entityId: uuidSchema,
+    deletedRelationshipIds: z.array(uuidSchema).max(200),
+  })
+  .strict();
+export type ObservationDeleteResult = z.infer<
+  typeof observationDeleteResultSchema
+>;
+
 export const searchMatchFields = [
   "title",
   "safeSummary",

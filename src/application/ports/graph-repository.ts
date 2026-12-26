@@ -21,6 +21,8 @@ import type {
   KnowledgeSearchResult,
   LayoutPatchInput,
   Observation,
+  ObservationDeletePreview,
+  ObservationDeleteResult,
   UpdateConnectionInput,
   UpdateObservationInput,
 } from "@/domain/graph";
@@ -103,6 +105,19 @@ export interface GraphManagementRepository extends GraphRepository {
     id: UUID,
     options: VersionedDeleteOptions,
   ): Promise<ArchiveResult>;
+  /**
+   * Optional permanent observation deletion (demo adapter only). The accepted
+   * HTTP backend exposes archive only and omits these methods; callers fail
+   * closed instead of disguising archive as permanent deletion.
+   */
+  previewObservationDelete?(
+    id: UUID,
+    signal?: AbortSignal,
+  ): Promise<ObservationDeletePreview>;
+  deleteObservation?(
+    id: UUID,
+    options: VersionedDeleteOptions,
+  ): Promise<ObservationDeleteResult>;
   search(
     query: KnowledgeSearchQuery,
     signal?: AbortSignal,

@@ -15,6 +15,8 @@ import type {
   CreateObservationInput,
   KnowledgeSearchResult,
   Observation,
+  ObservationDeletePreview,
+  ObservationDeleteResult,
   UpdateConnectionInput,
   UpdateObservationInput,
 } from "@/domain/graph";
@@ -43,6 +45,19 @@ export const knowledgeArchiveKey = (
     userId,
     entityRef.type,
     entityRef.id,
+  ] as const;
+
+export const knowledgeDeletePreviewKey = (
+  workspaceId: string,
+  userId: string,
+  observationId: string,
+) =>
+  [
+    "knowledge-delete-preview",
+    workspaceId,
+    userId,
+    "observation",
+    observationId,
   ] as const;
 
 export const knowledgeSearchKey = (
@@ -119,13 +134,100 @@ export function useKnowledgeMutations() {
     onSuccess: () => invalidateKnowledgeState(queryClient),
   });
 
+  /**
+   * Permanent observation / self-observation deletion (demo adapters only).
+   * Removes deleted entity caches, then invalidates every query so all
+   * Playground views, search results, entity lists, backlinks, research,
+   * clusters, suggestions and generation state refresh from source.
+   */
+  const deleteObservation = useMutation({
+    mutationFn: (variables: {
+      observationId: string;
+      expectedVersion: number;
+    }): Promise<ObservationDeleteResult> =>
+      knowledge.deleteObservation(variables.observationId, {
+        expectedVersion: variables.expectedVersion,
+      }),
+    onSuccess: async (result, variables) => {
+      const { workspaceId, userId } = runtime.session;
+      queryClient.removeQueries({
+        queryKey: knowledgeEntityKey(workspaceId, userId, {
+          type: "observation",
+          id: variables.observationId,
+        }),
+      });
+      queryClient.removeQueries({
+        queryKey: knowledgeArchiveKey(workspaceId, userId, {
+          type: "observation",
+          id: variables.observationId,
+        }),
+      });
+      queryClient.removeQueries({
+        queryKey: knowledgeDeletePreviewKey(
+          workspaceId,
+          userId,
+          variables.observationId,
+        ),
+      });
+      for (const relationshipId of result.deletedRelationshipIds) {
+        queryClient.removeQueries({
+          queryKey: knowledgeEntityKey(workspaceId, userId, {
+            type: "connection",
+            id: relationshipId,
+          }),
+        });
+        queryClient.removeQueries({
+          queryKey: knowledgeArchiveKey(workspaceId, userId, {
+            type: "connection",
+            id: relationshipId,
+          }),
+        });
+      }
+      // Broad invalidation refreshes Canvas/Web/Focus/Cluster/Sphere
+      // projections, workspace search, accessible entity lists, notes and
+      // checklist backlinks, collections, clusters, suggestions, generation
+      // jobs and activity counters.
+      await queryClient.invalidateQueries();
+    },
+  });
+
   return {
     createObservation,
     createConnection,
     updateObservation,
     updateConnection,
     archive,
+    deleteObservation,
   };
+}
+
+export function useObservationDeletePreview(
+  entityRef: EntityRef | null,
+  enabled = true,
+) {
+  const runtime = useApplicationRuntime();
+  const session = runtime.session;
+
+  return useQuery<ObservationDeletePreview>({
+    queryKey:
+      entityRef?.type === "observation"
+        ? knowledgeDeletePreviewKey(
+            session.workspaceId,
+            session.userId,
+            entityRef.id,
+          )
+        : (["knowledge-delete-preview", "none"] as const),
+    enabled:
+      enabled &&
+      entityRef?.type === "observation" &&
+      runtime.knowledge.permanentDeletion.observations,
+    queryFn: async ({ signal }) => {
+      if (!entityRef || entityRef.type !== "observation") {
+        throw new Error("No observation was requested.");
+      }
+      return runtime.knowledge.previewObservationDelete(entityRef.id, signal);
+    },
+  });
 }
 
 export function useEntityDetail(entityRef: EntityRef | null) {

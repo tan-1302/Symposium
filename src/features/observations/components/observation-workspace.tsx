@@ -60,6 +60,7 @@ import {
   revealStateLabel,
 } from "@/features/observations/workspace-model";
 import { useKnowledgeEditorStore } from "@/features/knowledge/state/knowledge-editor-store";
+import { ObservationActionsMenu } from "@/features/knowledge/components/observation-actions-menu";
 import { usePlaygroundGraph } from "@/features/playground/queries/use-playground-graph";
 import { useGraphSelectionStore } from "@/features/playground/state/graph-selection-store";
 import type { ResearchEntryType } from "@/features/research/document-model";
@@ -582,6 +583,11 @@ export function ObservationWorkspace({ id }: { id: string }) {
               <Pencil className="size-4" strokeWidth={1.75} aria-hidden="true" />
               Edit details
             </Button>
+            <ObservationActionsMenu
+              entityRef={entityRef}
+              archived={archived}
+              kindLabel={kindLabel}
+            />
           </div>
         </div>
       </header>

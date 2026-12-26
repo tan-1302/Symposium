@@ -24,6 +24,8 @@ import type {
   KnowledgeSearchResult,
   LayoutPatchInput,
   Observation,
+  ObservationDeletePreview,
+  ObservationDeleteResult,
   UpdateConnectionInput,
   UpdateObservationInput,
 } from "@/domain/graph";
@@ -107,6 +109,12 @@ export interface PlaygroundDataOptions extends GraphProjectionOptions {
 
 export interface KnowledgeServiceApi {
   readonly session: AppSession;
+  /**
+   * Whether the connected adapter supports genuine permanent observation
+   * deletion. API mode stays false until the backend adds a delete RPC; the
+   * UI never substitutes archive for deletion.
+   */
+  readonly permanentDeletion: { readonly observations: boolean };
   getPlaygroundData(options?: PlaygroundDataOptions): Promise<PlaygroundData>;
   getObservation(id: string, signal?: AbortSignal): Promise<Observation>;
   getConnection(id: string, signal?: AbortSignal): Promise<Connection>;
@@ -128,6 +136,14 @@ export interface KnowledgeServiceApi {
     entityRef: EntityRef,
     options: VersionedDeleteOptions,
   ): Promise<ArchiveResult>;
+  previewObservationDelete(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<ObservationDeletePreview>;
+  deleteObservation(
+    id: string,
+    options: VersionedDeleteOptions,
+  ): Promise<ObservationDeleteResult>;
   search(
     query: KnowledgeSearchQuery,
     signal?: AbortSignal,
@@ -351,6 +367,38 @@ export class KnowledgeService implements KnowledgeServiceApi {
     return entityRef.type === "observation"
       ? this.ports.graph.archiveObservation(entityRef.id, options)
       : this.ports.graph.archiveConnection(entityRef.id, options);
+  }
+
+  get permanentDeletion(): { readonly observations: boolean } {
+    return {
+      observations: typeof this.ports.graph.deleteObservation === "function",
+    };
+  }
+
+  async previewObservationDelete(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<ObservationDeletePreview> {
+    if (!this.ports.graph.previewObservationDelete) {
+      throw new SymposiumError(
+        "unsupported",
+        "Permanent observation deletion is not supported by the connected API backend. Use Archive to keep a recoverable copy.",
+      );
+    }
+    return this.ports.graph.previewObservationDelete(id, signal);
+  }
+
+  async deleteObservation(
+    id: string,
+    options: VersionedDeleteOptions,
+  ): Promise<ObservationDeleteResult> {
+    if (!this.ports.graph.deleteObservation) {
+      throw new SymposiumError(
+        "unsupported",
+        "Permanent observation deletion is not supported by the connected API backend. Use Archive to keep a recoverable copy.",
+      );
+    }
+    return this.ports.graph.deleteObservation(id, options);
   }
 
   async search(
