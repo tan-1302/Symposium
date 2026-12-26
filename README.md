@@ -317,9 +317,7 @@ Tanishq · Tiya · Charan · Anshuman · Ayush · Aarav · Mahit · Tina · Moks
 
 ## Links
 
-- **Live demo (playground):** https://symposium-tan.netlify.app/playground
-- **Devpost submission document:** https://gofile.io/d/1oCiwwDT
-
+- **Live demo (playground):** https://symposium-tan.netlify.app
 ---
 
 ## Closing
