@@ -120,7 +120,7 @@ function setCodeText(block: TipTapNode, code: string): TipTapNode {
 }
 
 function moveButtonClass() {
-  return "inline-flex size-8 items-center justify-center rounded-full text-subtle-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-35";
+  return "pointer-lit relative inline-flex size-8 items-center justify-center rounded-full border border-transparent text-subtle-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-35";
 }
 
 function AddBlockButton({
@@ -135,7 +135,7 @@ function AddBlockButton({
   disabled?: boolean;
 }) {
   return (
-    <button
+    <button data-pointer=""
       type="button"
       aria-label={ariaLabel}
       disabled={disabled}
@@ -192,7 +192,7 @@ function NodeMoveControls({
 }) {
   return (
     <div className="flex items-center gap-0.5">
-      <button
+      <button data-pointer=""
         type="button"
         disabled={disabled || !canMoveUp}
         aria-label={`Move ${label} up`}
@@ -202,7 +202,7 @@ function NodeMoveControls({
       >
         <ArrowUp className="size-4" aria-hidden="true" />
       </button>
-      <button
+      <button data-pointer=""
         type="button"
         disabled={disabled || !canMoveDown}
         aria-label={`Move ${label} down`}
@@ -212,7 +212,7 @@ function NodeMoveControls({
       >
         <ArrowDown className="size-4" aria-hidden="true" />
       </button>
-      <button
+      <button data-pointer=""
         type="button"
         disabled={disabled}
         aria-label={`Delete ${label}`}
@@ -263,7 +263,7 @@ function NestedParagraphList({
         ))
       )}
       <div>
-        <button
+        <button data-pointer=""
           type="button"
           disabled={disabled}
           aria-label={`Add paragraph to ${labelPrefix}`}
@@ -419,7 +419,7 @@ function BlockNodeEditor({
                 <span className="pt-2 text-ui-sm text-subtle-foreground">
                   {block.type === "orderedList"
                     ? `${(Number(block.attrs?.start) || 1) + itemIndex}.`
-                    : "•"}
+                    : "â€¢"}
                 </span>
                 <div className="min-w-0 flex-1">
                   <NestedParagraphList
@@ -439,7 +439,7 @@ function BlockNodeEditor({
                     ensureNonEmpty={false}
                   />
                 </div>
-                <button
+                <button data-pointer=""
                   type="button"
                   disabled={disabled || (block.content?.length ?? 0) <= 1}
                   aria-label={`Remove ${itemLabel}`}
@@ -881,7 +881,7 @@ export function ResearchBlockEditor({
               onChange={(event) => setSelectedImageId(event.target.value)}
               className="glass-inset h-8 max-w-64 rounded-full px-3 text-caption text-foreground outline-none focus-ring"
             >
-              <option value="">Choose uploaded image…</option>
+              <option value="">Choose uploaded imageâ€¦</option>
               {readyImages.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.filename}
@@ -918,7 +918,7 @@ export function ResearchBlockEditor({
               onChange={(event) => setSelectedEntityKey(event.target.value)}
               className="glass-inset h-8 max-w-64 rounded-full px-3 text-caption text-foreground outline-none focus-ring"
             >
-              <option value="">Choose entity reference…</option>
+              <option value="">Choose entity referenceâ€¦</option>
               {entityReferenceOptions.map((option) => {
                 const key = `${option.entityRef.type}:${option.entityRef.id}`;
                 return (

@@ -39,16 +39,18 @@ export function ViewSwitcher() {
           <button
             key={item.value}
             type="button"
+            data-glass=""
+            data-pointer=""
             onClick={() => setView(item.value)}
             aria-pressed={active}
             title={item.description}
             className={cn(
-              "relative z-10 h-9 min-w-0 flex-1 rounded-[9px] font-mono text-[10.5px] font-semibold tracking-[0.1em] uppercase outline-none",
-              "transition-[color,transform] duration-200 ease-[var(--ease-out-soft)]",
+              "pointer-lit relative z-10 h-9 min-w-0 flex-1 rounded-[9px] border border-transparent font-mono text-[10.5px] font-semibold tracking-[0.1em] uppercase outline-none",
+              "transition-[color,transform,background-color,border-color,box-shadow] duration-200 ease-[var(--ease-out-soft)]",
               "focus-ring active:scale-[0.97]",
               active
                 ? "text-foreground"
-                : "text-muted-foreground hover:text-foreground",
+                : "text-muted-foreground hover:bg-[var(--button-ghost-hover)] hover:text-foreground",
             )}
           >
             {item.label}

@@ -60,7 +60,7 @@ describe("theme registry", () => {
     expect(themeMeta("obsidian").preview.canvas).toBe("#000000");
     expect(themeMeta("pearl").preview.canvas).toBe("#FFFFFF");
     expect(themeMeta("sand").preview.canvas).toBe("#E5D3B8");
-    expect(themeMeta("ember").preview.accent).toBe("#FF7835");
+    expect(themeMeta("ember").preview.accent).toBe("#FF681C");
     expect(themeMeta("glacier").preview.accent).toBe("#236C9B");
     expect(themeMeta("oxford").preview.accent).toBe("#CBA56E");
     expect(themeMeta("rose").preview.accent).toBe("#96394F");

@@ -75,7 +75,7 @@ export const THEMES = [
       raised: "#242424",
       ink: "#ECECEC",
       muted: "#999999",
-      accent: "#FF7835",
+      accent: "#FF681C",
     },
   },
   {

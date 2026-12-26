@@ -284,9 +284,9 @@ async function verifyThemes(browser, harness) {
     if (theme.value === "obsidian") assert.equal(normaliseHex(t.canvas), "#000000");
     if (theme.value === "pearl") assert.equal(normaliseHex(t.canvas), "#FFFFFF");
     if (theme.value === "sand") assert.equal(normaliseHex(t.canvas), "#E5D3B8");
-    // Ember remains predominantly black with a restrained orange accent.
+    // Ember remains predominantly black with a punchier volcanic orange accent.
     if (theme.value === "ember") {
-      assert.equal(normaliseHex(t.accent), "#FF7835");
+      assert.equal(normaliseHex(t.accent), "#FF681C");
       assert.equal(normaliseHex(t.primaryFill), "#E4E4E4");
       assert.equal(normaliseHex(t.secondaryFill), "#242424");
     }
@@ -1234,10 +1234,10 @@ async function verifyWebGraph(browser, harness) {
       accent: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(),
     };
   });
-  assert.equal(normaliseHex(emberState.accent), "#FF7835");
+  assert.equal(normaliseHex(emberState.accent), "#FF681C");
   assert.notEqual(
     emberState.nodeStroke.replace(/\s/g, ""),
-    "rgb(255,120,53)",
+    "rgb(255,104,28)",
     "Unselected Ember nodes remain silver/charcoal",
   );
   await page.screenshot({ path: path.join(evidenceDir, "web-graph-ember.png") });
@@ -1279,14 +1279,14 @@ async function verifyWebGraph(browser, harness) {
   });
   assert.equal(
     emberSelected.relatedEdge.replace(/\s/g, ""),
-    "rgb(255,120,53)",
-    "Ember selected path uses the restrained orange accent",
+    "rgb(255,104,28)",
+    "Ember selected path uses the stronger orange accent",
   );
   assert.ok(
     emberSelected.otherEdge && !emberSelected.otherEdge.includes("255"),
     "Unrelated Ember edges stay neutral",
   );
-  assert.equal(emberSelected.selectedNode.replace(/\s/g, ""), "rgb(255,120,53)");
+  assert.equal(emberSelected.selectedNode.replace(/\s/g, ""), "rgb(255,104,28)");
   await page.screenshot({
     path: path.join(evidenceDir, "web-graph-ember-selected.png"),
   });

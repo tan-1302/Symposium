@@ -26,7 +26,7 @@ const MARKS = [
 ] as const;
 
 function iconButtonClass() {
-  return "inline-flex size-8 items-center justify-center rounded-full border border-transparent text-ui-sm text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-40";
+  return "pointer-lit relative inline-flex size-8 items-center justify-center rounded-full border border-transparent text-ui-sm text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-40";
 }
 
 export function InlineEditor({
@@ -103,7 +103,7 @@ export function InlineEditor({
                 {MARKS.map((mark) => {
                   const active = marks.some((item) => item.type === mark.type);
                   return (
-                    <button
+                    <button data-pointer=""
                       key={mark.type}
                       type="button"
                       disabled={disabled}
@@ -123,7 +123,7 @@ export function InlineEditor({
                     </button>
                   );
                 })}
-                <button
+                <button data-pointer=""
                   type="button"
                   disabled={disabled}
                   aria-label={
@@ -145,7 +145,7 @@ export function InlineEditor({
                 >
                   Link
                 </button>
-                <button
+                <button data-pointer=""
                   type="button"
                   disabled={disabled}
                   aria-label="Remove text segment"
@@ -160,7 +160,7 @@ export function InlineEditor({
                 value={text}
                 disabled={disabled}
                 rows={rows}
-                placeholder="Write here…"
+                placeholder="Write hereâ€¦"
                 aria-label={`${label} text`}
                 onChange={(event) =>
                   onChange(
@@ -215,7 +215,7 @@ export function InlineEditor({
                     </p>
                   ) : null}
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    <button
+                    <button data-pointer=""
                       type="button"
                       disabled={disabled}
                       onClick={applyLink}
@@ -224,7 +224,7 @@ export function InlineEditor({
                       Apply link
                     </button>
                     {linkEditor.hadLink ? (
-                      <button
+                      <button data-pointer=""
                         type="button"
                         disabled={disabled}
                         onClick={removeLink}
@@ -233,7 +233,7 @@ export function InlineEditor({
                         Remove link
                       </button>
                     ) : null}
-                    <button
+                    <button data-pointer=""
                       type="button"
                       disabled={disabled}
                       onClick={() => setLinkEditor(null)}
@@ -272,7 +272,7 @@ export function InlineEditor({
                   }
                   className="numeric min-w-0 flex-1 rounded-lg border border-hairline bg-surface px-2.5 py-1.5 text-ui-sm text-foreground outline-none placeholder:text-subtle-foreground focus-ring focus-visible:border-hairline-strong"
                 />
-                <button
+                <button data-pointer=""
                   type="button"
                   disabled={disabled}
                   aria-label="Remove inline math"
@@ -307,7 +307,7 @@ export function InlineEditor({
               className="glass-inset flex items-center justify-between gap-2 rounded-xl px-3 py-2"
             >
               <span className="text-ui-sm text-foreground">{labelText}</span>
-              <button
+              <button data-pointer=""
                 type="button"
                 disabled={disabled}
                 aria-label="Remove entity reference"
@@ -327,7 +327,7 @@ export function InlineEditor({
               className="glass-inset flex items-center justify-between gap-2 rounded-xl px-3 py-1.5"
             >
               <span className="label-mono text-subtle-foreground">Line break</span>
-              <button
+              <button data-pointer=""
                 type="button"
                 disabled={disabled}
                 aria-label="Remove line break"
@@ -344,7 +344,7 @@ export function InlineEditor({
       })}
 
       <div className="flex flex-wrap gap-1.5">
-        <button
+        <button data-pointer=""
           type="button"
           disabled={disabled}
           onClick={() => onChange(appendInlineText(inlines))}
@@ -353,7 +353,7 @@ export function InlineEditor({
           <Plus className="size-3.5" aria-hidden="true" />
           Text
         </button>
-        <button
+        <button data-pointer=""
           type="button"
           disabled={disabled}
           onClick={() => onChange(appendInlineMath(inlines))}

@@ -674,23 +674,23 @@
   /* Canvas instrumentation */
   --canvas-grid: rgb(255 255 255 / 7%);
   --canvas-grid-size: 32px;
-  --focus-ring: #FF7835;
-  --selection-bg: rgb(255 120 53 / 24%);
+  --focus-ring: #FF681C;
+  --selection-bg: rgb(255 104 28 / 26%);
 
-  /* Restrained theme accent */
-  --accent: #FF7835;
+  /* Punchier volcanic orange interaction accent */
+  --accent: #FF681C;
   --accent-strong: #FF9357;
   --accent-ink: #FF8A4C;
-  --accent-soft: rgb(255 120 53 / 14%);
-  --accent-border: rgb(255 120 53 / 42%);
+  --accent-soft: rgb(255 104 28 / 16%);
+  --accent-border: rgb(255 104 28 / 50%);
   --on-accent: #160802;
 
   /* Atmospheric identity */
-  --atmosphere-glow: rgb(255 120 53 / 7%);
+  --atmosphere-glow: rgb(255 104 28 / 9%);
   --atmosphere-orbit: rgb(255 255 255 / 8%);
   --atmosphere-sheen: rgb(236 236 236 / 5%);
-  --pointer-rgb: 255 214 189;
-  --pointer-strength: 16%;
+  --pointer-rgb: 255 118 44;
+  --pointer-strength: 22%;
 
   /* Semantic status */
   --success: #9EE6B8;
@@ -791,7 +791,7 @@
   --node-surface-selected: #262626;
   --node-border: #757575;
   --node-border-hover: #B0B0B0;
-  --node-border-selected: #FF7835;
+  --node-border-selected: #FF681C;
   --node-ring: rgb(236 236 236 / 38%);
   --node-shadow: 0 20px 44px -24px rgb(0 0 0 / 96%),
     inset 0 1px 0 rgb(236 236 236 / 8%);
@@ -805,27 +805,27 @@
   --edge-muted: #7D7D7D;
   --edge-stroke: #B4B4B4;
   --edge-strong: #F2F2F2;
-  --edge-selected: #FF7835;
+  --edge-selected: #FF681C;
   --selection-border: rgb(236 236 236 / 32%);
 
   /* Web (constellation) graph */
   --web-node: #B4B4B4;
-  --web-node-selected: #FF7835;
-  --web-node-neighbor: #ECECEC;
+  --web-node-selected: #FF681C;
+  --web-node-neighbor: #FF9A57;
   --web-node-dim: rgb(236 236 236 / 30%);
   --web-edge: #7D7D7D;
-  --web-edge-selected: #FF7835;
+  --web-edge-selected: #FF681C;
   --web-edge-dim: rgb(236 236 236 / 16%);
   --web-label: #ECECEC;
   --web-label-muted: #A0A0A0;
   --web-label-bg: rgb(8 8 8 / 82%);
   --web-label-border: rgb(236 236 236 / 18%);
-  --web-halo: rgb(236 236 236 / 12%);
+  --web-halo: rgb(255 104 28 / 20%);
 
   /* Minimap */
   --minimap-bg: rgb(12 12 12 / 93%);
   --minimap-node: #B4B4B4;
-  --minimap-node-selected: #FF7835;
+  --minimap-node-selected: #FF681C;
   --minimap-mask: rgb(8 8 8 / 64%);
   --minimap-border: #4A4A4A;
 
@@ -2018,17 +2018,17 @@
   --web-sphere-mid: #8C8C8C;
   --web-sphere-deep: #353535;
   --web-sphere-rim: #6E6E6E;
-  --web-sphere-lit-hi: #FFD9BF;
-  --web-sphere-lit-light: #FFA563;
-  --web-sphere-lit-mid: #FF7835;
-  --web-sphere-lit-deep: #8E3108;
-  --web-sphere-lit-rim: #FFC194;
+  --web-sphere-lit-hi: #FFD9C2;
+  --web-sphere-lit-light: #FFA25C;
+  --web-sphere-lit-mid: #FF681C;
+  --web-sphere-lit-deep: #8C2C04;
+  --web-sphere-lit-rim: #FFB27D;
   --web-sphere-specular: rgb(255 245 236 / 94%);
   --web-sphere-edge: rgb(236 236 236 / 30%);
   --web-sphere-rim-stop: rgb(236 236 236 / 48%);
-  --web-sphere-halo: #FF7835;
+  --web-sphere-halo: #FF681C;
   --web-sphere-cast: #000000;
-  --playground-illumination: #FF7835;
+  --playground-illumination: #FF681C;
 }
 
 [data-theme="glacier"] {
@@ -2509,14 +2509,21 @@
 
   &:hover {
     background-color: var(--button-primary-fill-hover);
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--button-primary-border));
     transform: translateY(-1px) scale(1.015);
-    box-shadow: var(--glass-primary-shadow-hover);
+    box-shadow:
+      var(--glass-primary-shadow-hover),
+      inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent),
+      0 10px 24px -12px color-mix(in srgb, var(--accent) 52%, transparent);
   }
 
   &:active {
     background-color: var(--button-primary-fill-active);
+    border-color: color-mix(in srgb, var(--accent) 48%, var(--button-primary-border));
     transform: translateY(0) scale(0.965);
-    box-shadow: var(--glass-primary-shadow-press);
+    box-shadow:
+      var(--glass-primary-shadow-press),
+      inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
     transition-duration: var(--motion-press);
     transition-timing-function: var(--ease-standard);
   }
@@ -2539,8 +2546,12 @@
 
   &:hover {
     background-color: var(--button-secondary-fill-hover);
+    border-color: color-mix(in srgb, var(--accent) 52%, var(--button-secondary-border));
     transform: translateY(-1px) scale(1.015);
-    box-shadow: var(--glass-shadow-hover);
+    box-shadow:
+      var(--glass-shadow-hover),
+      inset 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent),
+      0 10px 24px -13px color-mix(in srgb, var(--accent) 46%, transparent);
   }
 
   &:active {
@@ -2549,8 +2560,11 @@
       var(--button-secondary-fill) 84%,
       var(--foreground)
     );
+    border-color: color-mix(in srgb, var(--accent) 46%, var(--button-secondary-border));
     transform: translateY(0) scale(0.965);
-    box-shadow: var(--glass-shadow-press);
+    box-shadow:
+      var(--glass-shadow-press),
+      inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
     transition-duration: var(--motion-press);
     transition-timing-function: var(--ease-standard);
   }
@@ -2560,18 +2574,24 @@
   border: 1px solid var(--hairline-strong);
   background-color: var(--button-outline-fill);
   color: var(--foreground);
-  transition-property: transform, background-color, border-color, color;
+  transition-property: transform, background-color, border-color, color,
+    box-shadow;
   transition-duration: var(--motion-hover);
   transition-timing-function: var(--ease-out-soft);
 
   &:hover {
-    border-color: var(--accent-border);
+    border-color: color-mix(in srgb, var(--accent) 72%, transparent);
     background-color: var(--button-outline-fill-hover);
     transform: translateY(-1px);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent),
+      0 8px 20px -12px color-mix(in srgb, var(--accent) 48%, transparent);
   }
 
   &:active {
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
     transform: translateY(0) scale(0.98);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
     transition-duration: var(--motion-press);
   }
 }
@@ -2580,16 +2600,20 @@
   border: 1px solid transparent;
   background-color: transparent;
   color: var(--button-ghost-text);
-  transition-property: transform, background-color, color;
+  transition-property: transform, background-color, color, border-color,
+    box-shadow;
   transition-duration: var(--motion-hover);
   transition-timing-function: var(--ease-out-soft);
 
   &:hover {
     background-color: var(--button-ghost-hover);
+    border-color: color-mix(in srgb, var(--accent) 36%, transparent);
     color: var(--foreground);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 14%, transparent);
   }
 
   &:active {
+    border-color: color-mix(in srgb, var(--accent) 28%, transparent);
     transform: scale(0.975);
     transition-duration: var(--motion-press);
   }
@@ -2611,12 +2635,114 @@
 
   &:hover {
     background-color: var(--button-destructive-fill-hover);
+    border-color: color-mix(in srgb, var(--button-destructive-fill-hover) 62%, white);
     transform: translateY(-1px);
+    box-shadow:
+      var(--button-destructive-shadow),
+      inset 0 0 0 1px rgb(255 255 255 / 16%),
+      0 10px 24px -12px color-mix(in srgb, var(--button-destructive-fill) 55%, transparent);
   }
 
   &:active {
-    transform: translateY(0) scale(0.97);
+    transform: translateY(0) scale(0.965);
     transition-duration: var(--motion-press);
+    box-shadow:
+      var(--button-destructive-shadow),
+      inset 0 2px 5px rgb(0 0 0 / 24%);
+  }
+}
+
+/* ============================================================================
+   Global button surface illumination & state craft
+
+   Every shared Button (primary, secondary, outline, ghost, icon, ...) responds
+   across its whole surface. The delegated pointer engine (GlassPointer) writes
+   --pointer-x/y; the ::before overlay below adds a theme-accent internal wash
+   plus a localized pointer glow above the variant fill and beneath the label.
+   Full-perimeter emphasis is carried by the variant hover border + inset ring;
+   the external halo stays restrained. Destructive actions keep semantic danger
+   colours; link buttons remain ordinary text actions and never glow.
+   ========================================================================== */
+
+@media (hover: hover) and (pointer: fine) {
+  [data-slot="button"]:not([data-variant="link"])::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    background-image:
+      radial-gradient(
+        150px circle at var(--pointer-x, 50%) var(--pointer-y, 50%),
+        color-mix(in srgb, var(--accent) 26%, transparent) 0%,
+        transparent 72%
+      ),
+      linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--accent) 13%, transparent) 0%,
+        transparent 58%
+      );
+    transition: opacity var(--motion-hover) var(--ease-standard);
+  }
+
+  [data-slot="button"]:not([data-variant="link"]):not(:disabled):not([aria-busy="true"]):hover::before,
+  [data-slot="button"]:not([data-variant="link"]):not(:disabled):not([aria-busy="true"]):focus-visible::before {
+    opacity: 1;
+  }
+
+  [data-slot="button"][data-variant="destructive"]:not(:disabled)::before {
+    background-image:
+      radial-gradient(
+        150px circle at var(--pointer-x, 50%) var(--pointer-y, 50%),
+        rgb(255 255 255 / 26%) 0%,
+        transparent 72%
+      ),
+      linear-gradient(180deg, rgb(255 255 255 / 14%) 0%, transparent 58%);
+  }
+}
+
+/* Selected / pressed controls keep a persistent theme-coloured perimeter
+   emphasis and restrained halo (e.g. an active Self-String drawing toggle,
+   the active background option, selected filter toggles). */
+[data-slot="button"][aria-pressed="true"]:not([data-variant="destructive"]):not([data-variant="link"]) {
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--hairline));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent),
+    0 8px 20px -14px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+[data-slot="button"][aria-pressed="true"]:not([data-variant="destructive"]):not([data-variant="link"]):hover {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent),
+    0 10px 24px -12px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+[data-slot="button"][aria-busy="true"],
+[data-slot="button"][data-loading="true"] {
+  cursor: progress;
+}
+
+/* Native pointer-lit controls (segmented tabs, theme options, research
+   toolbar buttons, custom toggles) receive the same perimeter emphasis as the
+   shared Button without changing their own layouts. */
+@media (hover: hover) and (pointer: fine) {
+  button[data-pointer]:not([data-slot="button"]):not(:disabled) {
+    transition-property: background-color, border-color, color, transform,
+      box-shadow;
+  }
+
+  button[data-pointer]:not([data-slot="button"]):not(:disabled):hover {
+    border-color: color-mix(in srgb, var(--accent) 48%, var(--hairline));
+    box-shadow: 0 6px 16px -12px color-mix(in srgb, var(--accent) 48%, transparent);
+  }
+
+  button[data-pointer]:not([data-slot="button"])[aria-pressed="true"]:not(:disabled) {
+    border-color: color-mix(in srgb, var(--accent) 60%, var(--hairline));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
   }
 }
 
@@ -3914,24 +4040,31 @@ select,
 
 /* Theme-specific atmosphere restraint: Ember stays predominantly black with
    neutral orbital/grid detail; light themes soften the vignette slightly. */
-[data-theme="ember"] .web-atmosphere-nebula {
+[data-theme="ember"] .playground-background-ambient {
   opacity: 0.36;
 }
 
-[data-theme="ember"] .web-atmosphere-orbits {
+[data-theme="ember"] .playground-background-orbits {
   opacity: 0.32;
 }
 
-[data-theme="obsidian"] .web-atmosphere-nebula,
-[data-theme="abyss"] .web-atmosphere-nebula,
-[data-theme="oxford"] .web-atmosphere-nebula {
+[data-theme="obsidian"] .playground-background-ambient,
+[data-theme="abyss"] .playground-background-ambient,
+[data-theme="oxford"] .playground-background-ambient {
   opacity: 0.72;
 }
 
 /* Pointer highlight only where a real fine pointer exists. */
 @media (pointer: coarse) {
-  [data-pointer]::after {
+  [data-pointer]::after,
+  [data-slot="button"]::before,
+  .playground-background-illumination,
+  .playground-background-glow {
     display: none;
+  }
+  .playground-background[data-pointer-active="true"] .playground-background-illumination,
+  .playground-background[data-pointer-active="true"] .playground-background-glow {
+    opacity: 0;
   }
 }
 
@@ -3954,6 +4087,7 @@ select,
 
 @media (prefers-reduced-motion: reduce) {
   [data-pointer]::after,
+  [data-slot="button"]::before,
   .web-graph-edge,
   .web-graph-node,
   .web-graph-node-body,
@@ -3965,7 +4099,8 @@ select,
   .web-graph-node-group.is-dragging .web-graph-node-body {
     transform: none !important;
   }
-  [data-pointer]::after {
+  [data-pointer]::after,
+  [data-slot="button"]::before {
     opacity: 0 !important;
   }
   .button-primary:hover,
