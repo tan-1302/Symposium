@@ -17,7 +17,7 @@ The Symposium Team, in whose name this Work was created, is:
 - Moksha
 
 2. No License Granted
-Except for the limited right to view the Work on GitHub for personal evaluation or portfolio inspection, no license, permission, or right is granted to any person or entity.
+Except for the limited right to view the Work on GitHub for personal evaluation or portfolio inspection, no license, permission, or right is granted to any person or entity EXCEPT THE GENHACKS HACKATHON TEAM OF JUDGES.
 
 Without explicit prior written permission from the Owner, no person or entity may:
 
