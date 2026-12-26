@@ -38,6 +38,7 @@ import {
   type UserPreferences,
 } from "@/domain/account";
 import { ThemeSwitcher } from "@/features/theme/theme-switcher";
+import { PlaygroundBackgroundSelector } from "@/features/playground/components/playground-background-selector";
 import { useAuthActions } from "@/features/auth/use-auth-actions";
 import {
   broadcastAccountMutation,
@@ -1043,6 +1044,31 @@ function SettingsBody() {
             Saved as <code className="font-mono text-[11px]">symposium.theme.v1</code> on
             this device.
           </p>
+          <div className="mt-6 border-t border-hairline pt-5">
+            <h3 className="label-mono text-subtle-foreground">
+              Playground background
+            </h3>
+            <p className="mt-1.5 max-w-3xl text-caption leading-relaxed text-muted-foreground">
+              Choose the atmospheric backdrop shared by Canvas, Web, Focus,
+              Cluster and Sphere. Both backgrounds follow the active theme and
+              respond subtly around the pointer without intercepting graph
+              interactions. The same switch is available in the Playground
+              overlay.
+            </p>
+            <div className="mt-3.5">
+              <PlaygroundBackgroundSelector variant="settings" />
+            </div>
+            <p className="mt-3 flex flex-wrap items-center gap-2 text-caption text-subtle-foreground">
+              <span className="label-mono rounded-[5px] border border-hairline px-1.5 py-0.5">
+                Local preference
+              </span>
+              Saved as{" "}
+              <code className="font-mono text-[11px]">
+                symposium.playground.background.v1
+              </code>{" "}
+              on this device.
+            </p>
+          </div>
         </section>
 
         <AccountSection />

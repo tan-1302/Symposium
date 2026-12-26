@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { Minus, Plus, RotateCcw, Scan } from "lucide-react";
+import { Minus, Plus, Scan } from "lucide-react";
 
 import { useApplicationSession } from "@/application/runtime/application-provider";
 import { Button } from "@/components/ui/button";
+import { PlaygroundBackground } from "@/features/playground/components/playground-background";
 import {
   getObservationKindLabel,
   type GraphEdge,
@@ -1325,15 +1326,7 @@ export const WebGraphSurface = React.forwardRef<
       data-edge-mode={aggregateEdges ? "aggregated" : "segments"}
       data-node-detail={richNodes ? "rich" : "lite"}
     >
-      <div
-        aria-hidden="true"
-        className="web-atmosphere pointer-events-none absolute inset-0"
-      >
-        <div className="web-atmosphere-nebula" />
-        <div className="web-atmosphere-orbits" />
-        <div className="web-atmosphere-grid" />
-        <div className="web-atmosphere-vignette" />
-      </div>
+      <PlaygroundBackground />
 
       <svg
         ref={svgRef}
@@ -1637,30 +1630,6 @@ export const WebGraphSurface = React.forwardRef<
           onClick={fit}
         >
           <Scan className="size-4" strokeWidth={1.8} aria-hidden="true" />
-        </Button>
-      </div>
-
-      <div
-        className="glass-float absolute top-3 right-3 z-20 flex items-center gap-1 rounded-[11px] p-1 sm:top-4 sm:right-4"
-        role="group"
-        aria-label="Web layout controls"
-      >
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          className="h-9 gap-1.5 px-3"
-          data-testid="web-reset-layout"
-          aria-label="Reset layout"
-          title="Reset layout to automatic arrangement"
-          onClick={resetLayout}
-        >
-          <RotateCcw
-            className="size-4"
-            strokeWidth={1.8}
-            aria-hidden="true"
-          />
-          Reset layout
         </Button>
       </div>
 

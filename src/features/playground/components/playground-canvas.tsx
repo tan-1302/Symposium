@@ -4,8 +4,6 @@ import "@xyflow/react/dist/style.css";
 
 import * as React from "react";
 import {
-  Background,
-  BackgroundVariant,
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
@@ -24,6 +22,7 @@ import {
   List,
   LoaderCircle,
   Plus,
+  RotateCcw,
   Sparkles,
 } from "lucide-react";
 
@@ -71,6 +70,8 @@ import {
 } from "@/features/playground/adapters/flow-adapter";
 import { flowElementsSignature } from "@/features/playground/adapters/flow-sync";
 import { GraphControls } from "@/features/playground/components/graph-controls";
+import { PlaygroundBackground } from "@/features/playground/components/playground-background";
+import { PlaygroundBackgroundSelector } from "@/features/playground/components/playground-background-selector";
 import {
   edgeTypes,
   nodeTypes,
@@ -451,6 +452,7 @@ const CanvasFlowSurface = React.forwardRef<
         userMoved.current = true;
       }}
     >
+      <PlaygroundBackground />
       {view === "sphere" ? (
         <div
           aria-hidden="true"
@@ -513,9 +515,8 @@ const CanvasFlowSurface = React.forwardRef<
         zoomOnDoubleClick={false}
         selectionOnDrag={false}
         onlyRenderVisibleElements
-        className={cn("z-10", view === "sphere" ? "bg-transparent" : "bg-canvas")}
+        className="z-10 bg-transparent"
       >
-        <Background variant={BackgroundVariant.Dots} gap={28} size={1.6} />
         <MiniMap
           ariaLabel="Graph minimap"
           position="bottom-right"
@@ -721,6 +722,39 @@ function PlaygroundSurface({
           clearSelection={clearSelection}
         />
       )}
+
+      <div
+        className={cn(
+          "pointer-events-none absolute right-3 z-30 flex items-center gap-2 sm:right-4",
+          view === "sphere"
+            ? "top-[12.25rem] min-[1400px]:top-[9rem]"
+            : "top-3 sm:top-4",
+        )}
+        data-testid="playground-top-controls"
+      >
+        {isWeb ? (
+          <div className="glass-float pointer-events-auto flex items-center gap-1 rounded-[11px] p-1">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="h-9 gap-1.5 px-3"
+              data-testid="web-reset-layout"
+              aria-label="Reset layout"
+              title="Reset layout to automatic arrangement"
+              onClick={() => webRef.current?.resetLayout()}
+            >
+              <RotateCcw
+                className="size-4"
+                strokeWidth={1.8}
+                aria-hidden="true"
+              />
+              Reset layout
+            </Button>
+          </div>
+        ) : null}
+        <PlaygroundBackgroundSelector className="pointer-events-auto" />
+      </div>
 
       <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-30 flex flex-col items-start gap-2 sm:bottom-4 sm:left-4 sm:right-auto sm:max-w-[calc(100%-280px)]">
         <div className="flex max-w-full flex-wrap items-center gap-2">

@@ -1971,6 +1971,7 @@
   --web-sphere-rim-stop: rgb(245 245 245 / 55%);
   --web-sphere-halo: #F5F5F5;
   --web-sphere-cast: #000000;
+  --playground-illumination: #F5F5F5;
 }
 
 [data-theme="pearl"] {
@@ -1989,6 +1990,7 @@
   --web-sphere-rim-stop: rgb(24 24 24 / 45%);
   --web-sphere-halo: #1B1B1B;
   --web-sphere-cast: #181818;
+  --playground-illumination: #1B1B1B;
 }
 
 [data-theme="sand"] {
@@ -2007,6 +2009,7 @@
   --web-sphere-rim-stop: rgb(56 41 29 / 48%);
   --web-sphere-halo: #8A5A2B;
   --web-sphere-cast: #38291D;
+  --playground-illumination: #8A5A2B;
 }
 
 [data-theme="ember"] {
@@ -2025,6 +2028,7 @@
   --web-sphere-rim-stop: rgb(236 236 236 / 48%);
   --web-sphere-halo: #FF7835;
   --web-sphere-cast: #000000;
+  --playground-illumination: #FF7835;
 }
 
 [data-theme="glacier"] {
@@ -2043,6 +2047,7 @@
   --web-sphere-rim-stop: rgb(23 43 58 / 42%);
   --web-sphere-halo: #236C9B;
   --web-sphere-cast: #172B3A;
+  --playground-illumination: #236C9B;
 }
 
 [data-theme="oxford"] {
@@ -2061,6 +2066,7 @@
   --web-sphere-rim-stop: rgb(243 232 210 / 50%);
   --web-sphere-halo: #CBA56E;
   --web-sphere-cast: #050B16;
+  --playground-illumination: #CBA56E;
 }
 
 [data-theme="rose"] {
@@ -2079,6 +2085,7 @@
   --web-sphere-rim-stop: rgb(64 35 43 / 42%);
   --web-sphere-halo: #96394F;
   --web-sphere-cast: #40232B;
+  --playground-illumination: #96394F;
 }
 
 [data-theme="abyss"] {
@@ -2097,6 +2104,7 @@
   --web-sphere-rim-stop: rgb(229 241 239 / 46%);
   --web-sphere-halo: #46C7BC;
   --web-sphere-cast: #020607;
+  --playground-illumination: #46C7BC;
 }
 
 [data-theme="saffron"] {
@@ -2115,6 +2123,7 @@
   --web-sphere-rim-stop: rgb(37 37 31 / 42%);
   --web-sphere-halo: #CF8A16;
   --web-sphere-cast: #25251F;
+  --playground-illumination: #CF8A16;
 }
 
 @layer base {
@@ -3261,20 +3270,27 @@ select,
   cursor: grab;
 }
 
-/* Web constellation atmosphere: scientific grid, fine orbital geometry,
-   neutral tonal nebula derived from the active theme's web tokens, and a
-   restrained depth vignette. Static layers only — no continuous animation. */
-.web-atmosphere {
+/* ============================================================================
+   Shared Playground atmospheric backgrounds — Grid and Dotted
+   Used by Canvas, Web, Focus, Cluster and the existing Sphere view through
+   PlaygroundBackground. Layers: ambient nebula, faint orbital geometry,
+   pattern (grid or dot lattice), pointer-lit pattern mask, pointer glow and a
+   restrained depth vignette. Static layers only — no continuous animation.
+   The pointer engine in PlaygroundBackground writes --playground-px/py.
+   ========================================================================== */
+
+.playground-background {
   background-color: var(--canvas);
-  overflow: hidden;
+  isolation: isolate;
 }
 
-.web-atmosphere > div {
+.playground-background > div {
   position: absolute;
   inset: 0;
+  pointer-events: none;
 }
 
-.web-atmosphere-nebula {
+.playground-background-ambient {
   background-image:
     radial-gradient(
       48% 42% at 48% 44%,
@@ -3299,7 +3315,7 @@ select,
   opacity: 0.72;
 }
 
-.web-atmosphere-orbits {
+.playground-background-orbits {
   background-image:
     radial-gradient(
       closest-side,
@@ -3341,10 +3357,12 @@ select,
     black 0% 52%,
     transparent 94%
   );
-  opacity: 0.46;
+  opacity: 0.42;
 }
 
-.web-atmosphere-grid {
+/* ---- Grid variant ------------------------------------------------------- */
+
+.playground-background[data-variant="grid"] .playground-background-pattern {
   background-image:
     linear-gradient(
       to right,
@@ -3374,17 +3392,191 @@ select,
   mask-image: radial-gradient(
     ellipse 82% 78% at 50% 48%,
     black 0% 30%,
-    transparent 94%
+    transparent 96%
   );
-  opacity: 0.6;
+  opacity: 0.62;
 }
 
-.web-atmosphere-vignette {
+.playground-background[data-variant="grid"] .playground-background-illumination {
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--playground-illumination) 34%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--playground-illumination) 34%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--playground-illumination) 60%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--playground-illumination) 60%, transparent) 1px,
+      transparent 1px
+    );
+  background-size:
+    26px 26px,
+    26px 26px,
+    130px 130px,
+    130px 130px;
+  -webkit-mask-image: radial-gradient(
+    circle 250px at var(--playground-px, 50%) var(--playground-py, 46%),
+    black 0%,
+    rgb(0 0 0 / 55%) 42%,
+    transparent 76%
+  );
+  mask-image: radial-gradient(
+    circle 250px at var(--playground-px, 50%) var(--playground-py, 46%),
+    black 0%,
+    rgb(0 0 0 / 55%) 42%,
+    transparent 76%
+  );
+}
+
+/* ---- Dotted variant ----------------------------------------------------- */
+
+.playground-background[data-variant="dotted"] .playground-background-pattern {
+  background-color: var(--canvas);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--web-node) 30%, transparent) 1.3px,
+    transparent 1.65px
+  );
+  background-size: 26px 26px;
+  background-position: center center;
+  mask-image: radial-gradient(
+    ellipse 84% 80% at 50% 48%,
+    black 0% 42%,
+    transparent 98%
+  );
+  opacity: 0.62;
+}
+
+.playground-background[data-variant="dotted"] .playground-background-illumination {
+  background-image: radial-gradient(
+    circle,
+    var(--playground-illumination) 1.65px,
+    transparent 2.05px
+  );
+  background-size: 26px 26px;
+  background-position: center center;
+  -webkit-mask-image: radial-gradient(
+    circle 210px at var(--playground-px, 50%) var(--playground-py, 46%),
+    black 0%,
+    rgb(0 0 0 / 50%) 45%,
+    transparent 78%
+  );
+  mask-image: radial-gradient(
+    circle 210px at var(--playground-px, 50%) var(--playground-py, 46%),
+    black 0%,
+    rgb(0 0 0 / 50%) 45%,
+    transparent 78%
+  );
+}
+
+/* ---- Shared pointer illumination and depth ------------------------------- */
+
+.playground-background-illumination {
+  opacity: 0;
+  transition: opacity 320ms var(--ease-out-soft);
+}
+
+.playground-background-glow {
+  background-image: radial-gradient(
+    circle 320px at var(--playground-px, 50%) var(--playground-py, 46%),
+    color-mix(in srgb, var(--playground-illumination) 11%, transparent) 0%,
+    transparent 72%
+  );
+  opacity: 0;
+  transition: opacity 380ms var(--ease-out-soft);
+}
+
+.playground-background[data-pointer-active="true"] .playground-background-illumination {
+  opacity: 1;
+}
+
+.playground-background[data-pointer-active="true"] .playground-background-glow {
+  opacity: 1;
+}
+
+.playground-background-vignette {
   background-image: radial-gradient(
     ellipse 78% 74% at 50% 48%,
     transparent 50%,
     color-mix(in srgb, var(--canvas) 50%, transparent) 100%
   );
+}
+
+/* Settings → Appearance: background option previews. */
+.background-option-preview {
+  display: block;
+  width: 86px;
+  height: 58px;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background-color: var(--canvas);
+}
+
+.background-option-preview[data-variant="grid"] {
+  background-image:
+    radial-gradient(
+      60% 60% at 50% 45%,
+      color-mix(in srgb, var(--playground-illumination) 24%, transparent),
+      transparent 74%
+    ),
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--web-edge) 26%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--web-edge) 26%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--web-node) 38%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--web-node) 38%, transparent) 1px,
+      transparent 1px
+    );
+  background-size:
+    100% 100%,
+    13px 13px,
+    13px 13px,
+    52px 52px,
+    52px 52px;
+}
+
+.background-option-preview[data-variant="dotted"] {
+  background-image:
+    radial-gradient(
+      60% 60% at 50% 45%,
+      color-mix(in srgb, var(--playground-illumination) 24%, transparent),
+      transparent 74%
+    ),
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--web-node) 55%, transparent) 1.35px,
+      transparent 1.7px
+    );
+  background-size:
+    100% 100%,
+    13px 13px;
+  background-position:
+    center,
+    center center;
 }
 
 .web-graph-viewport {
